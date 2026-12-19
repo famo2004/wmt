@@ -365,4 +365,14 @@
     <string name="prev_track">قبلی</string>
     <string name="repeat_mode">تکرار</string>
     <string name="shuffle">پخش تصادفی</string>
+    <string name="music_choose">انتخاب موزیک</string>
+    <string name="music_empty_room">هنوز موزیکی انتخاب نشده</string>
+    <string name="lyrics_paste">چسباندن متن آهنگ</string>
+    <string name="lyrics_paste_hint">متن آهنگ را اینجا بچسبان یا بنویس</string>
+    <string name="lyrics_save">ذخیره‌ی متن</string>
+    <string name="music_uploading">در حال آپلود موزیک...</string>
+    <string name="music_uploaded">موزیک به اتاق اضافه شد</string>
+    <string name="music_upload_failed">آپلود موزیک انجام نشد</string>
+    <string name="music_limit">حداکثر ۱۰ موزیک در اتاق</string>
+    <string name="music_delete">حذف موزیک</string>
 </resources>

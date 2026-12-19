@@ -55,6 +55,7 @@ import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import org.json.JSONArray
 import org.json.JSONObject
 import java.util.Base64
 import java.util.UUID
@@ -132,6 +133,13 @@ data class PendingGuestUi(val id: String, val name: String)
 
 private data class ExternalSub(val uri: String, val mime: String, val name: String)
 
+data class MusicTrackUi(
+    val id: String,
+    val title: String,
+    val url: String,
+    val uploader: String = ""
+)
+
 data class WatchUiState(
     val conn: ConnState = ConnState.CONNECTING,
     val peerOnline: Boolean = false,
@@ -177,7 +185,9 @@ data class WatchUiState(
     val jpegSenderName: String? = null,
     val kicked: Boolean = false,
     val lyricsText: String = "",
-    val lyricsTitle: String = ""
+    val lyricsTitle: String = "",
+    val musicTracks: List<MusicTrackUi> = emptyList(),
+    val currentTrackId: String = ""
 )
 
 class WatchViewModel(private val app: Application, val config: WatchConfig) {
@@ -638,6 +648,20 @@ class WatchViewModel(private val app: Application, val config: WatchConfig) {
                 val title = json.optString("title").trim().take(80)
                 _ui.update { it.copy(lyricsText = text, lyricsTitle = title) }
             }
+            "music_list" -> {
+                val arr = json.optJSONArray("tracks")
+                val list = ArrayList<MusicTrackUi>()
+                if (arr != null) {
+                    for (i in 0 until arr.length() && list.size < 10) {
+                        val o = arr.optJSONObject(i) ?: continue
+                        val id = o.optString("id").trim()
+                        val title = o.optString("title").trim()
+                        val url = o.optString("url").trim()
+                        if (id.isNotEmpty() && url.isNotEmpty()) list.add(MusicTrackUi(id, title.ifBlank { url }, url, o.optString("uploader")))
+                    }
+                }
+                _ui.update { it.copy(musicTracks = list) }
+            }
             "reaction" -> {
                 val key = json.optString("emoji").trim()
                 val txt = json.optString("text").trim()
@@ -662,6 +686,17 @@ class WatchViewModel(private val app: Application, val config: WatchConfig) {
                     val lt = json.optString("lyricsText").take(60000)
                     val ltitle = json.optString("lyricsTitle").trim().take(80)
                     _ui.update { it.copy(lyricsText = lt, lyricsTitle = ltitle) }
+                }
+                val mArr = json.optJSONArray("musicTracks")
+                if (mArr != null) {
+                    val list = ArrayList<MusicTrackUi>()
+                    for (i in 0 until mArr.length() && list.size < 10) {
+                        val o = mArr.optJSONObject(i) ?: continue
+                        val id = o.optString("id").trim()
+                        val url = o.optString("url").trim()
+                        if (id.isNotEmpty() && url.isNotEmpty()) list.add(MusicTrackUi(id, o.optString("title").ifBlank { url }, url, o.optString("uploader")))
+                    }
+                    _ui.update { it.copy(musicTracks = list) }
                 }
                 val src = json.optJSONObject("source")
                 if (src != null) {
@@ -742,6 +777,9 @@ class WatchViewModel(private val app: Application, val config: WatchConfig) {
         if (src != null) msg.put("source", src) else msg.put("source", JSONObject.NULL)
         if (_ui.value.lyricsText.isNotEmpty()) {
             msg.put("lyricsText", _ui.value.lyricsText).put("lyricsTitle", _ui.value.lyricsTitle)
+        }
+        if (_ui.value.musicTracks.isNotEmpty()) {
+            msg.put("musicTracks", musicTracksJson(_ui.value.musicTracks))
         }
         send(msg)
     }
@@ -992,6 +1030,59 @@ class WatchViewModel(private val app: Application, val config: WatchConfig) {
         if (closed) return
         _ui.update { it.copy(lyricsText = "", lyricsTitle = "") }
         send(JSONObject().put("t", "lyrics").put("text", "").put("title", ""))
+    }
+
+    private fun musicTracksJson(tracks: List<MusicTrackUi>): JSONArray {
+        val arr = JSONArray()
+        tracks.forEach { t ->
+            arr.put(JSONObject().put("id", t.id).put("title", t.title).put("url", t.url).put("uploader", t.uploader))
+        }
+        return arr
+    }
+
+    private fun broadcastMusicList(tracks: List<MusicTrackUi>) {
+        send(JSONObject().put("t", "music_list").put("tracks", musicTracksJson(tracks)))
+    }
+
+    fun addMusicTracks(newTracks: List<MusicTrackUi>) {
+        if (closed || newTracks.isEmpty()) return
+        val merged = (_ui.value.musicTracks + newTracks).take(10)
+        _ui.update { it.copy(musicTracks = merged) }
+        broadcastMusicList(merged)
+    }
+
+    fun removeMusicTrack(id: String) {
+        if (closed) return
+        val next = _ui.value.musicTracks.filterNot { it.id == id }
+        _ui.update { it.copy(musicTracks = next) }
+        broadcastMusicList(next)
+    }
+
+    fun playMusicTrack(track: MusicTrackUi) {
+        if (closed) return
+        val url = track.url.trim()
+        if (!url.startsWith("http://") && !url.startsWith("https://")) return
+        val src = JSONObject().put("kind", "url").put("url", url).put("title", track.title)
+        currentKind = "url"
+        currentUrl = url
+        currentTitle = track.title
+        currentSourceJson = src
+        loadedKey = "url|$url|${track.title}|$url"
+        hasLoaded = true
+        player.pause()
+        setMedia(url)
+        _ui.update {
+            it.copy(
+                source = SourceUi(track.title, false, false),
+                hasSource = true,
+                playbackError = false,
+                isEnded = false,
+                positionMs = 0L,
+                durationMs = 0L,
+                currentTrackId = track.id
+            )
+        }
+        send(JSONObject().put("t", "source").put("source", src))
     }
 
     fun useLibraryFilm(film: LibraryFilm) {

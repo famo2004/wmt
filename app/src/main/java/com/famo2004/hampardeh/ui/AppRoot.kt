@@ -79,7 +79,7 @@ fun AppRoot() {
     var themeId by remember { mutableStateOf(prefs.getInt("theme_id", 0)) }
     val savedScreen = prefs.getString("last_screen", "tabs") ?: "tabs"
     var screen by remember { mutableStateOf(if (savedScreen == "support") Screen.Support else Screen.Tabs) }
-    var tab by remember { mutableStateOf(prefs.getInt("last_tab", 0).coerceIn(0, 3)) }
+    var tab by remember { mutableStateOf(prefs.getInt("last_tab", 0).let { if (it in 0..2) it else 0 }) }
     var tabHistory by remember { mutableStateOf(listOf<Int>()) }
     var roomVm by remember { mutableStateOf<WatchViewModel?>(null) }
     val direction = if (AppLanguages.isRtl(lang)) LayoutDirection.Rtl else LayoutDirection.Ltr

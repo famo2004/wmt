@@ -6,7 +6,6 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.rounded.AutoAwesome
 import androidx.compose.material.icons.rounded.MusicNote
 import androidx.compose.material.icons.rounded.PlayArrow
 import androidx.compose.material.icons.rounded.VideoLibrary
@@ -24,13 +23,12 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.TextOverflow
 import com.famo2004.hampardeh.R
-import com.famo2004.hampardeh.ui.ai.AiScreen
 import com.famo2004.hampardeh.ui.home.HomeScreen
 import com.famo2004.hampardeh.ui.music.MusicScreen
 import com.famo2004.hampardeh.ui.video.VideoPlayerScreen
 import com.famo2004.hampardeh.ui.watch.WatchConfig
 
-/** Main tabs: Watch rooms, local Video player, Music (solo + shared), Film picker. */
+/** Main tabs: Watch rooms, local Video player, Music (solo + shared). Film picker was removed. */
 @Composable
 fun MainTabs(
     lang: String,
@@ -54,7 +52,6 @@ fun MainTabs(
                     onPlayingChanged = { playing -> hideTabsForPlayer = playing && tab == 1 }
                 )
                 2 -> MusicScreen(onOpenWatch = onOpenWatch)
-                3 -> AiScreen(lang = lang, onBack = onBack)
                 else -> HomeScreen(
                     lang = lang,
                     onSetLang = onSetLang,
@@ -88,13 +85,6 @@ fun MainTabs(
                 icon = { Icon(Icons.Rounded.MusicNote, contentDescription = null) },
                 label = { Text(stringResource(R.string.music_tab), maxLines = 1, overflow = TextOverflow.Ellipsis) },
                 modifier = Modifier.testTag(TestTags.TAB_MUSIC)
-            )
-            NavigationBarItem(
-                selected = tab == 3,
-                onClick = { onTabSelected(3) },
-                icon = { Icon(Icons.Rounded.AutoAwesome, contentDescription = null) },
-                label = { Text(stringResource(R.string.tab_ai), maxLines = 1, overflow = TextOverflow.Ellipsis) },
-                modifier = Modifier.testTag(TestTags.TAB_AI)
             )
         }
         }

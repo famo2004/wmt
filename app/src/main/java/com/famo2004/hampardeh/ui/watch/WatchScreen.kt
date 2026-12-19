@@ -81,6 +81,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.ArrowBack
 import androidx.compose.material.icons.automirrored.rounded.Logout
 import androidx.compose.material.icons.automirrored.rounded.Send
+import androidx.compose.material.icons.rounded.Add
 import androidx.compose.material.icons.rounded.Brightness6
 import androidx.compose.material.icons.rounded.Check
 import androidx.compose.material.icons.rounded.ChatBubbleOutline
@@ -209,6 +210,8 @@ import com.famo2004.hampardeh.util.formatTimeMs
 import com.famo2004.hampardeh.util.parseTimestampToMs
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
+import kotlin.coroutines.resume
+import com.famo2004.hampardeh.ui.theme.VazirFamily
 import kotlin.math.roundToInt
 
 private enum class GestureKind { Volume, Brightness, Seek }
@@ -334,6 +337,10 @@ fun WatchScreen(vm: WatchViewModel, onLeave: () -> Unit) {
     var showSubtitleDialog by remember { mutableStateOf(false) }
     var showSourceDialog by remember { mutableStateOf(false) }
     var showUploadDialog by remember { mutableStateOf(false) }
+    var showPasteLyrics by remember { mutableStateOf(false) }
+    var lyricsDraft by remember { mutableStateOf("") }
+    var musicUploading by remember { mutableStateOf(false) }
+    val scope = rememberCoroutineScope()
     var pendingPickForLibrary by remember { mutableStateOf(false) }
     var pendingPickForUpload by remember { mutableStateOf(false) }
     var uploadUri by remember { mutableStateOf<Uri?>(null) }
@@ -425,6 +432,37 @@ fun WatchScreen(vm: WatchViewModel, onLeave: () -> Unit) {
                 context.contentResolver.openInputStream(uri)?.bufferedReader()?.use { it.readText() }
             }.getOrNull()
             if (!text.isNullOrBlank()) vm.setLyrics(text, name) else toast(context.getString(R.string.device_media_empty))
+        }
+    }
+
+    val musicPicker = rememberLauncherForActivityResult(ActivityResultContracts.OpenMultipleDocuments()) { uris ->
+        if (uris.isNotEmpty()) {
+            val remaining = (10 - ui.musicTracks.size).coerceAtLeast(0)
+            if (remaining <= 0) {
+                toast(context.getString(R.string.music_limit))
+            } else {
+                val picked = uris.take(remaining)
+                scope.launch {
+                    musicUploading = true
+                    var ok = 0
+                    picked.forEach { uri ->
+                        val name = queryDisplayName(context, uri) ?: (uri.lastPathSegment ?: "music.mp3")
+                        val res = kotlinx.coroutines.suspendCancellableCoroutine<Result<com.famo2004.hampardeh.net.FileUploader.UploadResult>> { cont ->
+                            com.famo2004.hampardeh.net.FileUploader.upload(context.applicationContext, uri, name) { r ->
+                                if (cont.isActive) cont.resume(r)
+                            }
+                        }
+                        res.onSuccess { r ->
+                            vm.addMusicTracks(listOf(MusicTrackUi(java.util.UUID.randomUUID().toString().take(10), name, r.url, vm.myName)))
+                            ok++
+                        }.onFailure {
+                            toast(context.getString(R.string.music_upload_failed))
+                        }
+                    }
+                    musicUploading = false
+                    if (ok > 0) toast(context.getString(R.string.music_uploaded))
+                }
+            }
         }
     }
 
@@ -628,8 +666,13 @@ fun WatchScreen(vm: WatchViewModel, onLeave: () -> Unit) {
         when {
             isMusic -> MusicStage(
                 ui = ui,
+                uploading = musicUploading,
                 onPickLyrics = { lyricsPicker.launch(arrayOf("*/*")) },
+                onPasteLyrics = { lyricsDraft = ui.lyricsText; showPasteLyrics = true },
                 onClearLyrics = { vm.clearLyrics() },
+                onPickMusic = { runCatching { musicPicker.launch(arrayOf("audio/*")) } },
+                onPlayMusic = { vm.playMusicTrack(it) },
+                onDeleteMusic = { vm.removeMusicTrack(it) },
                 modifier = Modifier.fillMaxSize()
             )
             activeShare != null && ui.jpegShare != null -> Box(Modifier.fillMaxSize().background(Color.Black), contentAlignment = Alignment.Center) {
@@ -1027,6 +1070,31 @@ fun WatchScreen(vm: WatchViewModel, onLeave: () -> Unit) {
             onDismiss = { showUploadDialog = false }
         )
     }
+    if (showPasteLyrics) {
+        val saveLabel = stringResource(R.string.lyrics_save)
+        AlertDialog(
+            onDismissRequest = { showPasteLyrics = false },
+            shape = MaterialTheme.shapes.large,
+            title = { Text(stringResource(R.string.lyrics_paste), color = Color.White) },
+            text = {
+                OutlinedTextField(
+                    value = lyricsDraft,
+                    onValueChange = { lyricsDraft = it.take(60000) },
+                    placeholder = { Text(stringResource(R.string.lyrics_paste_hint)) },
+                    shape = RoundedCornerShape(14.dp),
+                    colors = wmtFieldColors(),
+                    modifier = Modifier.fillMaxWidth().heightIn(min = 160.dp)
+                )
+            },
+            confirmButton = {
+                TextButton(onClick = {
+                    vm.setLyrics(lyricsDraft, if (lyricsDraft.isNotBlank()) context.getString(R.string.lyrics_paste) else "")
+                    showPasteLyrics = false
+                }) { Text(saveLabel, color = MaterialTheme.colorScheme.primary) }
+            },
+            dismissButton = { TextButton(onClick = { showPasteLyrics = false }) { Text(stringResource(R.string.watch_cancel), color = Color.White) } }
+        )
+    }
     if (showSubtitleDialog) {
         SubtitleDialog(
             ui = ui,
@@ -1119,84 +1187,136 @@ fun WatchScreen(vm: WatchViewModel, onLeave: () -> Unit) {
 @Composable
 private fun MusicStage(
     ui: WatchUiState,
+    uploading: Boolean,
     onPickLyrics: () -> Unit,
+    onPasteLyrics: () -> Unit,
     onClearLyrics: () -> Unit,
+    onPickMusic: () -> Unit,
+    onPlayMusic: (MusicTrackUi) -> Unit,
+    onDeleteMusic: (String) -> Unit,
     modifier: Modifier = Modifier
 ) {
+    var showLyrics by remember { mutableStateOf(false) }
     Box(
         modifier = modifier
             .background(themeBackgroundBrush(1.8f)),
-        contentAlignment = Alignment.Center
+        contentAlignment = Alignment.TopCenter
     ) {
         Column(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(start = 24.dp, end = 24.dp, top = 78.dp, bottom = 132.dp),
+                .padding(start = 18.dp, end = 18.dp, top = 72.dp, bottom = 132.dp),
             horizontalAlignment = Alignment.CenterHorizontally,
-            verticalArrangement = Arrangement.spacedBy(12.dp)
+            verticalArrangement = Arrangement.spacedBy(10.dp)
         ) {
+            // Cover art: tap to show/hide lyrics (Vazirmatn, scrollable).
             Box(
                 modifier = Modifier
                     .size(92.dp)
-                    .clip(CircleShape)
-                    .background(themeGradient()),
+                    .clip(RoundedCornerShape(26.dp))
+                    .background(themeGradient())
+                    .clickable { showLyrics = !showLyrics },
                 contentAlignment = Alignment.Center
             ) {
                 Icon(
                     imageVector = Icons.Rounded.MusicNote,
-                    contentDescription = null,
-                    tint = Color(0xFF1A1205),
+                    contentDescription = stringResource(R.string.lyrics_title),
+                    tint = Color.White,
                     modifier = Modifier.size(46.dp)
                 )
             }
             Text(
                 text = ui.source?.title ?: stringResource(R.string.music_title),
                 style = MaterialTheme.typography.titleLarge,
-                color = MaterialTheme.colorScheme.onBackground,
+                color = Color.White,
                 fontWeight = FontWeight.Bold,
                 maxLines = 2,
                 overflow = TextOverflow.Ellipsis,
                 textAlign = TextAlign.Center
             )
-            Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
-                IconButton(onClick = onPickLyrics, modifier = Modifier.size(38.dp)) {
+            if (uploading) {
+                Text(stringResource(R.string.music_uploading), color = MaterialTheme.colorScheme.primary, style = MaterialTheme.typography.labelMedium)
+            }
+            Row(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) {
+                Surface(shape = RoundedCornerShape(999.dp), color = Color.White.copy(alpha = 0.10f), border = BorderStroke(1.dp, Color.White.copy(alpha = 0.22f))) {
+                    Row(Modifier.clickable { onPickMusic() }.padding(horizontal = 10.dp, vertical = 6.dp), verticalAlignment = Alignment.CenterVertically) {
+                        Icon(Icons.Rounded.Add, contentDescription = null, tint = MaterialTheme.colorScheme.primary, modifier = Modifier.size(17.dp))
+                        Spacer(Modifier.width(4.dp))
+                        Text(stringResource(R.string.music_choose), color = Color.White, style = MaterialTheme.typography.labelSmall)
+                    }
+                }
+                IconButton(onClick = onPasteLyrics, modifier = Modifier.size(36.dp)) {
+                    Icon(Icons.Rounded.Edit, contentDescription = stringResource(R.string.lyrics_paste), tint = MaterialTheme.colorScheme.primary)
+                }
+                IconButton(onClick = onPickLyrics, modifier = Modifier.size(36.dp)) {
                     Icon(Icons.Rounded.Subtitles, contentDescription = stringResource(R.string.lyrics_pick), tint = MaterialTheme.colorScheme.primary)
                 }
                 if (ui.lyricsText.isNotBlank()) {
-                    IconButton(onClick = onClearLyrics, modifier = Modifier.size(38.dp)) {
-                        Icon(Icons.Rounded.Close, contentDescription = stringResource(R.string.lyrics_clear), tint = MaterialTheme.colorScheme.onSurfaceVariant)
+                    IconButton(onClick = onClearLyrics, modifier = Modifier.size(36.dp)) {
+                        Icon(Icons.Rounded.Close, contentDescription = stringResource(R.string.lyrics_clear), tint = Color.White.copy(alpha = 0.75f))
                     }
                 }
             }
-            if (ui.lyricsText.isNotBlank()) {
+            // Music playlist (up to 10 songs shared over the room).
+            Surface(
+                shape = RoundedCornerShape(18.dp),
+                color = Color.White.copy(alpha = 0.08f),
+                border = BorderStroke(1.dp, Color.White.copy(alpha = 0.20f)),
+                modifier = Modifier.fillMaxWidth().weight(0.42f, fill = false)
+            ) {
+                if (ui.musicTracks.isEmpty()) {
+                    Box(Modifier.fillMaxWidth().padding(12.dp), contentAlignment = Alignment.Center) {
+                        Text(stringResource(R.string.music_empty_room), color = Color.White.copy(alpha = 0.75f), style = MaterialTheme.typography.bodySmall)
+                    }
+                } else {
+                    LazyColumn(Modifier.fillMaxWidth().padding(6.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                        items(ui.musicTracks, key = { it.id }) { track ->
+                            val active = ui.currentTrackId == track.id
+                            Row(
+                                Modifier.fillMaxWidth().clip(RoundedCornerShape(12.dp))
+                                    .background(if (active) MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.55f) else Color.White.copy(alpha = 0.05f))
+                                    .clickable { onPlayMusic(track) }
+                                    .padding(horizontal = 8.dp, vertical = 6.dp),
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                Icon(
+                                    if (active && ui.isPlaying) Icons.Rounded.Pause else Icons.Rounded.PlayArrow,
+                                    contentDescription = null,
+                                    tint = MaterialTheme.colorScheme.primary,
+                                    modifier = Modifier.size(20.dp)
+                                )
+                                Spacer(Modifier.width(8.dp))
+                                Column(Modifier.weight(1f)) {
+                                    Text(track.title, color = Color.White, style = MaterialTheme.typography.bodySmall, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                                    if (track.uploader.isNotBlank()) {
+                                        Text(track.uploader, color = Color.White.copy(alpha = 0.65f), style = MaterialTheme.typography.labelSmall, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                                    }
+                                }
+                                IconButton(onClick = { onDeleteMusic(track.id) }, modifier = Modifier.size(30.dp)) {
+                                    Icon(Icons.Rounded.DeleteOutline, contentDescription = stringResource(R.string.music_delete), tint = MaterialTheme.colorScheme.error, modifier = Modifier.size(17.dp))
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+            if (showLyrics && ui.lyricsText.isNotBlank()) {
                 Surface(
-                    shape = RoundedCornerShape(16.dp),
-                    color = MaterialTheme.colorScheme.surface.copy(alpha = 0.65f),
-                    modifier = Modifier.fillMaxWidth().weight(1f, fill = false)
+                    shape = RoundedCornerShape(18.dp),
+                    color = Color.White.copy(alpha = 0.09f),
+                    border = BorderStroke(1.dp, Color.White.copy(alpha = 0.22f)),
+                    modifier = Modifier.fillMaxWidth().weight(0.36f, fill = false)
                 ) {
                     Column(
-                        modifier = Modifier
-                            .verticalScroll(rememberScrollState())
-                            .padding(horizontal = 16.dp, vertical = 12.dp),
+                        modifier = Modifier.verticalScroll(rememberScrollState()).padding(horizontal = 16.dp, vertical = 12.dp),
                         horizontalAlignment = Alignment.CenterHorizontally
                     ) {
-                        if (ui.lyricsTitle.isNotBlank()) {
-                            Text(
-                                text = ui.lyricsTitle,
-                                style = MaterialTheme.typography.labelMedium,
-                                color = MaterialTheme.colorScheme.primary,
-                                fontWeight = FontWeight.Bold,
-                                maxLines = 1,
-                                overflow = TextOverflow.Ellipsis
-                            )
-                            Spacer(Modifier.height(6.dp))
-                        }
                         Text(
                             text = ui.lyricsText,
-                            style = MaterialTheme.typography.bodyMedium,
-                            color = MaterialTheme.colorScheme.onSurface,
-                            textAlign = TextAlign.Center,
-                            lineHeight = 28.sp
+                            color = Color.White,
+                            fontFamily = VazirFamily,
+                            style = MaterialTheme.typography.bodyLarge.copy(fontFamily = VazirFamily, lineHeight = 30.sp),
+                            textAlign = TextAlign.Center
                         )
                     }
                 }

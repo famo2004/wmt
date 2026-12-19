@@ -9,6 +9,7 @@ import android.widget.Toast
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -24,6 +25,7 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.matchParentSize
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
@@ -66,6 +68,7 @@ import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Slider
+import androidx.compose.material3.SliderDefaults
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
@@ -83,6 +86,9 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color as ComposeColor
+import androidx.compose.ui.geometry.CornerRadius
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
@@ -104,10 +110,12 @@ import com.famo2004.hampardeh.data.MediaFolders
 import com.famo2004.hampardeh.ui.components.TransferDialog
 import com.famo2004.hampardeh.ui.components.TransferTarget
 import com.famo2004.hampardeh.ui.components.wmtFieldColors
+import com.famo2004.hampardeh.ui.theme.LiquidBackdrop
 import com.famo2004.hampardeh.ui.theme.themeBackgroundBrush
 import com.famo2004.hampardeh.ui.theme.themeGradient
 import com.famo2004.hampardeh.ui.watch.MediaKind
 import com.famo2004.hampardeh.ui.watch.WatchConfig
+import com.famo2004.hampardeh.util.formatTimeMs
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
@@ -379,9 +387,8 @@ fun MusicScreen(@Suppress("UNUSED_PARAMETER") onOpenWatch: (WatchConfig) -> Unit
         deleteConfirm = false
     }
 
-    val pageBrush = themeBackgroundBrush(1.6f)
     val gradient = themeGradient()
-    Box(Modifier.fillMaxSize().background(pageBrush)) {
+    LiquidBackdrop {
         Column(Modifier.fillMaxSize().statusBarsPadding().padding(horizontal = 12.dp, vertical = 8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Text(stringResource(R.string.music_title), style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold, color = Color.White, modifier = Modifier.weight(1f))
@@ -501,15 +508,15 @@ fun MusicScreen(@Suppress("UNUSED_PARAMETER") onOpenWatch: (WatchConfig) -> Unit
                 items(tracks, key = { it.key }) { t ->
                     val isSelected = t.key in selected
                     Row(
-                        modifier = Modifier.fillMaxWidth().clip(RoundedCornerShape(10.dp))
+                        modifier = Modifier.fillMaxWidth().clip(RoundedCornerShape(16.dp))
                             .background(
                                 if (isSelected) MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.75f)
-                                else MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.35f)
+                                else Color.White.copy(alpha = 0.07f)
                             )
                             .border(
-                                if (isSelected) 1.2.dp else 0.dp,
-                                if (isSelected) MaterialTheme.colorScheme.primary else Color.Transparent,
-                                RoundedCornerShape(10.dp)
+                                if (isSelected) 1.4.dp else 0.8.dp,
+                                if (isSelected) MaterialTheme.colorScheme.primary else Color.White.copy(alpha = 0.18f),
+                                RoundedCornerShape(16.dp)
                             )
                             .combinedClickable(
                                 onClick = { if (selected.isEmpty()) playTrack(t) else toggleSelect(t.key) },
@@ -535,7 +542,15 @@ fun MusicScreen(@Suppress("UNUSED_PARAMETER") onOpenWatch: (WatchConfig) -> Unit
                             Icon(
                                 if (favorites.has(t.key)) Icons.Rounded.Favorite else Icons.Rounded.FavoriteBorder,
                                 contentDescription = stringResource(R.string.favorites),
-                                tint = if (favorites.has(t.key)) MaterialTheme.colorScheme.primary else Color.White.copy(alpha = 0.5f),
+                                tint = if (favorites.has(t.key)) Color(0xFFE58BB8) else Color.White.copy(alpha = 0.65f),
+                                modifier = Modifier.size(18.dp)
+                            )
+                        }
+                        IconButton(onClick = { transferTarget = TransferTarget(t.uri.toString(), t.name, MediaKind.MUSIC) }, modifier = Modifier.size(30.dp)) {
+                            Icon(
+                                Icons.Rounded.Send,
+                                contentDescription = stringResource(R.string.transfer_title),
+                                tint = MaterialTheme.colorScheme.primary,
                                 modifier = Modifier.size(17.dp)
                             )
                         }
@@ -548,59 +563,114 @@ fun MusicScreen(@Suppress("UNUSED_PARAMETER") onOpenWatch: (WatchConfig) -> Unit
     Box(Modifier.fillMaxSize()) {
         current?.let { t ->
             Surface(
-                modifier = Modifier.fillMaxWidth().padding(horizontal = 8.dp, vertical = 6.dp).align(Alignment.BottomCenter),
-                shape = RoundedCornerShape(18.dp), color = MaterialTheme.colorScheme.surface.copy(alpha = 0.94f), border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant), tonalElevation = 6.dp
+                modifier = Modifier.fillMaxWidth().padding(horizontal = 10.dp, vertical = 8.dp).align(Alignment.BottomCenter),
+                shape = RoundedCornerShape(28.dp),
+                color = Color(0xFF12163F).copy(alpha = 0.82f),
+                border = BorderStroke(1.2.dp, Brush.linearGradient(listOf(Color.White.copy(alpha = 0.55f), Color.White.copy(alpha = 0.12f)))),
+                tonalElevation = 0.dp
             ) {
-                Column(Modifier.fillMaxWidth().padding(horizontal = 10.dp, vertical = 6.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+                Column(Modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = 12.dp), horizontalAlignment = Alignment.CenterHorizontally) {
                     Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.fillMaxWidth()) {
                         Box(
-                            modifier = Modifier.size(34.dp).clip(CircleShape).background(gradient).clickable {
+                            modifier = Modifier.size(64.dp).clip(RoundedCornerShape(18.dp)).background(
+                                Brush.linearGradient(listOf(Color(0xFF9DB0FF), Color(0xFFE58BB8), Color(0xFF8FE3EA)))
+                            ).clickable {
                                 lyricsDraft = lyricsText
                                 showLyricsDialog = true
                             },
                             contentAlignment = Alignment.Center
                         ) {
-                            Icon(Icons.Rounded.MusicNote, contentDescription = stringResource(R.string.lyrics_manual), tint = Color.White, modifier = Modifier.size(18.dp))
+                            Icon(Icons.Rounded.MusicNote, contentDescription = stringResource(R.string.lyrics_manual), tint = Color.White, modifier = Modifier.size(30.dp))
                         }
-                        Spacer(Modifier.width(8.dp))
-                        Text(
-                            t.name,
-                            style = MaterialTheme.typography.labelMedium,
-                            color = Color.White,
-                            fontWeight = FontWeight.Bold,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis,
-                            modifier = Modifier.weight(1f).clickable {
-                                lyricsDraft = lyricsText
-                                showLyricsDialog = true
-                            }
-                        )
-                        IconButton(onClick = { toggleFavorite(t.key) }, modifier = Modifier.size(32.dp)) {
+                        Spacer(Modifier.width(12.dp))
+                        Column(Modifier.weight(1f)) {
+                            Text(
+                                t.name,
+                                style = MaterialTheme.typography.titleSmall,
+                                color = Color.White,
+                                fontWeight = FontWeight.Bold,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                                modifier = Modifier.clickable {
+                                    lyricsDraft = lyricsText
+                                    showLyricsDialog = true
+                                }
+                            )
+                            Text(
+                                t.bucket,
+                                style = MaterialTheme.typography.labelSmall,
+                                color = Color.White.copy(alpha = 0.72f),
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis
+                            )
+                        }
+                        IconButton(onClick = { toggleFavorite(t.key) }, modifier = Modifier.size(34.dp)) {
                             Icon(
                                 if (favorites.has(t.key)) Icons.Rounded.Favorite else Icons.Rounded.FavoriteBorder,
                                 contentDescription = stringResource(R.string.favorites),
-                                tint = if (favorites.has(t.key)) MaterialTheme.colorScheme.primary else Color.White.copy(alpha = 0.6f),
-                                modifier = Modifier.size(19.dp)
+                                tint = if (favorites.has(t.key)) Color(0xFFE58BB8) else Color.White.copy(alpha = 0.7f),
+                                modifier = Modifier.size(21.dp)
                             )
                         }
-                    }
-                    Slider(
-                        value = if (duration > 0) (position.toFloat() / duration.toFloat()).coerceIn(0f, 1f) else 0f,
-                        onValueChange = { frac -> if (duration > 0) player.seekTo((frac * duration).toLong()) },
-                        enabled = duration > 0, modifier = Modifier.fillMaxWidth().height(24.dp)
-                    )
-                    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                        IconButton(onClick = { playPrev() }, modifier = Modifier.size(32.dp)) { Icon(Icons.Rounded.SkipPrevious, contentDescription = stringResource(R.string.prev_track), tint = Color.White) }
-                        IconButton(onClick = { player.seekTo((player.currentPosition - 10000).coerceAtLeast(0L)) }, modifier = Modifier.size(32.dp)) { Icon(Icons.Rounded.Replay10, contentDescription = null, tint = Color.White) }
-                        Box(Modifier.size(44.dp).clip(CircleShape).background(gradient).clickable { if (player.isPlaying) player.pause() else { if (player.playbackState == Player.STATE_ENDED) player.seekTo(0); player.play() } }, contentAlignment = Alignment.Center) {
-                            Icon(if (playing) Icons.Rounded.Pause else Icons.Rounded.PlayArrow, contentDescription = null, tint = Color.White, modifier = Modifier.size(25.dp))
+                        IconButton(onClick = { transferTarget = TransferTarget(t.uri.toString(), t.name, MediaKind.MUSIC) }, modifier = Modifier.size(34.dp)) {
+                            Icon(Icons.Rounded.Send, contentDescription = stringResource(R.string.transfer_title), tint = MaterialTheme.colorScheme.primary, modifier = Modifier.size(19.dp))
                         }
-                        IconButton(onClick = { player.seekTo((player.currentPosition + 10000).coerceAtMost(duration.coerceAtLeast(0L))) }, modifier = Modifier.size(32.dp)) { Icon(Icons.Rounded.Forward10, contentDescription = null, tint = Color.White) }
-                        IconButton(onClick = { playNext() }, modifier = Modifier.size(32.dp)) { Icon(Icons.Rounded.SkipNext, contentDescription = stringResource(R.string.next_track), tint = Color.White) }
+                    }
+                    Spacer(Modifier.height(8.dp))
+                    // Lens-player waveform scrubber
+                    val frac = if (duration > 0) (position.toFloat() / duration.toFloat()).coerceIn(0f, 1f) else 0f
+                    Box(Modifier.fillMaxWidth().height(46.dp), contentAlignment = Alignment.Center) {
+                        Canvas(Modifier.matchParentSize()) {
+                            val bars = 56
+                            val gap = size.width / bars
+                            val bw = gap * 0.55f
+                            for (i in 0 until bars) {
+                                val pseudo = ((i * 37) % 23 + (i * 11) % 17 + 8) / 40f
+                                val bh = size.height * (0.22f + 0.78f * pseudo)
+                                val x = i * gap + (gap - bw) / 2f
+                                val col = if (i.toFloat() / bars <= frac) Color(0xFFE58BB8) else Color.White.copy(alpha = 0.30f)
+                                drawRoundRect(
+                                    color = col,
+                                    topLeft = Offset(x, (size.height - bh) / 2f),
+                                    size = androidx.compose.ui.geometry.Size(bw, bh),
+                                    cornerRadius = CornerRadius(bw / 2f, bw / 2f)
+                                )
+                            }
+                        }
+                        Slider(
+                            value = frac,
+                            onValueChange = { f -> if (duration > 0) player.seekTo((f * duration).toLong()) },
+                            enabled = duration > 0,
+                            colors = SliderDefaults.colors(
+                                thumbColor = Color.White,
+                                activeTrackColor = Color.Transparent,
+                                inactiveTrackColor = Color.Transparent
+                            ),
+                            modifier = Modifier.matchParentSize()
+                        )
+                    }
+                    Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.fillMaxWidth()) {
+                        Text(formatTimeMs(position), color = Color.White.copy(alpha = 0.85f), style = MaterialTheme.typography.labelSmall)
+                        Spacer(Modifier.weight(1f))
+                        Text(formatTimeMs(duration), color = Color.White.copy(alpha = 0.85f), style = MaterialTheme.typography.labelSmall)
+                    }
+                    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(14.dp)) {
+                        IconButton(onClick = { playPrev() }, modifier = Modifier.size(36.dp)) { Icon(Icons.Rounded.SkipPrevious, contentDescription = stringResource(R.string.prev_track), tint = Color.White) }
+                        IconButton(onClick = { player.seekTo((player.currentPosition - 10000).coerceAtLeast(0L)) }, modifier = Modifier.size(36.dp)) { Icon(Icons.Rounded.Replay10, contentDescription = null, tint = Color.White) }
+                        Box(
+                            modifier = Modifier.size(58.dp).clip(CircleShape)
+                                .background(Brush.linearGradient(listOf(Color(0xFF7C8CF5), Color(0xFFD76BA8), Color(0xFF4FC7D4))))
+                                .clickable { if (player.isPlaying) player.pause() else { if (player.playbackState == Player.STATE_ENDED) player.seekTo(0); player.play() } },
+                            contentAlignment = Alignment.Center
+                        ) {
+                            Icon(if (playing) Icons.Rounded.Pause else Icons.Rounded.PlayArrow, contentDescription = null, tint = Color.White, modifier = Modifier.size(32.dp))
+                        }
+                        IconButton(onClick = { player.seekTo((player.currentPosition + 10000).coerceAtMost(duration.coerceAtLeast(0L))) }, modifier = Modifier.size(36.dp)) { Icon(Icons.Rounded.Forward10, contentDescription = null, tint = Color.White) }
+                        IconButton(onClick = { playNext() }, modifier = Modifier.size(36.dp)) { Icon(Icons.Rounded.SkipNext, contentDescription = stringResource(R.string.next_track), tint = Color.White) }
                     }
                     Row(
                         verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(2.dp),
+                        horizontalArrangement = Arrangement.spacedBy(4.dp),
                         modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState())
                     ) {
                         TextButton(onClick = { speedIdx = (speedIdx + 1) % speeds.size; player.setPlaybackSpeed(speeds[speedIdx]) }) { Text(String.format("%.1fx", speeds[speedIdx]), color = Color.White, fontWeight = FontWeight.Bold) }
@@ -608,20 +678,20 @@ fun MusicScreen(@Suppress("UNUSED_PARAMETER") onOpenWatch: (WatchConfig) -> Unit
                             Icon(
                                 when (repeatMode) { 1 -> Icons.Rounded.RepeatOne; 2 -> Icons.Rounded.Repeat; else -> Icons.Rounded.Repeat },
                                 contentDescription = stringResource(R.string.repeat_mode),
-                                tint = if (repeatMode == 0) Color.White.copy(alpha = 0.5f) else MaterialTheme.colorScheme.primary
+                                tint = if (repeatMode == 0) Color.White.copy(alpha = 0.5f) else Color(0xFF9DB0FF)
                             )
                         }
                         IconButton(onClick = { shuffleOn = !shuffleOn }, modifier = Modifier.size(34.dp)) {
-                            Icon(Icons.Rounded.Shuffle, contentDescription = stringResource(R.string.shuffle), tint = if (shuffleOn) MaterialTheme.colorScheme.primary else Color.White.copy(alpha = 0.5f))
+                            Icon(Icons.Rounded.Shuffle, contentDescription = stringResource(R.string.shuffle), tint = if (shuffleOn) Color(0xFFE58BB8) else Color.White.copy(alpha = 0.5f))
                         }
-                        IconButton(onClick = { lyricsPicker.launch(arrayOf("*/*")) }, modifier = Modifier.size(34.dp)) { Icon(Icons.Rounded.Subtitles, contentDescription = stringResource(R.string.lyrics_pick), tint = MaterialTheme.colorScheme.primary) }
-                        IconButton(onClick = { lyricsDraft = lyricsText; showLyricsDialog = true }, modifier = Modifier.size(34.dp)) { Icon(Icons.Rounded.Edit, contentDescription = stringResource(R.string.lyrics_manual), tint = MaterialTheme.colorScheme.primary) }
-                        IconButton(onClick = { showSleepDialog = true }, modifier = Modifier.size(34.dp)) { Icon(Icons.Rounded.Timer, contentDescription = stringResource(R.string.sleep_timer), tint = if (sleepMinutes > 0) MaterialTheme.colorScheme.primary else Color.White.copy(alpha = 0.7f)) }
-                        IconButton(onClick = { showEqualizer = true }, modifier = Modifier.size(34.dp)) { Icon(Icons.Rounded.Equalizer, contentDescription = stringResource(R.string.equalizer_title), tint = MaterialTheme.colorScheme.primary) }
+                        IconButton(onClick = { lyricsPicker.launch(arrayOf("*/*")) }, modifier = Modifier.size(34.dp)) { Icon(Icons.Rounded.Subtitles, contentDescription = stringResource(R.string.lyrics_pick), tint = Color(0xFF9DB0FF)) }
+                        IconButton(onClick = { lyricsDraft = lyricsText; showLyricsDialog = true }, modifier = Modifier.size(34.dp)) { Icon(Icons.Rounded.Edit, contentDescription = stringResource(R.string.lyrics_manual), tint = Color(0xFF8FE3EA)) }
+                        IconButton(onClick = { showSleepDialog = true }, modifier = Modifier.size(34.dp)) { Icon(Icons.Rounded.Timer, contentDescription = stringResource(R.string.sleep_timer), tint = if (sleepMinutes > 0) Color(0xFFE58BB8) else Color.White.copy(alpha = 0.7f)) }
+                        IconButton(onClick = { showEqualizer = true }, modifier = Modifier.size(34.dp)) { Icon(Icons.Rounded.Equalizer, contentDescription = stringResource(R.string.equalizer_title), tint = Color(0xFF9DB0FF)) }
                         if (lyricsText.isNotBlank()) IconButton(onClick = { lyricsText = ""; lyricsTitle = "" }, modifier = Modifier.size(34.dp)) { Icon(Icons.Rounded.Close, contentDescription = stringResource(R.string.lyrics_clear), tint = Color.White) }
                     }
                     if (sleepMinutes > 0) {
-                        Text(stringResource(R.string.sleep_timer) + ": " + stringResource(R.string.sleep_minutes, sleepMinutes), color = MaterialTheme.colorScheme.primary, style = MaterialTheme.typography.labelSmall)
+                        Text(stringResource(R.string.sleep_timer) + ": " + stringResource(R.string.sleep_minutes, sleepMinutes), color = Color(0xFFE58BB8), style = MaterialTheme.typography.labelSmall)
                     }
                     if (lyricsText.isNotBlank()) {
                         Text(lyricsText, style = MaterialTheme.typography.bodySmall, color = Color.White, textAlign = TextAlign.Center, lineHeight = 20.sp, modifier = Modifier.fillMaxWidth().heightIn(max = 120.dp).verticalScroll(rememberScrollState()).padding(horizontal = 6.dp))
@@ -630,6 +700,7 @@ fun MusicScreen(@Suppress("UNUSED_PARAMETER") onOpenWatch: (WatchConfig) -> Unit
             }
         }
     }
+
     if (showNewFolder) {
         AlertDialog(
             onDismissRequest = { showNewFolder = false },

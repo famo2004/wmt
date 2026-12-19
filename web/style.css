@@ -343,3 +343,36 @@ body { background:#070b18; color:#ffffff; }
 .music-room-card .btn.primary { background: linear-gradient(120deg,#0ea5e9,#2563eb,#38bdf8) !important; }
 .music-room-card .btn.outline { border-color: rgba(56,189,248,.75) !important; color: #7dd3fc !important; }
 .lib-row { padding: 7px 9px; border-radius: 12px; }
+
+/* Liquid Glass + Y2K pastel theme (pink, sky blue, mint, lilac). */
+body { background: #0a0d2a; color: #fff; }
+#screen-home { background: radial-gradient(circle at 12% 8%, rgba(229,139,184,.55) 0%, transparent 42%), radial-gradient(circle at 92% 12%, rgba(157,176,255,.55) 0%, transparent 45%), radial-gradient(circle at 82% 88%, rgba(143,227,234,.40) 0%, transparent 48%), radial-gradient(circle at 8% 92%, rgba(201,167,245,.42) 0%, transparent 46%), #0a0d2a !important; }
+.card, .modal-box, .panel { background: rgba(255,255,255,.085) !important; border: 1px solid rgba(255,255,255,.24) !important; backdrop-filter: blur(18px); -webkit-backdrop-filter: blur(18px); box-shadow: 0 16px 40px rgba(8,10,40,.35), inset 0 1px 0 rgba(255,255,255,.22) !important; }
+.main-tabs { background: rgba(255,255,255,.08) !important; border: 1px solid rgba(255,255,255,.22) !important; backdrop-filter: blur(16px); }
+.main-tab.active, .btn.primary, .play-btn, .tab.active { background: linear-gradient(120deg,#7c8cf5,#d76ba8 55%,#4fc7d4) !important; color: #fff !important; box-shadow: 0 10px 26px rgba(124,140,245,.35), inset 0 1px 0 rgba(255,255,255,.4) !important; }
+.btn.cyan { background: linear-gradient(120deg,#8fe3ea,#7c8cf5) !important; color:#10143f !important; }
+.btn.outline { border-color: rgba(229,139,184,.75) !important; color:#ffd7ea !important; background: rgba(255,255,255,.05) !important; }
+.glass-chip { background: rgba(255,255,255,.14) !important; border: 1px solid rgba(255,255,255,.22) !important; backdrop-filter: blur(14px); }
+.input { background: rgba(10,13,42,.45) !important; border-color: rgba(255,255,255,.22) !important; color:#fff !important; }
+.input:focus { border-color:#e58bb8 !important; box-shadow:0 0 0 3px rgba(229,139,184,.25) !important; }
+.music-room-card { border-color: rgba(143,227,234,.7) !important; box-shadow: 0 0 24px rgba(143,227,234,.25), inset 0 1px 0 rgba(255,255,255,.25) !important; }
+.music-room-card .btn.primary { background: linear-gradient(120deg,#4fc7d4,#7c8cf5,#d76ba8) !important; }
+.music-room-card .btn.outline { border-color: rgba(143,227,234,.8) !important; color:#b9f4f8 !important; }
+/* Music room panel */
+.music-panel { position: absolute; top: 70px; right: 14px; width: min(330px, 88vw); max-height: 58vh; overflow-y: auto; padding: 12px; border-radius: 22px; background: rgba(12,15,48,.72); border: 1px solid rgba(255,255,255,.24); backdrop-filter: blur(18px); -webkit-backdrop-filter: blur(18px); box-shadow: 0 18px 48px rgba(0,0,0,.45); z-index: 8; direction: rtl; display: flex; flex-direction: column; gap: 8px; }
+.music-panel.hidden { display: none !important; }
+.music-panel-head { display: flex; align-items: center; gap: 10px; }
+.music-cover { width: 52px; height: 52px; border-radius: 16px; display: grid; place-items: center; font-size: 25px; cursor: pointer; background: linear-gradient(135deg,#7c8cf5,#d76ba8,#4fc7d4); box-shadow: 0 8px 22px rgba(124,140,245,.4); flex: 0 0 auto; }
+.music-panel-info { flex: 1; min-width: 0; }
+.music-now-title { font-size: 13px; font-weight: 800; color: #fff; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.music-now-sub { font-size: 11px; color: rgba(255,255,255,.72); margin-top: 2px; }
+.music-panel-actions { display: flex; gap: 6px; flex-wrap: wrap; }
+.music-list { display: flex; flex-direction: column; gap: 4px; }
+.music-row { display: flex; align-items: center; gap: 8px; padding: 7px 9px; border-radius: 12px; background: rgba(255,255,255,.07); border: 1px solid rgba(255,255,255,.10); cursor: pointer; }
+.music-row.active { background: rgba(124,140,245,.30); border-color: rgba(229,139,184,.55); }
+.music-row-icon { font-size: 12px; color: #8fe3ea; width: 16px; text-align: center; }
+.music-row-name { flex: 1; min-width: 0; font-size: 12px; color: #fff; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.music-row-del { border: none; background: rgba(255,255,255,.08); color: #ff9db4; width: 24px; height: 24px; border-radius: 8px; cursor: pointer; font-family: inherit; }
+.lyrics-textarea { min-height: 150px; padding: 12px; resize: vertical; line-height: 1.9; font-family: inherit; }
+.lyrics-overlay.music { pointer-events: auto; max-height: 55vh; overflow-y: auto; }
+.lyrics-text { font-family: "Vazirmatn", "Segoe UI", Tahoma, sans-serif; }

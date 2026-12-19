@@ -93,6 +93,7 @@ import com.famo2004.hampardeh.ui.components.GradientButton
 import com.famo2004.hampardeh.ui.components.IconBadge
 import com.famo2004.hampardeh.ui.components.SoftCard
 import com.famo2004.hampardeh.ui.components.wmtFieldColors
+import com.famo2004.hampardeh.ui.theme.LiquidBackdrop
 import com.famo2004.hampardeh.ui.theme.themeBackgroundBrush
 import com.famo2004.hampardeh.ui.theme.themeGradient
 import com.famo2004.hampardeh.ui.watch.WatchConfig
@@ -181,10 +182,7 @@ fun HomeScreen(
         onOpenWatch(clean)
     }
 
-    val pageBrush = themeBackgroundBrush(1.5f)
-    Box(
-        modifier = Modifier.fillMaxSize().background(pageBrush)
-    ) {
+    LiquidBackdrop {
         Scaffold(containerColor = Color.Transparent) { padding ->
             Column(
                 modifier = Modifier

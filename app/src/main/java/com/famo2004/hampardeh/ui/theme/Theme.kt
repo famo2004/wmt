@@ -1,10 +1,18 @@
 package com.famo2004.hampardeh.ui.theme
 
+import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxScope
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.matchParentSize
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Shapes
 import androidx.compose.material3.darkColorScheme
 import androidx.compose.runtime.Composable
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.unit.dp
@@ -25,9 +33,9 @@ fun themeGradient(start: Color? = null, end: Color? = null): Brush {
     val c = MaterialTheme.colorScheme
     return Brush.linearGradient(
         listOf(
-            start ?: c.primary,
-            c.tertiary,
-            end ?: c.secondary
+            start ?: Color(0xFF7C8CF5),
+            Color(0xFFD76BA8),
+            end ?: Color(0xFF4FC7D4)
         )
     )
 }
@@ -39,9 +47,9 @@ fun themeBackgroundBrush(strength: Float = 1f): Brush {
     return Brush.verticalGradient(
         listOf(
             c.background,
-            c.primary.copy(alpha = (0.16f * strength).coerceIn(0f, 0.5f)),
-            c.secondary.copy(alpha = (0.14f * strength).coerceIn(0f, 0.5f)),
-            c.tertiary.copy(alpha = (0.08f * strength).coerceIn(0f, 0.35f)),
+            c.primary.copy(alpha = (0.22f * strength).coerceIn(0f, 0.55f)),
+            c.secondary.copy(alpha = (0.18f * strength).coerceIn(0f, 0.5f)),
+            c.tertiary.copy(alpha = (0.12f * strength).coerceIn(0f, 0.42f)),
             c.background
         )
     )
@@ -65,12 +73,12 @@ private fun scheme(
 
 val WmtThemes: List<WmtTheme> = listOf(
     WmtTheme(
-        0, "آبی-بنفش",
+        0, "لیکویید گلس",
         scheme(
-            Color(0xFF9DB2FF), Color(0xFF0B1B6B), Color(0xFF2B3BB8), Color(0xFFE3E8FF),
-            Color(0xFFC9B0FF), Color(0xFF35127A), Color(0xFF4E259E), Color(0xFFEFE5FF),
-            Color(0xFF67E8F9), Color(0xFF00363F), Color(0xFF070B18), Color(0xFF101528), Color(0xFF1B2238),
-            Color(0xFFE6E9F7), Color(0xFF8892B0), Color(0xFF2A3350)
+            Color(0xFF9DB0FF), Color(0xFF10143F), Color(0xFF3F4BC4), Color(0xFFFFFFFF),
+            Color(0xFFE58BB8), Color(0xFF420F2A), Color(0xFF7A2F58), Color(0xFFFFF0F7),
+            Color(0xFF8FE3EA), Color(0xFF08343A), Color(0xFF0A0D2A), Color(0xFF151940), Color(0xFF262C63),
+            Color(0xFFF3F1FF), Color(0xFFC4C8F5), Color(0xFF454B8C)
         )
     ),
     WmtTheme(
@@ -119,6 +127,37 @@ val WmtThemes: List<WmtTheme> = listOf(
         )
     )
 )
+
+/** Liquid-glass background: deep pastel gradient with glowing Y2K orbs (pink, sky, mint, lilac). */
+@Composable
+fun LiquidBackdrop(
+    modifier: Modifier = Modifier,
+    content: @Composable BoxScope.() -> Unit
+) {
+    val c = MaterialTheme.colorScheme
+    Box(modifier.fillMaxSize().background(themeBackgroundBrush(1.6f))) {
+        Canvas(Modifier.matchParentSize()) {
+            val w = size.width
+            val h = size.height
+            fun orb(cx: Float, cy: Float, radius: Float, col: Color, alpha: Float) {
+                drawCircle(
+                    brush = Brush.radialGradient(
+                        colors = listOf(col.copy(alpha = alpha), col.copy(alpha = 0f)),
+                        center = Offset(cx * w, cy * h),
+                        radius = radius * maxOf(w, h)
+                    ),
+                    radius = radius * maxOf(w, h),
+                    center = Offset(cx * w, cy * h)
+                )
+            }
+            orb(0.12f, 0.08f, 0.55f, Color(0xFFE58BB8), 0.42f)
+            orb(0.92f, 0.12f, 0.55f, Color(0xFF9DB0FF), 0.45f)
+            orb(0.80f, 0.82f, 0.60f, Color(0xFF8FE3EA), 0.32f)
+            orb(0.10f, 0.92f, 0.55f, Color(0xFFC9A7F5), 0.30f)
+        }
+        content()
+    }
+}
 
 private val AppShapes = Shapes(
     small = RoundedCornerShape(12.dp),

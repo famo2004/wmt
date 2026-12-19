@@ -42,10 +42,10 @@ fun wmtFieldColors(): TextFieldColors = OutlinedTextFieldDefaults.colors(
     focusedTextColor = Color.White,
     unfocusedTextColor = Color.White,
     disabledTextColor = Color.White.copy(alpha = 0.6f),
-    focusedContainerColor = MaterialTheme.colorScheme.surface.copy(alpha = 0.55f),
-    unfocusedContainerColor = MaterialTheme.colorScheme.surface.copy(alpha = 0.4f),
-    focusedBorderColor = MaterialTheme.colorScheme.primary,
-    unfocusedBorderColor = MaterialTheme.colorScheme.outlineVariant,
+    focusedContainerColor = Color.White.copy(alpha = 0.12f),
+    unfocusedContainerColor = Color.White.copy(alpha = 0.07f),
+    focusedBorderColor = Color(0xFF9DB0FF),
+    unfocusedBorderColor = Color.White.copy(alpha = 0.22f),
     focusedLabelColor = MaterialTheme.colorScheme.primary,
     unfocusedLabelColor = Color.White.copy(alpha = 0.72f),
     cursorColor = MaterialTheme.colorScheme.primary
@@ -130,11 +130,11 @@ fun SoftCard(
     Surface(
         modifier = base,
         shape = shape,
-        color = MaterialTheme.colorScheme.surface,
-        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.75f)),
-        tonalElevation = 1.dp
+        color = Color.White.copy(alpha = 0.08f),
+        border = BorderStroke(1.dp, Brush.linearGradient(listOf(Color.White.copy(alpha = 0.42f), Color.White.copy(alpha = 0.10f)))),
+        tonalElevation = 0.dp
     ) {
-        Column(modifier = Modifier.padding(18.dp), content = content)
+        Column(modifier = Modifier.padding(16.dp), content = content)
     }
 }
 

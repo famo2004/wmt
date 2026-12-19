@@ -355,4 +355,14 @@
     <string name="prev_track">Previous</string>
     <string name="repeat_mode">Repeat</string>
     <string name="shuffle">Shuffle</string>
+    <string name="music_choose">Choose music</string>
+    <string name="music_empty_room">No music selected yet</string>
+    <string name="lyrics_paste">Paste lyrics</string>
+    <string name="lyrics_paste_hint">Paste or write lyrics here</string>
+    <string name="lyrics_save">Save lyrics</string>
+    <string name="music_uploading">Uploading music...</string>
+    <string name="music_uploaded">Music added to room</string>
+    <string name="music_upload_failed">Music upload failed</string>
+    <string name="music_limit">Up to 10 songs per room</string>
+    <string name="music_delete">Remove music</string>
 </resources>
