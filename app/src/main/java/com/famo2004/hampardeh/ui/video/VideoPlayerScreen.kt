@@ -555,7 +555,7 @@ fun VideoPlayerScreen(
                     if (clean.isNotEmpty()) {
                         MediaFolders.createFolder(context, MediaKind.VIDEO.key, clean)
                         reloadFolders()
-                        currentFolder = clean
+                        viewFolder = "usr:$clean"
                     }
                     showNewFolder = false
                 }) { Text(stringResource(R.string.watch_ok), color = MaterialTheme.colorScheme.primary) }
