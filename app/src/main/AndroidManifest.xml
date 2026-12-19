@@ -40,8 +40,5 @@
             android:name=".screenshare.ScreenShareService"
             android:exported="false"
             android:foregroundServiceType="mediaProjection" />
-        <receiver
-            android:name=".ui.home.AlarmReceiver"
-            android:exported="false" />
     </application>
 </manifest>

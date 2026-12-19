@@ -130,8 +130,6 @@ fun HomeScreen(
     var showJoinLan by remember { mutableStateOf(false) }
     var showSettings by remember { mutableStateOf(false) }
     var showLangDialog by remember { mutableStateOf(false) }
-    var showFriends by remember { mutableStateOf(false) }
-    var showAlarm by remember { mutableStateOf(false) }
     var showTheme by remember { mutableStateOf(false) }
     var showJoinMusic by remember { mutableStateOf(false) }
     var recent by remember { mutableStateOf(RoomHistory.load(context)) }
@@ -214,12 +212,6 @@ fun HomeScreen(
                             maxLines = 1,
                             overflow = TextOverflow.Ellipsis
                         )
-                    }
-                    IconButton(onClick = { showFriends = true }) {
-                        Icon(Icons.Rounded.Person, contentDescription = stringResource(R.string.home_feature_people), tint = MaterialTheme.colorScheme.primary)
-                    }
-                    IconButton(onClick = { showAlarm = true }) {
-                        Icon(Icons.Rounded.Alarm, contentDescription = stringResource(R.string.alarm_title), tint = MaterialTheme.colorScheme.primary)
                     }
                     Box {
                         IconButton(onClick = { showSettings = true }, modifier = Modifier.testTag(TestTags.HOME_SETTINGS)) {
@@ -532,8 +524,6 @@ fun HomeScreen(
             }
         )
     }
-    if (showFriends) FriendsDialog(onDismiss = { showFriends = false })
-    if (showAlarm) AlarmDialog(onDismiss = { showAlarm = false })
     if (showTheme) ThemeDialog(current = themeId, onPick = { onSetTheme(it) }, onDismiss = { showTheme = false })
     if (showJoinMusic) {
         var code by remember { mutableStateOf("") }
