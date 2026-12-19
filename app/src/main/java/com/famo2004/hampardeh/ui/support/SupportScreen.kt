@@ -78,6 +78,7 @@ import com.famo2004.hampardeh.WmtApp
 import com.famo2004.hampardeh.ui.components.GradientButton
 import com.famo2004.hampardeh.ui.components.IconBadge
 import com.famo2004.hampardeh.ui.components.SoftCard
+import com.famo2004.hampardeh.ui.theme.LiquidBackdrop
 import com.famo2004.hampardeh.ui.theme.themeGradient
 import org.json.JSONArray
 import org.json.JSONObject
@@ -149,20 +150,7 @@ fun SupportScreen(onBack: () -> Unit) {
         }
     }
 
-    Box(
-        modifier = Modifier
-            .fillMaxSize()
-            .testTag(TestTags.SUPPORT_SCREEN)
-            .background(
-                Brush.verticalGradient(
-                    listOf(
-                        MaterialTheme.colorScheme.background,
-                        MaterialTheme.colorScheme.primary.copy(alpha = 0.06f),
-                        MaterialTheme.colorScheme.secondary.copy(alpha = 0.08f)
-                    )
-                )
-            )
-    ) {
+    LiquidBackdrop(modifier = Modifier.testTag(TestTags.SUPPORT_SCREEN)) {
         Scaffold(
             containerColor = Color.Transparent,
             topBar = {

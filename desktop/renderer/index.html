@@ -30,46 +30,36 @@
     </div>
 
     <div id="tab-watch" class="tab-pane">
-      <div class="hero">
-        <div>
-          <h2>با هم فیلم ببینید</h2>
-          <p>اتاق آنلاین تا ۸ نفر، چت، زیرنویس و کتابخانه‌ی فیلم</p>
-          <div class="chips"><span>تا ۸ نفر</span><span>همگام‌سازی دقیق</span><span>زیرنویس</span></div>
-        </div>
-        <div class="hero-play">▶</div>
-      </div>
-      <div class="card">
-        <label class="field-label" for="name-input">نام تو (اجباری)</label>
+      <div class="card compact">
+        <label class="field-label" for="name-input">نام تو</label>
         <input id="name-input" class="input" maxlength="24" placeholder="نامت را بنویس">
         <div id="name-error" class="error hidden">اول نامت را بنویس.</div>
       </div>
-      <div class="card hidden" id="recent-card">
-        <div class="card-head"><span class="badge purple">🕘</span><div><h3>اتاق‌های اخیر</h3><p>بدون وارد کردن دوباره‌ی کد برگرد.</p></div></div>
-        <div id="recent-list" class="lib-list"></div>
-      </div>
       <div class="card">
-        <div class="card-head"><span class="badge blue">🎬</span><div><h3>اتاق آنلاین</h3><p>یک اتاق بساز یا با کد وارد شو؛ حداکثر ۸ نفر.</p></div></div>
-        <label class="check-row"><input type="checkbox" id="both-local"> <span>هر دو فیلم را داریم — هر دستگاه فایل محلی خودش را پخش می‌کند و فقط کنترل و چت از اینترنت رد می‌شود.</span></label>
+        <div class="card-head"><span class="badge blue">🎬</span><div><h3>اتاق فیلم</h3></div></div>
+        <label class="check-row"><input type="checkbox" id="both-local"> <span>فیلم روی هر دو · بدون مصرف دیتا</span></label>
         <div class="row-btns">
-          <button id="btn-create" class="btn primary big">➕ ساختن اتاق جدید</button>
+          <button id="btn-create" class="btn primary big">ساختن اتاق جدید</button>
           <button id="btn-join" class="btn outline big">ورود با کد</button>
         </div>
       </div>
       <div class="card music-room-card">
-        <div class="card-head"><span class="badge blue">🎵</span><div><h3>اتاق موزیک</h3><p>گوش دادن هم‌زمان با بقیه</p></div></div>
+        <div class="card-head"><span class="badge blue">🎵</span><div><h3>اتاق موزیک</h3></div></div>
         <div class="row-btns">
-          <button id="btn-music-create" class="btn primary big">ساختن اتاق موزیک</button>
-          <button id="btn-music-join" class="btn outline big">ورود به اتاق موزیک</button>
+          <button id="btn-music-create" class="btn primary big">گوش دادن با هم</button>
+          <button id="btn-music-join" class="btn outline big">ورود به اتاق</button>
         </div>
       </div>
-      <div class="card">
-        <div class="card-head"><span class="badge cyan">📁</span><div><h3>کتابخانه‌ی فیلم‌های من</h3><p>فیلم را در حافظه‌ی برنامه ذخیره کن و در اتاق پخش کن.</p></div></div>
-        <div id="home-library" class="lib-list"></div>
-        <button id="btn-home-add" class="btn cyan big">➕ افزودن فیلم از کامپیوتر</button>
+      <div class="card hidden" id="recent-card">
+        <div class="card-head"><span class="badge purple">🕘</span><div><h3>اتاق‌های اخیر</h3></div></div>
+        <div id="recent-list" class="lib-list"></div>
       </div>
-      <footer class="note">نسخه‌ی ویندوز — تماشای هم‌زمان فیلم، چت و زیرنویس. اشتراک صفحه در نسخه‌ی بعدی ویندوز اضافه می‌شود.</footer>
+      <div class="card">
+        <div class="card-head"><span class="badge cyan">📁</span><div><h3>کتابخانه‌ی من</h3></div></div>
+        <div id="home-library" class="lib-list"></div>
+        <button id="btn-home-add" class="btn cyan big">➕ افزودن فایل</button>
+      </div>
     </div>
-
   </div>
   <div id="dialog-join" class="modal hidden"><div class="modal-box">
     <h3>ورود به اتاق</h3>
