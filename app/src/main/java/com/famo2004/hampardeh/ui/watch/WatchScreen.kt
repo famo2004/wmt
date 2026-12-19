@@ -1220,7 +1220,7 @@ private fun MusicStage(
             ) {
                 Icon(
                     imageVector = Icons.Rounded.MusicNote,
-                    contentDescription = stringResource(R.string.lyrics_title),
+                    contentDescription = stringResource(R.string.lyrics_pick),
                     tint = Color.White,
                     modifier = Modifier.size(46.dp)
                 )

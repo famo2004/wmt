@@ -1042,7 +1042,7 @@ private fun LocalVideoPlayer(
                             val max = am.getStreamMaxVolume(AudioManager.STREAM_MUSIC).coerceAtLeast(1)
                             val next = (startVol + (-totalY / size.height * max).roundToInt()).coerceIn(0, max)
                             runCatching { am.setStreamVolume(AudioManager.STREAM_MUSIC, next, 0) }
-                            hudText = "\u{1F50A} " + (next * 100 / max) + "%"
+                            hudText = "صدا " + (next * 100 / max) + "%"
                         }
                     }
                     1 -> {
@@ -1050,7 +1050,7 @@ private fun LocalVideoPlayer(
                         brightness = next
                         val act = activity
                         if (act != null) runCatching { val lp = act.window.attributes; lp.screenBrightness = next; act.window.attributes = lp }
-                        hudText = "\u{2600} " + (next * 100).roundToInt() + "%"
+                        hudText = "نور " + (next * 100).roundToInt() + "%"
                     }
                 }
             },

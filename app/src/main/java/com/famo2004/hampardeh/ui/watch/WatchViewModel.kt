@@ -652,7 +652,8 @@ class WatchViewModel(private val app: Application, val config: WatchConfig) {
                 val arr = json.optJSONArray("tracks")
                 val list = ArrayList<MusicTrackUi>()
                 if (arr != null) {
-                    for (i in 0 until arr.length() && list.size < 10) {
+                    for (i in 0 until arr.length()) {
+                        if (list.size >= 10) break
                         val o = arr.optJSONObject(i) ?: continue
                         val id = o.optString("id").trim()
                         val title = o.optString("title").trim()
@@ -690,7 +691,8 @@ class WatchViewModel(private val app: Application, val config: WatchConfig) {
                 val mArr = json.optJSONArray("musicTracks")
                 if (mArr != null) {
                     val list = ArrayList<MusicTrackUi>()
-                    for (i in 0 until mArr.length() && list.size < 10) {
+                    for (i in 0 until mArr.length()) {
+                        if (list.size >= 10) break
                         val o = mArr.optJSONObject(i) ?: continue
                         val id = o.optString("id").trim()
                         val url = o.optString("url").trim()
