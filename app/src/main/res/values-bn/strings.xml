@@ -403,4 +403,18 @@
     <string name="tv_mirroring">মিররিং</string>
     <string name="tv_mirror_open_failed">স্ক্রীন মিররিং সেটিংস খুলতে পারেনি৷</string>
     <string name="music_added_source">ডিভাইস থেকে যোগ করা হয়েছে</string>
+    <string name="music_notif_channel_name">মিউজিক প্লেব্যাক</string>
+    <string name="music_notif_channel_desc">প্লেব্যাক নিয়ন্ত্রণ এবং বর্তমান সঙ্গীত সারি</string>
+    <string name="music_notif_preparing">সঙ্গীত প্রস্তুত করা হচ্ছে...</string>
+    <string name="music_notif_now_playing">এখন বাজছে</string>
+    <string name="music_notif_unknown_track">অজানা ট্র্যাক</string>
+    <string name="music_notif_queue_position">%1$d / %2$d</string>
+    <string name="music_notif_rewind">10 সেকেন্ড পিছনে</string>
+    <string name="music_notif_forward">10 সেকেন্ড ফরোয়ার্ড করুন</string>
+    <string name="music_notif_shuffle_on">শাফেল: চালু</string>
+    <string name="music_notif_shuffle_off">শাফেল: বন্ধ</string>
+    <string name="music_notif_repeat_off">পুনরাবৃত্তি: বন্ধ</string>
+    <string name="music_notif_repeat_all">পুনরাবৃত্তি: সব</string>
+    <string name="music_notif_repeat_one">পুনরাবৃত্তি: এক</string>
+    <string name="music_notif_stop">প্লেব্যাক বন্ধ করুন</string>
 </resources>

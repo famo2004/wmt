@@ -92,6 +92,17 @@ fun AppRoot() {
         tab = 0
         tabHistory = emptyList()
     }
+    val mainActivity = baseContext as? com.famo2004.hampardeh.MainActivity
+    val musicRequest = mainActivity?.openMusicSignal?.intValue ?: 0
+    LaunchedEffect(musicRequest) {
+        if (musicRequest > 0) {
+            closeRoom()
+            screen = Screen.Tabs
+            tab = 2
+            tabHistory = emptyList()
+            prefs.edit().putInt("last_tab", 2).putString("last_screen", "tabs").apply()
+        }
+    }
     val openWatch: (WatchConfig) -> Unit = { cfg ->
         val created = runCatching { WatchViewModel(app, cfg) }.getOrNull()
         if (created != null) {

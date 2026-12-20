@@ -403,4 +403,18 @@
     <string name="tv_mirroring">मिररिंग</string>
     <string name="tv_mirror_open_failed">स्क्रीन मिररिंग सेटिंग्स नहीं खोल सका</string>
     <string name="music_added_source">डिवाइस से जोड़ा गया</string>
+    <string name="music_notif_channel_name">संगीत प्लेबैक</string>
+    <string name="music_notif_channel_desc">प्लेबैक नियंत्रण और वर्तमान संगीत कतार</string>
+    <string name="music_notif_preparing">संगीत तैयार किया जा रहा है...</string>
+    <string name="music_notif_now_playing">अब खेल रहा है</string>
+    <string name="music_notif_unknown_track">अज्ञात ट्रैक</string>
+    <string name="music_notif_queue_position">%1$d / %2$d</string>
+    <string name="music_notif_rewind">10 सेकंड पीछे</string>
+    <string name="music_notif_forward">10 सेकंड आगे</string>
+    <string name="music_notif_shuffle_on">शफ़ल: चालू</string>
+    <string name="music_notif_shuffle_off">शफ़ल: बंद</string>
+    <string name="music_notif_repeat_off">दोहराएँ: बंद</string>
+    <string name="music_notif_repeat_all">दोहराएँ: सभी</string>
+    <string name="music_notif_repeat_one">दोहराएँ: एक</string>
+    <string name="music_notif_stop">प्लेबैक रोकें</string>
 </resources>

@@ -403,4 +403,18 @@
     <string name="tv_mirroring">عکس العمل</string>
     <string name="tv_mirror_open_failed">نشي کولی د سکرین عکس العمل تنظیمات خلاص کړي</string>
     <string name="music_added_source">د آلې څخه اضافه شوی</string>
+    <string name="music_notif_channel_name">میوزیک پلے بیک</string>
+    <string name="music_notif_channel_desc">پلے بیک کنټرولونه او اوسني میوزیک قطار</string>
+    <string name="music_notif_preparing">د موسیقۍ چمتو کول...</string>
+    <string name="music_notif_now_playing">اوس لوبه کوي</string>
+    <string name="music_notif_unknown_track">نامعلومه لار</string>
+    <string name="music_notif_queue_position">%1$d / %2$d</string>
+    <string name="music_notif_rewind">شاته 10 ثانیې</string>
+    <string name="music_notif_forward">10 ثانیې وړاندې کړئ</string>
+    <string name="music_notif_shuffle_on">شفل: پر</string>
+    <string name="music_notif_shuffle_off">شفل: بند</string>
+    <string name="music_notif_repeat_off">تکرار: بند</string>
+    <string name="music_notif_repeat_all">تکرار: ټول</string>
+    <string name="music_notif_repeat_one">تکرار: یو</string>
+    <string name="music_notif_stop">پلې بیک بند کړئ</string>
 </resources>

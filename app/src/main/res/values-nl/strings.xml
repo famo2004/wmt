@@ -403,4 +403,18 @@
     <string name="tv_mirroring">Spiegelen</string>
     <string name="tv_mirror_open_failed">Kan de instellingen voor schermspiegeling niet openen</string>
     <string name="music_added_source">Toegevoegd vanaf apparaat</string>
+    <string name="music_notif_channel_name">Muziek afspelen</string>
+    <string name="music_notif_channel_desc">Afspeelknoppen en huidige muziekwachtrij</string>
+    <string name="music_notif_preparing">Muziek voorbereiden...</string>
+    <string name="music_notif_now_playing">Wordt nu afgespeeld</string>
+    <string name="music_notif_unknown_track">Onbekend nummer</string>
+    <string name="music_notif_queue_position">%1$d / %2$d</string>
+    <string name="music_notif_rewind">10 seconden terug</string>
+    <string name="music_notif_forward">10 seconden vooruit</string>
+    <string name="music_notif_shuffle_on">Shuffle: aan</string>
+    <string name="music_notif_shuffle_off">Shuffle: uit</string>
+    <string name="music_notif_repeat_off">Herhalen: uit</string>
+    <string name="music_notif_repeat_all">Herhalen: alles</string>
+    <string name="music_notif_repeat_one">Herhaal: één</string>
+    <string name="music_notif_stop">Afspelen stoppen</string>
 </resources>

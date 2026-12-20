@@ -403,4 +403,18 @@
     <string name="tv_mirroring">Дзеркалювання</string>
     <string name="tv_mirror_open_failed">Не вдалося відкрити налаштування дублювання екрана</string>
     <string name="music_added_source">Додано з пристрою</string>
+    <string name="music_notif_channel_name">Відтворення музики</string>
+    <string name="music_notif_channel_desc">Елементи керування відтворенням і поточна черга музики</string>
+    <string name="music_notif_preparing">Підготовка музики...</string>
+    <string name="music_notif_now_playing">Зараз грає</string>
+    <string name="music_notif_unknown_track">Невідомий трек</string>
+    <string name="music_notif_queue_position">%1$d / %2$d</string>
+    <string name="music_notif_rewind">Назад на 10 секунд</string>
+    <string name="music_notif_forward">На 10 секунд вперед</string>
+    <string name="music_notif_shuffle_on">Shuffle: увімкнено</string>
+    <string name="music_notif_shuffle_off">Shuffle: вимкнено</string>
+    <string name="music_notif_repeat_off">Повтор: вимкнено</string>
+    <string name="music_notif_repeat_all">Повторіть: усі</string>
+    <string name="music_notif_repeat_one">Повторіть: один</string>
+    <string name="music_notif_stop">Зупинити відтворення</string>
 </resources>

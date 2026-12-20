@@ -403,4 +403,18 @@
     <string name="tv_mirroring">மிரரிங்</string>
     <string name="tv_mirror_open_failed">திரை பிரதிபலிப்பு அமைப்புகளைத் திறக்க முடியவில்லை</string>
     <string name="music_added_source">சாதனத்திலிருந்து சேர்க்கப்பட்டது</string>
+    <string name="music_notif_channel_name">மியூசிக் பிளேபேக்</string>
+    <string name="music_notif_channel_desc">பின்னணி கட்டுப்பாடுகள் மற்றும் தற்போதைய இசை வரிசை</string>
+    <string name="music_notif_preparing">இசை தயாராகிறது...</string>
+    <string name="music_notif_now_playing">இப்போது விளையாடுகிறது</string>
+    <string name="music_notif_unknown_track">தெரியாத டிராக்</string>
+    <string name="music_notif_queue_position">%1$d / %2$d</string>
+    <string name="music_notif_rewind">மீண்டும் 10 வினாடிகள்</string>
+    <string name="music_notif_forward">முன்னோக்கி 10 வினாடிகள்</string>
+    <string name="music_notif_shuffle_on">ஷஃபிள்: ஆன்</string>
+    <string name="music_notif_shuffle_off">ஷஃபிள்: ஆஃப்</string>
+    <string name="music_notif_repeat_off">ரிப்பீட்: ஆஃப்</string>
+    <string name="music_notif_repeat_all">மீண்டும் செய்யவும்: அனைத்தும்</string>
+    <string name="music_notif_repeat_one">மீண்டும்: ஒன்று</string>
+    <string name="music_notif_stop">பிளேபேக்கை நிறுத்து</string>
 </resources>

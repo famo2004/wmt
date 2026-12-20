@@ -20,6 +20,7 @@
 - **اتاق آنلاین تا ۸ نفر** با کد ۸ حرفی و رمزگذاری AES-GCM؛ سازگار بین اندروید، ویندوز و وب.
 - **تماشای هم‌زمان** با لینک مستقیم MP4/HLS، فایل محلی یا حالت «هر دو فیلم را داریم».
 - **اتاق موزیک** با لینک مستقیم صوتی یا فایل مشترک «هر دو نفر داریم» (بدون آپلود/کپی)، صف مشترک، متن آهنگ برای هر آهنگ و تکرار؛ تم‌های نهایی لوگو تیره/روشن، اخگر، غروب کهربایی، هلویی و نعنایی آبی؛ دکمه‌ی آینه‌کردن تلویزیون در پخش‌کننده‌ها.
+- **نوتیف زنده‌ی پخش موسیقی (اندروید)**: پخش موسیقی گوشی در پس‌زمینه ادامه دارد و نوتیف بازشونده صف آهنگ‌های اطراف آهنگ فعلی، پرش با لمس هر آهنگ، ۱۰ ثانیه عقب/جلو، تصادفی، تکرار خاموش/همه/یک آهنگ، شروع/توقف و توقف کامل را در اختیار می‌گذارد.
 - **چت و واکنش سریع** روی فیلم: پیام، ایموجی و کلمات «Wow!»، «Wtf»، «Oh, shit» با اسم فرستنده، بسیار شفاف، بالای تصویر و مقابل زیرنویس.
 - **زیرنویس** داخلی و SRT/VTT با اندازه، رنگ، پس‌زمینه، شفافیت و فاصله‌ی خطِ متناسب با اندازه‌ی متن؛ در جای پایین و مرسوم صفحه.
 - **رابط کاربری تیره و خوانا**، چت جمع‌وجور و شفاف روی فیلم، بدون پنل بزرگ و بدون پنجره‌ی کوچک اضافی.
@@ -55,6 +56,7 @@
 - **Live top-centre feed** opposite the subtitles: chat messages, emoji reactions and quick texts with sender names and a very transparent background.
 - **Subtitles**: embedded tracks + SRT/VTT, size/colour/background/opacity/bold, proportional line spacing and a lower standard position.
 - **Quick reactions**: Wow!, Wtf, Oh, shit + emojis, all shared across Android, Windows and Web.
+- **Live music notification (Android)**: local music keeps playing in a foreground service; the expandable notification shows nearby queue tracks and offers track jump, ±10 s seek, shuffle, repeat off/all/one, play/pause and stop.
 - **Auto-rotate + rotation lock** on Android.
 - **Pop-up player**: Android Picture-in-Picture with media actions, Web Picture-in-Picture, Windows always-on-top mini window.
 - **Permanent room closing**: the host can close a room; its code becomes invalid everywhere.

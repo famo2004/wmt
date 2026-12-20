@@ -403,4 +403,18 @@
     <string name="tv_mirroring">Oglindire</string>
     <string name="tv_mirror_open_failed">Nu s-au putut deschide setările de oglindire a ecranului</string>
     <string name="music_added_source">Adăugat de pe dispozitiv</string>
+    <string name="music_notif_channel_name">Redare muzică</string>
+    <string name="music_notif_channel_desc">Comenzi de redare și coada curentă de muzică</string>
+    <string name="music_notif_preparing">Se pregătește muzică...</string>
+    <string name="music_notif_now_playing">Acum se joacă</string>
+    <string name="music_notif_unknown_track">Piesă necunoscută</string>
+    <string name="music_notif_queue_position">%1$d / %2$d</string>
+    <string name="music_notif_rewind">Înapoi 10 secunde</string>
+    <string name="music_notif_forward">Înainte 10 secunde</string>
+    <string name="music_notif_shuffle_on">Aleatoriu: activat</string>
+    <string name="music_notif_shuffle_off">Aleatoriu: dezactivat</string>
+    <string name="music_notif_repeat_off">Repetare: oprit</string>
+    <string name="music_notif_repeat_all">Repet: toate</string>
+    <string name="music_notif_repeat_one">Repet: unul</string>
+    <string name="music_notif_stop">Opriți redarea</string>
 </resources>

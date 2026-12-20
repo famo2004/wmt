@@ -403,4 +403,18 @@
     <string name="tv_mirroring">Odbicie lustrzane</string>
     <string name="tv_mirror_open_failed">Nie można otworzyć ustawień kopii lustrzanej ekranu</string>
     <string name="music_added_source">Dodano z urządzenia</string>
+    <string name="music_notif_channel_name">Odtwarzanie muzyki</string>
+    <string name="music_notif_channel_desc">Sterowanie odtwarzaniem i bieżąca kolejka muzyczna</string>
+    <string name="music_notif_preparing">Przygotowywanie muzyki...</string>
+    <string name="music_notif_now_playing">Teraz odtwarzane</string>
+    <string name="music_notif_unknown_track">Nieznany utwór</string>
+    <string name="music_notif_queue_position">%1$d / %2$d</string>
+    <string name="music_notif_rewind">Cofnij się o 10 sekund</string>
+    <string name="music_notif_forward">Do przodu o 10 sekund</string>
+    <string name="music_notif_shuffle_on">Losowe odtwarzanie: włączone</string>
+    <string name="music_notif_shuffle_off">Losowe odtwarzanie: wyłączone</string>
+    <string name="music_notif_repeat_off">Powtarzanie: wyłączone</string>
+    <string name="music_notif_repeat_all">Powtórz: wszystkie</string>
+    <string name="music_notif_repeat_one">Powtórz: jeden</string>
+    <string name="music_notif_stop">Zatrzymaj odtwarzanie</string>
 </resources>

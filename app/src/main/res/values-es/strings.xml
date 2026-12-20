@@ -403,4 +403,18 @@
     <string name="tv_mirroring">Duplicación</string>
     <string name="tv_mirror_open_failed">No se pudo abrir la configuración de duplicación de pantalla</string>
     <string name="music_added_source">Agregado desde el dispositivo</string>
+    <string name="music_notif_channel_name">Reproducción de música</string>
+    <string name="music_notif_channel_desc">Controles de reproducción y cola de música actual</string>
+    <string name="music_notif_preparing">Preparando música...</string>
+    <string name="music_notif_now_playing">Reproduciendo ahora</string>
+    <string name="music_notif_unknown_track">Pista desconocida</string>
+    <string name="music_notif_queue_position">%1$d / %2$d</string>
+    <string name="music_notif_rewind">Atrás 10 segundos</string>
+    <string name="music_notif_forward">Adelante 10 segundos</string>
+    <string name="music_notif_shuffle_on">Aleatorio: activado</string>
+    <string name="music_notif_shuffle_off">Aleatorio: desactivado</string>
+    <string name="music_notif_repeat_off">Repetir: desactivado</string>
+    <string name="music_notif_repeat_all">Repetir: todos</string>
+    <string name="music_notif_repeat_one">Repetir: uno</string>
+    <string name="music_notif_stop">Detener reproducción</string>
 </resources>

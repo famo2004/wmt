@@ -1,0 +1,509 @@
+package com.famo2004.hampardeh.ui.music
+
+import android.app.Notification
+import android.app.NotificationChannel
+import android.app.NotificationManager
+import android.app.PendingIntent
+import android.app.Service
+import android.content.Intent
+import android.content.pm.ServiceInfo
+import android.content.res.Configuration
+import android.os.Binder
+import android.os.Build
+import android.os.Handler
+import android.os.IBinder
+import android.os.Looper
+import android.view.View
+import android.widget.RemoteViews
+import androidx.core.app.NotificationCompat
+import androidx.core.content.ContextCompat
+import androidx.media3.common.AudioAttributes
+import androidx.media3.common.C
+import androidx.media3.common.Player
+import androidx.media3.exoplayer.ExoPlayer
+import com.famo2004.hampardeh.MainActivity
+import com.famo2004.hampardeh.R
+import com.famo2004.hampardeh.util.formatTimeMs
+import java.util.Locale
+
+/**
+ * Keeps local music playing in the background and owns the expandable media notification.
+ * UI is bound to this service to share one ExoPlayer instance and the same queue.
+ */
+class MusicPlaybackService : Service() {
+
+    inner class LocalBinder : Binder() {
+        val service: MusicPlaybackService get() = this@MusicPlaybackService
+    }
+
+    lateinit var player: ExoPlayer
+        private set
+
+    private val binder = LocalBinder()
+    private lateinit var notificationManager: NotificationManager
+    private val handler = Handler(Looper.getMainLooper())
+    private var tickScheduled = false
+    private var inForeground = false
+    private var foregroundRequested = false
+    private var hasBoundClient = false
+
+    private val rowIds = intArrayOf(
+        R.id.notif_row_0, R.id.notif_row_1, R.id.notif_row_2, R.id.notif_row_3
+    )
+    private val rowIdxIds = intArrayOf(
+        R.id.notif_row_idx_0, R.id.notif_row_idx_1, R.id.notif_row_idx_2, R.id.notif_row_idx_3
+    )
+    private val rowTitleIds = intArrayOf(
+        R.id.notif_row_title_0, R.id.notif_row_title_1, R.id.notif_row_title_2, R.id.notif_row_title_3
+    )
+    private val rowArtistIds = intArrayOf(
+        R.id.notif_row_artist_0, R.id.notif_row_artist_1, R.id.notif_row_artist_2, R.id.notif_row_artist_3
+    )
+
+    private val ticker = object : Runnable {
+        override fun run() {
+            tickScheduled = false
+            if (player.mediaItemCount > 0 && player.isPlaying && (inForeground || foregroundRequested)) {
+                postNotification()
+                scheduleTick()
+            }
+        }
+    }
+
+    private val playerListener = object : Player.Listener {
+        override fun onEvents(player: Player, events: Player.Events) {
+            handlePlayerChanged()
+        }
+    }
+
+    override fun onCreate() {
+        super.onCreate()
+        notificationManager = getSystemService(NotificationManager::class.java)
+        ensureChannel()
+        player = ExoPlayer.Builder(this)
+            .setAudioAttributes(
+                AudioAttributes.Builder()
+                    .setUsage(C.USAGE_MEDIA)
+                    .setContentType(C.AUDIO_CONTENT_TYPE_MUSIC)
+                    .build(),
+                true
+            )
+            .setHandleAudioBecomingNoisy(true)
+            .setWakeMode(C.WAKE_MODE_LOCAL)
+            .build()
+        player.addListener(playerListener)
+    }
+
+    override fun onBind(intent: Intent?): IBinder {
+        hasBoundClient = true
+        return binder
+    }
+
+    override fun onUnbind(intent: Intent?): Boolean {
+        hasBoundClient = false
+        if (player.mediaItemCount == 0) stopSelf()
+        return super.onUnbind(intent)
+    }
+
+    override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
+        when (intent?.action) {
+            ACTION_BEGIN -> {
+                foregroundRequested = true
+                if (player.mediaItemCount > 0) postNotification() else {
+                    startForegroundCompat(buildNotification())
+                }
+                updateTicker()
+                return START_NOT_STICKY
+            }
+            ACTION_TOGGLE_PLAY -> {
+                togglePlay()
+                refreshNow()
+                return START_NOT_STICKY
+            }
+            ACTION_REWIND -> {
+                seekBy(-SEEK_STEP_MS)
+                refreshNow()
+                return START_NOT_STICKY
+            }
+            ACTION_FORWARD -> {
+                seekBy(SEEK_STEP_MS)
+                refreshNow()
+                return START_NOT_STICKY
+            }
+            ACTION_NEXT -> {
+                if (player.mediaItemCount > 0) {
+                    runCatching { player.seekToNext() }
+                }
+                refreshNow()
+                return START_NOT_STICKY
+            }
+            ACTION_PREVIOUS -> {
+                if (player.mediaItemCount > 0) {
+                    runCatching { player.seekToPrevious() }
+                }
+                refreshNow()
+                return START_NOT_STICKY
+            }
+            ACTION_TOGGLE_SHUFFLE -> {
+                player.shuffleModeEnabled = !player.shuffleModeEnabled
+                refreshNow()
+                return START_NOT_STICKY
+            }
+            ACTION_CYCLE_REPEAT -> {
+                player.repeatMode = when (player.repeatMode) {
+                    Player.REPEAT_MODE_OFF -> Player.REPEAT_MODE_ALL
+                    Player.REPEAT_MODE_ALL -> Player.REPEAT_MODE_ONE
+                    else -> Player.REPEAT_MODE_OFF
+                }
+                refreshNow()
+                return START_NOT_STICKY
+            }
+            ACTION_JUMP_TRACK -> {
+                val index = intent.getIntExtra(EXTRA_TRACK_INDEX, -1)
+                if (index in 0 until player.mediaItemCount) {
+                    if (player.playbackState == Player.STATE_IDLE) player.prepare()
+                    player.seekTo(index, 0L)
+                    player.play()
+                }
+                refreshNow()
+                return START_NOT_STICKY
+            }
+            ACTION_STOP -> {
+                stopPlaybackAndSelf()
+                return START_NOT_STICKY
+            }
+            else -> return START_NOT_STICKY
+        }
+        return START_NOT_STICKY
+    }
+
+    override fun onTaskRemoved(rootIntent: Intent?) {
+        if (!player.playWhenReady || player.playbackState == Player.STATE_IDLE || player.playbackState == Player.STATE_ENDED) {
+            stopPlaybackAndSelf()
+        }
+        super.onTaskRemoved(rootIntent)
+    }
+
+    override fun onDestroy() {
+        handler.removeCallbacks(ticker)
+        tickScheduled = false
+        player.removeListener(playerListener)
+        runCatching { player.release() }
+        if (inForeground) {
+            stopForeground(STOP_FOREGROUND_REMOVE)
+            inForeground = false
+        }
+        notificationManager.cancel(NOTIFICATION_ID)
+        super.onDestroy()
+    }
+
+    private fun handlePlayerChanged() {
+        if (player.mediaItemCount == 0) {
+            handleQueueCleared()
+            return
+        }
+        if (inForeground || foregroundRequested) postNotification()
+        updateTicker()
+    }
+
+    private fun handleQueueCleared() {
+        handler.removeCallbacks(ticker)
+        tickScheduled = false
+        foregroundRequested = false
+        if (inForeground) {
+            stopForeground(STOP_FOREGROUND_REMOVE)
+            inForeground = false
+        }
+        notificationManager.cancel(NOTIFICATION_ID)
+        if (!hasBoundClient) stopSelf()
+    }
+
+    private fun refreshNow() {
+        if (player.mediaItemCount == 0) {
+            handleQueueCleared()
+            return
+        }
+        if (inForeground || foregroundRequested) postNotification()
+        updateTicker()
+    }
+
+    private fun togglePlay() {
+        if (player.isPlaying || player.playWhenReady) {
+            player.pause()
+            return
+        }
+        if (player.mediaItemCount == 0) return
+        if (player.playbackState == Player.STATE_ENDED) {
+            player.seekTo(player.currentMediaItemIndex.coerceAtLeast(0), 0L)
+        }
+        if (player.playbackState == Player.STATE_IDLE) player.prepare()
+        player.play()
+    }
+
+    private fun seekBy(deltaMs: Long) {
+        if (player.mediaItemCount == 0) return
+        val duration = player.duration
+        val max = if (duration == C.TIME_UNSET || duration <= 0L) Long.MAX_VALUE else duration
+        val target = (player.currentPosition + deltaMs).coerceIn(0L, max)
+        runCatching { player.seekTo(target) }
+    }
+
+    private fun stopPlaybackAndSelf() {
+        handler.removeCallbacks(ticker)
+        tickScheduled = false
+        runCatching {
+            player.pause()
+            player.clearMediaItems()
+        }
+        if (inForeground) {
+            stopForeground(STOP_FOREGROUND_REMOVE)
+            inForeground = false
+        }
+        notificationManager.cancel(NOTIFICATION_ID)
+        stopSelf()
+    }
+
+    private fun scheduleTick() {
+        if (tickScheduled) return
+        tickScheduled = true
+        handler.postDelayed(ticker, 1000L)
+    }
+
+    private fun updateTicker() {
+        val shouldTick = player.mediaItemCount > 0 && player.isPlaying
+        if (shouldTick) {
+            scheduleTick()
+        } else {
+            handler.removeCallbacks(ticker)
+            tickScheduled = false
+        }
+    }
+
+    private fun startForegroundCompat(notification: Notification) {
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+            startForeground(NOTIFICATION_ID, notification, ServiceInfo.FOREGROUND_SERVICE_TYPE_MEDIA_PLAYBACK)
+        } else {
+            startForeground(NOTIFICATION_ID, notification)
+        }
+        inForeground = true
+    }
+
+    private fun postNotification() {
+        ensureChannel()
+        val notification = buildNotification()
+        if (inForeground) {
+            notificationManager.notify(NOTIFICATION_ID, notification)
+        } else {
+            startForegroundCompat(notification)
+        }
+    }
+
+    private fun buildNotification(): Notification {
+        ensureChannel()
+        val l10n = localizedContext()
+        val total = player.mediaItemCount
+        val currentIndex = if (total > 0) player.currentMediaItemIndex.coerceIn(0, total - 1) else 0
+        val currentItem = if (total > 0) player.getMediaItemAt(currentIndex) else null
+        val metadata = currentItem?.mediaMetadata
+        val fallbackTitle = l10n.getString(R.string.music_notif_unknown_track)
+        val title = metadata?.title?.toString()?.takeIf { it.isNotBlank() }
+            ?: currentItem?.localConfiguration?.uri?.lastPathSegment
+            ?: if (total > 0) fallbackTitle else l10n.getString(R.string.music_notif_preparing)
+        val artist = metadata?.artist?.toString()?.takeIf { it.isNotBlank() }
+            ?: l10n.getString(R.string.music_notif_now_playing)
+        val showPause = player.playWhenReady && player.playbackState != Player.STATE_ENDED
+        val durationMs = player.duration.let { if (it == C.TIME_UNSET || it < 0L) 0L else it }
+        val positionMs = player.currentPosition.coerceAtLeast(0L)
+        val progress = if (durationMs > 0L) {
+            ((positionMs.toDouble() / durationMs.toDouble()) * 1000.0).toInt().coerceIn(0, 1000)
+        } else 0
+        val contentIntent = appPendingIntent()
+
+        val small = RemoteViews(packageName, R.layout.notification_music_small)
+        val big = RemoteViews(packageName, R.layout.notification_music_big)
+
+        small.setTextViewText(R.id.notif_small_title, title)
+        small.setTextViewText(R.id.notif_small_artist, artist)
+        big.setTextViewText(R.id.notif_title, title)
+        big.setTextViewText(R.id.notif_artist, artist)
+        big.setTextViewText(
+            R.id.notif_queue_pos,
+            if (total > 0) l10n.getString(R.string.music_notif_queue_position, currentIndex + 1, total) else ""
+        )
+        big.setTextViewText(R.id.notif_pos, formatTimeMs(positionMs))
+        big.setTextViewText(R.id.notif_dur, formatTimeMs(durationMs))
+        big.setProgressBar(R.id.notif_progress, 1000, progress, false)
+
+        val toggleIcon = if (showPause) R.drawable.ic_notif_pause_filled else R.drawable.ic_notif_play_filled
+        small.setImageViewResource(R.id.notif_small_toggle, toggleIcon)
+        big.setImageViewResource(R.id.notif_toggle, toggleIcon)
+
+        val toggleIntent = actionPendingIntent(ACTION_TOGGLE_PLAY, REQ_TOGGLE)
+        val rewindIntent = actionPendingIntent(ACTION_REWIND, REQ_REWIND)
+        val forwardIntent = actionPendingIntent(ACTION_FORWARD, REQ_FORWARD)
+        val shuffleIntent = actionPendingIntent(ACTION_TOGGLE_SHUFFLE, REQ_SHUFFLE)
+        val repeatIntent = actionPendingIntent(ACTION_CYCLE_REPEAT, REQ_REPEAT)
+        val stopIntent = actionPendingIntent(ACTION_STOP, REQ_STOP)
+
+        small.setOnClickPendingIntent(R.id.notif_small_root, contentIntent)
+        small.setOnClickPendingIntent(R.id.notif_small_prev, actionPendingIntent(ACTION_PREVIOUS, REQ_PREVIOUS))
+        small.setOnClickPendingIntent(R.id.notif_small_toggle, toggleIntent)
+        small.setOnClickPendingIntent(R.id.notif_small_next, actionPendingIntent(ACTION_NEXT, REQ_NEXT))
+        big.setOnClickPendingIntent(R.id.notif_header, contentIntent)
+        big.setOnClickPendingIntent(R.id.notif_prev, actionPendingIntent(ACTION_PREVIOUS, REQ_PREVIOUS))
+        big.setOnClickPendingIntent(R.id.notif_next, actionPendingIntent(ACTION_NEXT, REQ_NEXT))
+        big.setOnClickPendingIntent(R.id.notif_toggle, toggleIntent)
+        big.setOnClickPendingIntent(R.id.notif_rewind, rewindIntent)
+        big.setOnClickPendingIntent(R.id.notif_forward, forwardIntent)
+        big.setOnClickPendingIntent(R.id.notif_shuffle, shuffleIntent)
+        big.setOnClickPendingIntent(R.id.notif_repeat, repeatIntent)
+        big.setOnClickPendingIntent(R.id.notif_stop, stopIntent)
+
+        val shuffleOn = player.shuffleModeEnabled
+        big.setTextViewText(
+            R.id.notif_shuffle,
+            l10n.getString(if (shuffleOn) R.string.music_notif_shuffle_on else R.string.music_notif_shuffle_off)
+        )
+        big.setInt(
+            R.id.notif_shuffle, "setBackgroundResource",
+            if (shuffleOn) R.drawable.notif_mode_on_bg else R.drawable.notif_button_bg
+        )
+        val repeatLabel = when (player.repeatMode) {
+            Player.REPEAT_MODE_ALL -> R.string.music_notif_repeat_all
+            Player.REPEAT_MODE_ONE -> R.string.music_notif_repeat_one
+            else -> R.string.music_notif_repeat_off
+        }
+        big.setTextViewText(R.id.notif_repeat, l10n.getString(repeatLabel))
+        big.setInt(
+            R.id.notif_repeat, "setBackgroundResource",
+            if (player.repeatMode != Player.REPEAT_MODE_OFF) R.drawable.notif_mode_on_bg else R.drawable.notif_button_bg
+        )
+
+        val windowStart = if (total <= 4) 0 else (currentIndex - 1).coerceIn(0, total - 4)
+        for (slot in 0 until 4) {
+            val itemIndex = windowStart + slot
+            if (itemIndex !in 0 until total) {
+                big.setViewVisibility(rowIds[slot], View.GONE)
+            } else {
+                big.setViewVisibility(rowIds[slot], View.VISIBLE)
+                val item = player.getMediaItemAt(itemIndex)
+                val itemMeta = item.mediaMetadata
+                val itemTitle = itemMeta.title?.toString()?.takeIf { it.isNotBlank() }
+                    ?: item.localConfiguration?.uri?.lastPathSegment
+                    ?: fallbackTitle
+                val itemArtist = itemMeta.artist?.toString().orEmpty()
+                big.setTextViewText(rowIdxIds[slot], (itemIndex + 1).toString())
+                big.setTextViewText(rowTitleIds[slot], itemTitle)
+                big.setTextViewText(rowArtistIds[slot], itemArtist)
+                big.setInt(
+                    rowIds[slot], "setBackgroundResource",
+                    if (itemIndex == currentIndex) R.drawable.notif_row_active_bg else R.drawable.notif_row_bg
+                )
+                big.setOnClickPendingIntent(
+                    rowIds[slot],
+                    actionPendingIntent(ACTION_JUMP_TRACK, REQ_JUMP + itemIndex, itemIndex)
+                )
+            }
+        }
+
+        val builder = NotificationCompat.Builder(this, CHANNEL_ID)
+            .setSmallIcon(R.drawable.ic_stat_music)
+            .setContentTitle(title)
+            .setContentText(artist)
+            .setContentIntent(contentIntent)
+            .setDeleteIntent(stopIntent)
+            .setOngoing(true)
+            .setOnlyAlertOnce(true)
+            .setShowWhen(false)
+            .setSilent(true)
+            .setVisibility(NotificationCompat.VISIBILITY_PUBLIC)
+            .setCategory(NotificationCompat.CATEGORY_TRANSPORT)
+            .setPriority(NotificationCompat.PRIORITY_LOW)
+            .setForegroundServiceBehavior(NotificationCompat.FOREGROUND_SERVICE_IMMEDIATE)
+            .setCustomContentView(small)
+            .setCustomBigContentView(big)
+        return builder.build()
+    }
+
+    private fun actionPendingIntent(action: String, requestCode: Int, trackIndex: Int? = null): PendingIntent {
+        val intent = Intent(this, MusicPlaybackService::class.java).setAction(action)
+        if (trackIndex != null) intent.putExtra(EXTRA_TRACK_INDEX, trackIndex)
+        return PendingIntent.getService(
+            this, requestCode, intent,
+            PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
+        )
+    }
+
+    private fun appPendingIntent(): PendingIntent {
+        val intent = Intent(this, MainActivity::class.java).apply {
+            action = Intent.ACTION_MAIN
+            addCategory(Intent.CATEGORY_LAUNCHER)
+            flags = Intent.FLAG_ACTIVITY_SINGLE_TOP or Intent.FLAG_ACTIVITY_CLEAR_TOP
+            putExtra(MainActivity.EXTRA_OPEN_MUSIC, true)
+        }
+        return PendingIntent.getActivity(
+            this, REQ_OPEN_APP, intent,
+            PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
+        )
+    }
+
+    private fun localizedContext(): android.content.Context {
+        val prefs = getSharedPreferences("hampardeh_prefs", MODE_PRIVATE)
+        val tag = prefs.getString("lang", "fa") ?: "fa"
+        val locale = Locale.forLanguageTag(tag)
+        val config = Configuration(resources.configuration).apply {
+            setLocale(locale)
+            setLayoutDirection(locale)
+        }
+        return createConfigurationContext(config)
+    }
+
+    private fun ensureChannel() {
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+            if (notificationManager.getNotificationChannel(CHANNEL_ID) != null) return
+            val l10n = localizedContext()
+            val channel = NotificationChannel(
+                CHANNEL_ID,
+                l10n.getString(R.string.music_notif_channel_name),
+                NotificationManager.IMPORTANCE_LOW
+            ).apply {
+                description = l10n.getString(R.string.music_notif_channel_desc)
+                setShowBadge(false)
+                lockscreenVisibility = Notification.VISIBILITY_PUBLIC
+                enableVibration(false)
+                setSound(null, null)
+            }
+            notificationManager.createNotificationChannel(channel)
+        }
+    }
+
+    companion object {
+        const val ACTION_BIND_LOCAL = "com.famo2004.hampardeh.action.BIND_MUSIC_SERVICE"
+        const val ACTION_BEGIN = "com.famo2004.hampardeh.action.MUSIC_BEGIN"
+        const val ACTION_TOGGLE_PLAY = "com.famo2004.hampardeh.action.MUSIC_TOGGLE_PLAY"
+        const val ACTION_PREVIOUS = "com.famo2004.hampardeh.action.MUSIC_PREVIOUS"
+        const val ACTION_NEXT = "com.famo2004.hampardeh.action.MUSIC_NEXT"
+        const val ACTION_REWIND = "com.famo2004.hampardeh.action.MUSIC_REWIND"
+        const val ACTION_FORWARD = "com.famo2004.hampardeh.action.MUSIC_FORWARD"
+        const val ACTION_TOGGLE_SHUFFLE = "com.famo2004.hampardeh.action.MUSIC_TOGGLE_SHUFFLE"
+        const val ACTION_CYCLE_REPEAT = "com.famo2004.hampardeh.action.MUSIC_CYCLE_REPEAT"
+        const val ACTION_JUMP_TRACK = "com.famo2004.hampardeh.action.MUSIC_JUMP_TRACK"
+        const val ACTION_STOP = "com.famo2004.hampardeh.action.MUSIC_STOP"
+        const val EXTRA_TRACK_INDEX = "track_index"
+
+        const val CHANNEL_ID = "wmt_music_playback"
+        const val NOTIFICATION_ID = 2101
+        private const val SEEK_STEP_MS = 10_000L
+
+        private const val REQ_TOGGLE = 1
+        private const val REQ_REWIND = 2
+        private const val REQ_FORWARD = 3
+        private const val REQ_SHUFFLE = 4
+        private const val REQ_REPEAT = 5
+        private const val REQ_STOP = 6
+        private const val REQ_OPEN_APP = 7
+        private const val REQ_PREVIOUS = 8
+        private const val REQ_NEXT = 9
+        private const val REQ_JUMP = 100
+    }
+}

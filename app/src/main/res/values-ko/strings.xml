@@ -403,4 +403,18 @@
     <string name="tv_mirroring">미러링</string>
     <string name="tv_mirror_open_failed">화면 미러링 설정을 열 수 없습니다.</string>
     <string name="music_added_source">장치에서 추가됨</string>
+    <string name="music_notif_channel_name">음악 재생</string>
+    <string name="music_notif_channel_desc">재생 제어 및 현재 음악 대기열</string>
+    <string name="music_notif_preparing">음악 준비 중...</string>
+    <string name="music_notif_now_playing">지금 재생 중</string>
+    <string name="music_notif_unknown_track">알 수 없는 트랙</string>
+    <string name="music_notif_queue_position">%1$d / %2$d</string>
+    <string name="music_notif_rewind">10초 뒤로</string>
+    <string name="music_notif_forward">10초 앞으로</string>
+    <string name="music_notif_shuffle_on">셔플: 켜짐</string>
+    <string name="music_notif_shuffle_off">셔플: 꺼짐</string>
+    <string name="music_notif_repeat_off">반복: 꺼짐</string>
+    <string name="music_notif_repeat_all">반복: 모두</string>
+    <string name="music_notif_repeat_one">반복: 하나</string>
+    <string name="music_notif_stop">재생 중지</string>
 </resources>

@@ -413,4 +413,18 @@
     <string name="tv_mirroring">Mirroring</string>
     <string name="tv_mirror_open_failed">Could not open screen mirroring settings</string>
     <string name="music_added_source">Added from device</string>
+    <string name="music_notif_channel_name">Music playback</string>
+    <string name="music_notif_channel_desc">Playback controls and current music queue</string>
+    <string name="music_notif_preparing">Preparing music...</string>
+    <string name="music_notif_now_playing">Now playing</string>
+    <string name="music_notif_unknown_track">Unknown track</string>
+    <string name="music_notif_queue_position">%1$d / %2$d</string>
+    <string name="music_notif_rewind">Back 10 seconds</string>
+    <string name="music_notif_forward">Forward 10 seconds</string>
+    <string name="music_notif_shuffle_on">Shuffle: on</string>
+    <string name="music_notif_shuffle_off">Shuffle: off</string>
+    <string name="music_notif_repeat_off">Repeat: off</string>
+    <string name="music_notif_repeat_all">Repeat: all</string>
+    <string name="music_notif_repeat_one">Repeat: one</string>
+    <string name="music_notif_stop">Stop playback</string>
 </resources>

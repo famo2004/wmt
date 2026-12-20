@@ -413,4 +413,18 @@
     <string name="tv_mirroring">در حال آینه‌کردن</string>
     <string name="tv_mirror_open_failed">تنظیمات آینه‌کردن صفحه باز نشد</string>
     <string name="music_added_source">افزوده‌شده از گوشی</string>
+    <string name="music_notif_channel_name">پخش موسیقی</string>
+    <string name="music_notif_channel_desc">کنترل‌های پخش و صف موسیقی فعلی</string>
+    <string name="music_notif_preparing">در حال آماده‌سازی موسیقی...</string>
+    <string name="music_notif_now_playing">در حال پخش</string>
+    <string name="music_notif_unknown_track">آهنگ ناشناس</string>
+    <string name="music_notif_queue_position">%1$d / %2$d</string>
+    <string name="music_notif_rewind">۱۰ ثانیه به عقب</string>
+    <string name="music_notif_forward">۱۰ ثانیه به جلو</string>
+    <string name="music_notif_shuffle_on">تصادفی: روشن</string>
+    <string name="music_notif_shuffle_off">تصادفی: خاموش</string>
+    <string name="music_notif_repeat_off">تکرار: خاموش</string>
+    <string name="music_notif_repeat_all">تکرار: همه</string>
+    <string name="music_notif_repeat_one">تکرار: یک آهنگ</string>
+    <string name="music_notif_stop">توقف پخش</string>
 </resources>

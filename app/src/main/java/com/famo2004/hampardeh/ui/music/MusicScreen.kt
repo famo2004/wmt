@@ -2,10 +2,14 @@ package com.famo2004.hampardeh.ui.music
 
 import android.Manifest
 import android.graphics.Bitmap
+import android.content.ComponentName
 import android.content.Context
+import android.content.Intent
+import android.content.ServiceConnection
 import android.content.pm.PackageManager
 import android.net.Uri
 import android.os.Build
+import android.os.IBinder
 import android.widget.Toast
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
@@ -106,6 +110,7 @@ import androidx.compose.ui.unit.sp
 import androidx.core.content.ContextCompat
 import androidx.media3.common.C
 import androidx.media3.common.MediaItem
+import androidx.media3.common.MediaMetadata
 import androidx.media3.common.Player
 import androidx.media3.exoplayer.ExoPlayer
 import com.famo2004.hampardeh.R
@@ -147,6 +152,49 @@ private data class Track(
     val film: LibraryFilm?
 )
 
+private fun trackToMediaItem(track: Track): MediaItem =
+    MediaItem.Builder()
+        .setUri(track.uri)
+        .setMediaId(track.key)
+        .setMediaMetadata(
+            MediaMetadata.Builder()
+                .setTitle(track.title)
+                .setArtist(track.artist.ifBlank { track.bucket })
+                .build()
+        )
+        .build()
+
+private fun mediaItemToTrack(item: MediaItem): Track? {
+    val uri = item.localConfiguration?.uri ?: return null
+    val metadata = item.mediaMetadata
+    val title = metadata.title?.toString()?.takeIf { it.isNotBlank() }
+        ?: cleanTrackTitle(uri.lastPathSegment ?: item.mediaId)
+    return Track(
+        uri = uri,
+        key = item.mediaId,
+        name = uri.lastPathSegment ?: item.mediaId,
+        title = title,
+        artist = metadata.artist?.toString().orEmpty(),
+        size = 0L,
+        durationMs = 0L,
+        dateAdded = 0L,
+        bucket = "",
+        film = null
+    )
+}
+
+private fun uiRepeatToPlayer(mode: Int): Int = when (mode) {
+    1 -> Player.REPEAT_MODE_ONE
+    2 -> Player.REPEAT_MODE_ALL
+    else -> Player.REPEAT_MODE_OFF
+}
+
+private fun playerRepeatToUi(mode: Int): Int = when (mode) {
+    Player.REPEAT_MODE_ONE -> 1
+    Player.REPEAT_MODE_ALL -> 2
+    else -> 0
+}
+
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
 fun MusicScreen(@Suppress("UNUSED_PARAMETER") onOpenWatch: (WatchConfig) -> Unit) {
@@ -180,7 +228,6 @@ fun MusicScreen(@Suppress("UNUSED_PARAMETER") onOpenWatch: (WatchConfig) -> Unit
     var repeatMode by remember { mutableIntStateOf(0) } // 0 off, 1 one, 2 all
     var shuffleOn by remember { mutableStateOf(false) }
     var queue by remember { mutableStateOf<List<Track>>(emptyList()) }
-    var endedSignal by remember { mutableIntStateOf(0) }
     var favOnly by remember { mutableStateOf(false) }
     var favorites by remember { mutableStateOf(runCatching { JSONObject(prefs.getString("wmt_favorites", "{}") ?: "{}") }.getOrDefault(JSONObject())) }
     val lastPositions = remember { runCatching { JSONObject(prefs.getString("wmt_music_last", "{}") ?: "{}") }.getOrDefault(JSONObject()) }
@@ -217,55 +264,135 @@ fun MusicScreen(@Suppress("UNUSED_PARAMETER") onOpenWatch: (WatchConfig) -> Unit
             if (!text.isNullOrBlank()) { lyricsText = text.take(60000); lyricsTitle = uri.lastPathSegment ?: "" }
         }
     }
-    val player = remember { ExoPlayer.Builder(context.applicationContext).build() }
+    var player by remember { mutableStateOf<ExoPlayer?>(null) }
     var playing by remember { mutableStateOf(false) }
     KeepScreenOnWhile(playing || mirror.mirroring)
     var position by remember { mutableLongStateOf(0L) }
     var duration by remember { mutableLongStateOf(0L) }
-    val equalizer = remember(player) { runCatching { android.media.audiofx.Equalizer(0, player.audioSessionId) }.getOrNull() }
-    DisposableEffect(player) {
-        val listener = object : Player.Listener {
-            override fun onIsPlayingChanged(isPlaying: Boolean) { playing = isPlaying }
-            override fun onPlaybackStateChanged(state: Int) {
-                val d = player.duration
-                duration = if (d == C.TIME_UNSET || d < 0) 0L else d
-                if (state == Player.STATE_ENDED) endedSignal++
+    DisposableEffect(context) {
+        val app = context.applicationContext
+        var bound = false
+        val conn = object : ServiceConnection {
+            override fun onServiceConnected(name: ComponentName?, binder: IBinder?) {
+                val local = binder as? MusicPlaybackService.LocalBinder ?: return
+                player = local.service.player
+            }
+
+            override fun onServiceDisconnected(name: ComponentName?) {
+                player = null
             }
         }
-        player.addListener(listener)
+        bound = runCatching {
+            app.bindService(
+                Intent(app, MusicPlaybackService::class.java).setAction(MusicPlaybackService.ACTION_BIND_LOCAL),
+                conn,
+                Context.BIND_AUTO_CREATE
+            )
+        }.getOrDefault(false)
         onDispose {
-            val c = current
-            if (c != null && duration > 0L) {
-                lastPositions.put(c.key, player.currentPosition.coerceAtLeast(0L))
-                prefs.edit().putString("wmt_music_last", lastPositions.toString()).apply()
-            }
-            player.removeListener(listener)
-            player.release()
+            if (bound) runCatching { app.unbindService(conn) }
         }
+    }
+    val equalizer = remember(player) {
+        val p = player
+        if (p == null) null else runCatching { android.media.audiofx.Equalizer(0, p.audioSessionId) }.getOrNull()
     }
     DisposableEffect(equalizer) {
         onDispose { runCatching { equalizer?.release() } }
     }
+    DisposableEffect(player) {
+        val p = player
+        if (p == null) {
+            onDispose { }
+        } else {
+            val listener = object : Player.Listener {
+                override fun onIsPlayingChanged(isPlaying: Boolean) {
+                    playing = isPlaying
+                }
+
+                override fun onPlaybackStateChanged(state: Int) {
+                    val d = p.duration
+                    duration = if (d == C.TIME_UNSET || d < 0) 0L else d
+                }
+
+                override fun onMediaItemTransition(mediaItem: MediaItem?, reason: Int) {
+                    val key = mediaItem?.mediaId ?: return
+                    val found = queue.firstOrNull { it.key == key }
+                        ?: mediaItem?.let { mediaItemToTrack(it) }
+                    if (found != null) current = found
+                    if (reason != Player.MEDIA_ITEM_TRANSITION_REASON_REPEAT) {
+                        val n = playCounts.optInt(key, 0) + 1
+                        playCounts.put(key, n)
+                        prefs.edit().putString("wmt_play_counts", playCounts.toString()).apply()
+                    }
+                }
+
+                override fun onRepeatModeChanged(mode: Int) {
+                    repeatMode = playerRepeatToUi(mode)
+                }
+
+                override fun onShuffleModeEnabledChanged(enabled: Boolean) {
+                    shuffleOn = enabled
+                }
+            }
+            p.addListener(listener)
+            playing = p.isPlaying
+            repeatMode = playerRepeatToUi(p.repeatMode)
+            shuffleOn = p.shuffleModeEnabled
+            if (p.mediaItemCount > 0) {
+                val restored = (0 until p.mediaItemCount).mapNotNull { mediaItemToTrack(p.getMediaItemAt(it)) }
+                if (queue.isEmpty()) queue = restored
+                val curKey = p.currentMediaItem?.mediaId
+                val cur = queue.firstOrNull { it.key == curKey } ?: restored.firstOrNull { it.key == curKey }
+                if (cur != null) current = cur
+            }
+            onDispose {
+                val c = current
+                if (c != null && p.mediaItemCount > 0) {
+                    val pos = runCatching { p.currentPosition }.getOrDefault(0L).coerceAtLeast(0L)
+                    lastPositions.put(c.key, pos)
+                    prefs.edit().putString("wmt_music_last", lastPositions.toString()).apply()
+                }
+                p.removeListener(listener)
+            }
+        }
+    }
     LaunchedEffect(player) {
+        val p = player ?: return@LaunchedEffect
         var lastSave = 0L
         while (true) {
-            position = player.currentPosition.coerceAtLeast(0L)
-            val d = player.duration
-            if (d != C.TIME_UNSET && d > 0) duration = d
-            val c = current
-            val now = System.currentTimeMillis()
-            if (c != null && duration > 0L && now - lastSave > 1000L) {
-                lastPositions.put(c.key, position)
-                prefs.edit().putString("wmt_music_last", lastPositions.toString()).apply()
-                lastSave = now
+            if (p.mediaItemCount == 0) {
+                if (current != null) current = null
+                position = 0L
+                duration = 0L
+            } else {
+                position = p.currentPosition.coerceAtLeast(0L)
+                val d = p.duration
+                if (d != C.TIME_UNSET && d > 0) duration = d
+                val curKey = p.currentMediaItem?.mediaId
+                val c = current
+                if (curKey != null && c?.key != curKey) {
+                    val curItem = p.currentMediaItem
+                    current = queue.firstOrNull { it.key == curKey }
+                        ?: curItem?.let { mediaItemToTrack(it) }
+                }
+                val active = current
+                val now = System.currentTimeMillis()
+                if (active != null && duration > 0L && now - lastSave > 1000L) {
+                    lastPositions.put(active.key, position)
+                    prefs.edit().putString("wmt_music_last", lastPositions.toString()).apply()
+                    lastSave = now
+                }
             }
+            repeatMode = playerRepeatToUi(p.repeatMode)
+            shuffleOn = p.shuffleModeEnabled
             delay(400)
         }
     }
     LaunchedEffect(sleepMinutes) {
         if (sleepMinutes > 0) {
             delay(sleepMinutes * 60_000L)
-            runCatching { player.pause() }
+            player?.let { p -> runCatching { p.pause() } }
             sleepMinutes = 0
         }
     }
@@ -307,62 +434,73 @@ fun MusicScreen(@Suppress("UNUSED_PARAMETER") onOpenWatch: (WatchConfig) -> Unit
     }
 
     fun saveLastPosition() {
+        val p = player ?: return
         val c = current
-        if (c != null && duration > 0L) {
-            lastPositions.put(c.key, player.currentPosition.coerceAtLeast(0L))
+        if (c != null && p.mediaItemCount > 0) {
+            val pos = runCatching { p.currentPosition }.getOrDefault(0L).coerceAtLeast(0L)
+            lastPositions.put(c.key, pos)
             prefs.edit().putString("wmt_music_last", lastPositions.toString()).apply()
         }
     }
-    fun playTrack(t: Track, replaceQueue: Boolean = true) {
+    fun playTrack(t: Track) {
+        val p = player ?: return
         saveLastPosition()
-        if (replaceQueue) queue = tracks
-        current = t
-        player.setMediaItem(MediaItem.fromUri(t.uri))
-        player.prepare()
+        val q = tracks.ifEmpty { listOf(t) }
+        queue = q
+        val idx = q.indexOfFirst { it.key == t.key }.coerceAtLeast(0)
         val saved = lastPositions.optLong(t.key, 0L)
-        if (saved > 1500L) runCatching { player.seekTo(saved) }
-        player.play()
-        player.setPlaybackSpeed(speeds[speedIdx])
-        val n = playCounts.optInt(t.key, 0) + 1
-        playCounts.put(t.key, n)
-        prefs.edit().putString("wmt_play_counts", playCounts.toString()).apply()
+        val startPos = if (saved > 1500L) saved else 0L
+        p.setPlaybackSpeed(speeds[speedIdx])
+        p.setMediaItems(q.map { trackToMediaItem(it) }, idx, startPos)
+        current = t
+        ContextCompat.startForegroundService(
+            context.applicationContext,
+            Intent(context.applicationContext, MusicPlaybackService::class.java)
+                .setAction(MusicPlaybackService.ACTION_BEGIN)
+        )
+        p.prepare()
+        p.play()
     }
-    fun playNext(auto: Boolean = false) {
-        val q = queue.ifEmpty { tracks }
-        if (q.isEmpty()) return
-        val curKey = current?.key
-        if (shuffleOn && q.size > 1) {
-            var next = q.random()
-            var guard = 0
-            while (next.key == curKey && guard < 12) { next = q.random(); guard++ }
-            playTrack(next, replaceQueue = false)
-            return
+    fun playToggle() {
+        val p = player ?: return
+        if (p.isPlaying || p.playWhenReady) {
+            p.pause()
+        } else {
+            if (p.mediaItemCount == 0) {
+                current?.let { playTrack(it) }
+                return
+            }
+            if (p.playbackState == Player.STATE_ENDED) p.seekTo(p.currentMediaItemIndex.coerceAtLeast(0), 0L)
+            if (p.playbackState == Player.STATE_IDLE) p.prepare()
+            p.play()
         }
-        val idx = q.indexOfFirst { it.key == curKey }
-        if (idx >= 0 && idx + 1 < q.size) playTrack(q[idx + 1], replaceQueue = false)
-        else if (repeatMode == 2 || !auto) playTrack(q.first(), replaceQueue = false)
-        else runCatching { player.pause() }
+    }
+    fun playNext() {
+        val p = player ?: return
+        if (p.mediaItemCount > 0) runCatching { p.seekToNext() }
     }
     fun playPrev() {
-        val q = queue.ifEmpty { tracks }
-        if (q.isEmpty()) return
-        val idx = q.indexOfFirst { it.key == current?.key }
-        val target = when {
-            idx > 0 -> q[idx - 1]
-            repeatMode != 0 || shuffleOn -> q.last()
-            else -> q.first()
-        }
-        playTrack(target, replaceQueue = false)
+        val p = player ?: return
+        if (p.mediaItemCount > 0) runCatching { p.seekToPrevious() }
     }
-    LaunchedEffect(endedSignal) {
-        if (endedSignal > 0) {
-            if (current == null) return@LaunchedEffect
-            if (repeatMode == 1) {
-                runCatching { player.seekTo(0); player.play() }
-            } else {
-                playNext(auto = true)
-            }
-        }
+    fun seekBy(deltaMs: Long) {
+        val p = player ?: return
+        if (p.mediaItemCount == 0) return
+        val d = p.duration
+        val max = if (d == C.TIME_UNSET || d <= 0L) Long.MAX_VALUE else d
+        runCatching { p.seekTo((p.currentPosition + deltaMs).coerceIn(0L, max)) }
+    }
+    fun cycleRepeat() {
+        val p = player ?: return
+        val next = (repeatMode + 1) % 3
+        repeatMode = next
+        p.repeatMode = uiRepeatToPlayer(next)
+    }
+    fun toggleShuffle() {
+        val p = player ?: return
+        val next = !shuffleOn
+        shuffleOn = next
+        p.shuffleModeEnabled = next
     }
     fun toggleFavorite(key: String) {
         if (favorites.has(key)) favorites.remove(key) else favorites.put(key, true)
@@ -404,7 +542,19 @@ fun MusicScreen(@Suppress("UNUSED_PARAMETER") onOpenWatch: (WatchConfig) -> Unit
         films.forEach { FilmLibrary.delete(context, it.id) }
         library = FilmLibrary.list(context, MediaKind.MUSIC.key)
         MediaFolders.remove(context, MediaKind.MUSIC.key, keys)
-        if (current?.key in keys) { player.stop(); current = null }
+        val p = player
+        if (p != null) {
+            if (current?.key in keys) {
+                p.pause()
+                p.clearMediaItems()
+                current = null
+            } else {
+                for (i in p.mediaItemCount - 1 downTo 0) {
+                    if (p.getMediaItemAt(i).mediaId in keys) p.removeMediaItem(i)
+                }
+            }
+        }
+        queue = queue.filterNot { it.key in keys }
         reloadFolders()
         selected = emptySet()
         deleteConfirm = false
@@ -695,7 +845,7 @@ fun MusicScreen(@Suppress("UNUSED_PARAMETER") onOpenWatch: (WatchConfig) -> Unit
                         }
                         Slider(
                             value = frac,
-                            onValueChange = { f -> if (duration > 0) player.seekTo((f * duration).toLong()) },
+                            onValueChange = { f -> if (duration > 0) player?.seekTo((f * duration).toLong()) },
                             enabled = duration > 0,
                             colors = SliderDefaults.colors(
                                 thumbColor = Color.White,
@@ -712,16 +862,16 @@ fun MusicScreen(@Suppress("UNUSED_PARAMETER") onOpenWatch: (WatchConfig) -> Unit
                     }
                     Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(14.dp)) {
                         IconButton(onClick = { playPrev() }, modifier = Modifier.size(36.dp)) { Icon(Icons.Rounded.SkipPrevious, contentDescription = stringResource(R.string.prev_track), tint = Color.White) }
-                        IconButton(onClick = { player.seekTo((player.currentPosition - 10000).coerceAtLeast(0L)) }, modifier = Modifier.size(36.dp)) { Icon(Icons.Rounded.Replay10, contentDescription = null, tint = Color.White) }
+                        IconButton(onClick = { seekBy(-10_000L) }, modifier = Modifier.size(36.dp)) { Icon(Icons.Rounded.Replay10, contentDescription = null, tint = Color.White) }
                         Box(
                             modifier = Modifier.size(58.dp).clip(CircleShape)
                                 .background(Brush.linearGradient(listOf(Color(0xFF7C8CF5), Color(0xFFD76BA8), Color(0xFF4FC7D4))))
-                                .clickable { if (player.isPlaying) player.pause() else { if (player.playbackState == Player.STATE_ENDED) player.seekTo(0); player.play() } },
+                                .clickable { playToggle() },
                             contentAlignment = Alignment.Center
                         ) {
                             Icon(if (playing) Icons.Rounded.Pause else Icons.Rounded.PlayArrow, contentDescription = null, tint = Color.White, modifier = Modifier.size(32.dp))
                         }
-                        IconButton(onClick = { player.seekTo((player.currentPosition + 10000).coerceAtMost(duration.coerceAtLeast(0L))) }, modifier = Modifier.size(36.dp)) { Icon(Icons.Rounded.Forward10, contentDescription = null, tint = Color.White) }
+                        IconButton(onClick = { seekBy(10_000L) }, modifier = Modifier.size(36.dp)) { Icon(Icons.Rounded.Forward10, contentDescription = null, tint = Color.White) }
                         IconButton(onClick = { playNext() }, modifier = Modifier.size(36.dp)) { Icon(Icons.Rounded.SkipNext, contentDescription = stringResource(R.string.next_track), tint = Color.White) }
                     }
                     Row(
@@ -729,15 +879,15 @@ fun MusicScreen(@Suppress("UNUSED_PARAMETER") onOpenWatch: (WatchConfig) -> Unit
                         horizontalArrangement = Arrangement.spacedBy(4.dp),
                         modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState())
                     ) {
-                        TextButton(onClick = { speedIdx = (speedIdx + 1) % speeds.size; player.setPlaybackSpeed(speeds[speedIdx]) }) { Text(String.format("%.1fx", speeds[speedIdx]), color = Color.White, fontWeight = FontWeight.Bold) }
-                        IconButton(onClick = { repeatMode = (repeatMode + 1) % 3 }, modifier = Modifier.size(34.dp)) {
+                        TextButton(onClick = { speedIdx = (speedIdx + 1) % speeds.size; player?.setPlaybackSpeed(speeds[speedIdx]) }) { Text(String.format("%.1fx", speeds[speedIdx]), color = Color.White, fontWeight = FontWeight.Bold) }
+                        IconButton(onClick = { cycleRepeat() }, modifier = Modifier.size(34.dp)) {
                             Icon(
                                 when (repeatMode) { 1 -> Icons.Rounded.RepeatOne; 2 -> Icons.Rounded.Repeat; else -> Icons.Rounded.Repeat },
                                 contentDescription = stringResource(R.string.repeat_mode),
                                 tint = if (repeatMode == 0) Color.White.copy(alpha = 0.5f) else Color(0xFF9DB0FF)
                             )
                         }
-                        IconButton(onClick = { shuffleOn = !shuffleOn }, modifier = Modifier.size(34.dp)) {
+                        IconButton(onClick = { toggleShuffle() }, modifier = Modifier.size(34.dp)) {
                             Icon(Icons.Rounded.Shuffle, contentDescription = stringResource(R.string.shuffle), tint = if (shuffleOn) Color(0xFFE58BB8) else Color.White.copy(alpha = 0.5f))
                         }
                         IconButton(onClick = { lyricsPicker.launch(arrayOf("*/*")) }, modifier = Modifier.size(34.dp)) { Icon(Icons.Rounded.Subtitles, contentDescription = stringResource(R.string.lyrics_pick), tint = Color(0xFF9DB0FF)) }

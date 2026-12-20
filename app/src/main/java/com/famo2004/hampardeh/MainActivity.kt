@@ -7,6 +7,7 @@ import androidx.activity.ComponentActivity
 import androidx.activity.SystemBarStyle
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.core.splashscreen.SplashScreen.Companion.installSplashScreen
 import com.famo2004.hampardeh.ui.AppRoot
 
@@ -16,6 +17,7 @@ class MainActivity : ComponentActivity() {
     var onPipTogglePlay: (() -> Unit)? = null
     var onPipSkip: ((Long) -> Unit)? = null
     var alarmRoomCode: String? = null
+    val openMusicSignal = mutableIntStateOf(0)
 
     override fun onCreate(savedInstanceState: Bundle?) {
         installSplashScreen()
@@ -25,6 +27,7 @@ class MainActivity : ComponentActivity() {
             navigationBarStyle = SystemBarStyle.dark(android.graphics.Color.TRANSPARENT)
         )
         readAlarmIntent(intent)
+        readMusicIntent(intent)
         handlePipIntent(intent)
         setContent { AppRoot() }
     }
@@ -33,6 +36,7 @@ class MainActivity : ComponentActivity() {
         super.onNewIntent(intent)
         setIntent(intent)
         readAlarmIntent(intent)
+        readMusicIntent(intent)
         handlePipIntent(intent)
     }
 
@@ -40,6 +44,13 @@ class MainActivity : ComponentActivity() {
         if (intent?.action == ACTION_OPEN_ALARM_ROOM) {
             alarmRoomCode = intent.getStringExtra(EXTRA_ROOM_CODE)
             intent.action = null
+        }
+    }
+
+    private fun readMusicIntent(intent: Intent?) {
+        if (intent?.getBooleanExtra(EXTRA_OPEN_MUSIC, false) == true) {
+            openMusicSignal.intValue += 1
+            intent.removeExtra(EXTRA_OPEN_MUSIC)
         }
     }
 
@@ -70,5 +81,6 @@ class MainActivity : ComponentActivity() {
         const val ACTION_PIP_FORWARD = "com.famo2004.hampardeh.PIP_FORWARD"
         const val ACTION_OPEN_ALARM_ROOM = "com.famo2004.hampardeh.OPEN_ALARM_ROOM"
         const val EXTRA_ROOM_CODE = "room_code"
+        const val EXTRA_OPEN_MUSIC = "open_music"
     }
 }

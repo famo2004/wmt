@@ -403,4 +403,18 @@
     <string name="tv_mirroring">Yansıtma</string>
     <string name="tv_mirror_open_failed">Ekran əks etdirmə parametrlərini açmaq mümkün olmadı</string>
     <string name="music_added_source">Cihazdan əlavə edilib</string>
+    <string name="music_notif_channel_name">Musiqinin səsləndirilməsi</string>
+    <string name="music_notif_channel_desc">Oxutma nəzarətləri və cari musiqi növbəsi</string>
+    <string name="music_notif_preparing">Musiqi hazırlanır...</string>
+    <string name="music_notif_now_playing">İndi oynayır</string>
+    <string name="music_notif_unknown_track">Naməlum trek</string>
+    <string name="music_notif_queue_position">%1$d / %2$d</string>
+    <string name="music_notif_rewind">10 saniyə geri</string>
+    <string name="music_notif_forward">10 saniyə irəli</string>
+    <string name="music_notif_shuffle_on">Qarışıq: aktivdir</string>
+    <string name="music_notif_shuffle_off">Qarışıq: söndürülür</string>
+    <string name="music_notif_repeat_off">Təkrarlayın: söndürün</string>
+    <string name="music_notif_repeat_all">Təkrar: hamısı</string>
+    <string name="music_notif_repeat_one">Təkrar: bir</string>
+    <string name="music_notif_stop">Oxumağı dayandırın</string>
 </resources>

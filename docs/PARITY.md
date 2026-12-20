@@ -24,6 +24,7 @@ WMT ships three clients (Android, Web PWA, Windows Electron). Shared rules live 
 | Themes | Logo Dark, Ember, Amber Dusk, Logo Light, Peach Blush, Mint Aqua | Logo Dark, Logo Light + Auto | Logo Dark, Ember, Amber Dusk, Logo Light, Peach Blush, Mint Aqua + Auto |
 | TV mirror / cast affordance | Video + music screens (`TvMirror.kt`) | Player cast button | Player cast button / system fallback |
 | Connection-lost status in flow | Existing status pills | In-flow banner below header | In-flow banner below header |
+| Local music live notification | Foreground service + expandable custom notification | N/A (no local music player) | N/A (no local music player) |
 
 ## Static checks
 
@@ -34,4 +35,5 @@ WMT ships three clients (Android, Web PWA, Windows Electron). Shared rules live 
 - Web only exposes the two brand themes; Android and Windows expose all six, and Windows adds Auto. Android intentionally has no Auto in the final set.
 - Web/Windows cannot scan a device's audio library automatically; matching requires picking the local file. Android additionally auto-matches MediaStore metadata.
 - Because the Web PWA is HTTPS, HTTP audio URLs are rejected there; native clients permit them.
-- Readiness waiting UI, shuffle, full cover-art extraction and media-session background playback are not yet at full parity (documented in `AUDIT_R4.md`).
+- Android local Music tab playback is backed by a foreground service with a custom expandable notification (queue rows, ±10 s seek, shuffle, repeat off/all/one, play/pause, stop). It is not a `MediaStyle`/`MediaSession` notification (no lock-screen/system media card or Bluetooth media buttons), and room playback stays in-app; Web/Windows have no OS local-music notification.
+- Readiness waiting UI, shared room shuffle, full cover-art extraction and room background playback are not yet at full parity (documented in `AUDIT_R4.md`). Android local music shuffle is ExoPlayer-based and not part of the shared room queue reducer.

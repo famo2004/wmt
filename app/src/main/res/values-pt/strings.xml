@@ -403,4 +403,18 @@
     <string name="tv_mirroring">Mirroring</string>
     <string name="tv_mirror_open_failed">Não foi possível abrir as configurações de espelhamento de tela</string>
     <string name="music_added_source">Adicionado do dispositivo</string>
+    <string name="music_notif_channel_name">Reprodução de música</string>
+    <string name="music_notif_channel_desc">Controles de reprodução e fila de músicas atual</string>
+    <string name="music_notif_preparing">Preparando música...</string>
+    <string name="music_notif_now_playing">Tocando agora</string>
+    <string name="music_notif_unknown_track">Faixa desconhecida</string>
+    <string name="music_notif_queue_position">%1$d / %2$d</string>
+    <string name="music_notif_rewind">Voltar 10 segundos</string>
+    <string name="music_notif_forward">Avançar 10 segundos</string>
+    <string name="music_notif_shuffle_on">Aleatório: ativado</string>
+    <string name="music_notif_shuffle_off">Aleatório: desativado</string>
+    <string name="music_notif_repeat_off">Repetir: desligado</string>
+    <string name="music_notif_repeat_all">Repita: todos</string>
+    <string name="music_notif_repeat_one">Repita: um</string>
+    <string name="music_notif_stop">Parar a reprodução</string>
 </resources>

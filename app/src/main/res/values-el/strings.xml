@@ -403,4 +403,18 @@
     <string name="tv_mirroring">Καθρέφτης</string>
     <string name="tv_mirror_open_failed">Δεν ήταν δυνατό το άνοιγμα των ρυθμίσεων κατοπτρισμού οθόνης</string>
     <string name="music_added_source">Προστέθηκε από τη συσκευή</string>
+    <string name="music_notif_channel_name">Αναπαραγωγή μουσικής</string>
+    <string name="music_notif_channel_desc">Στοιχεία ελέγχου αναπαραγωγής και τρέχουσα ουρά μουσικής</string>
+    <string name="music_notif_preparing">Προετοιμασία μουσικής...</string>
+    <string name="music_notif_now_playing">Παίζει τώρα</string>
+    <string name="music_notif_unknown_track">Άγνωστο κομμάτι</string>
+    <string name="music_notif_queue_position">%1$d / %2$d</string>
+    <string name="music_notif_rewind">Πίσω 10 δευτερόλεπτα</string>
+    <string name="music_notif_forward">Εμπρός 10 δευτερόλεπτα</string>
+    <string name="music_notif_shuffle_on">Αναπαραγωγή: ενεργό</string>
+    <string name="music_notif_shuffle_off">Αναπαραγωγή: απενεργοποιημένη</string>
+    <string name="music_notif_repeat_off">Επανάληψη: απενεργοποιημένο</string>
+    <string name="music_notif_repeat_all">Επανάληψη: όλα</string>
+    <string name="music_notif_repeat_one">Επανάληψη: ένα</string>
+    <string name="music_notif_stop">Διακοπή αναπαραγωγής</string>
 </resources>

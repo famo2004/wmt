@@ -403,4 +403,18 @@
     <string name="tv_mirroring">ミラーリング</string>
     <string name="tv_mirror_open_failed">画面ミラーリング設定を開けませんでした</string>
     <string name="music_added_source">デバイスから追加されました</string>
+    <string name="music_notif_channel_name">音楽再生</string>
+    <string name="music_notif_channel_desc">再生コントロールと現在の音楽キュー</string>
+    <string name="music_notif_preparing">音楽を準備しています...</string>
+    <string name="music_notif_now_playing">プレイ中</string>
+    <string name="music_notif_unknown_track">不明なトラック</string>
+    <string name="music_notif_queue_position">%1$d / %2$d</string>
+    <string name="music_notif_rewind">10秒戻る</string>
+    <string name="music_notif_forward">10 秒送り</string>
+    <string name="music_notif_shuffle_on">シャッフル: オン</string>
+    <string name="music_notif_shuffle_off">シャッフル: オフ</string>
+    <string name="music_notif_repeat_off">リピート: オフ</string>
+    <string name="music_notif_repeat_all">リピート: すべて</string>
+    <string name="music_notif_repeat_one">リピート: 1</string>
+    <string name="music_notif_stop">再生を停止します</string>
 </resources>

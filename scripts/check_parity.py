@@ -42,6 +42,12 @@ must('app/src/main/java/com/famo2004/hampardeh/ui/theme/Theme.kt', r'Mint Aqua',
 # TV mirror option on video and music screens.
 must('app/src/main/java/com/famo2004/hampardeh/ui/video/VideoPlayerScreen.kt', r'Mirror|cast|wireless', 'Android video mirror')
 must('app/src/main/java/com/famo2004/hampardeh/ui/music/MusicScreen.kt', r'Mirror|cast|wireless', 'Android music mirror')
+must('app/src/main/AndroidManifest.xml', r'FOREGROUND_SERVICE_MEDIA_PLAYBACK', 'Android music notification permission')
+must('app/src/main/AndroidManifest.xml', r'MusicPlaybackService[\s\S]*?foregroundServiceType="mediaPlayback"', 'Android music playback service')
+must('app/src/main/java/com/famo2004/hampardeh/ui/music/MusicPlaybackService.kt', r'ACTION_TOGGLE_SHUFFLE', 'Android notification shuffle')
+must('app/src/main/java/com/famo2004/hampardeh/ui/music/MusicPlaybackService.kt', r'ACTION_CYCLE_REPEAT', 'Android notification repeat')
+must('app/src/main/java/com/famo2004/hampardeh/ui/music/MusicPlaybackService.kt', r'ACTION_STOP', 'Android notification stop')
+must('app/src/main/res/layout/notification_music_big.xml', r'notif_row_3', 'Android notification queue rows')
 # Per-track lyrics + timestamped sync.
 must('web/app.js', r'music_lyrics', 'web per-track lyrics')
 must('desktop/renderer/app.js', r'music_lyrics', 'desktop per-track lyrics')

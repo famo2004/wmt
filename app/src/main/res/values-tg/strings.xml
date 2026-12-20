@@ -403,4 +403,18 @@
     <string name="tv_mirroring">Mirroring</string>
     <string name="tv_mirror_open_failed">Танзимоти оинаи экранро кушода натавонист</string>
     <string name="music_added_source">Аз дастгоҳ илова карда шудааст</string>
+    <string name="music_notif_channel_name">Навозиш мусиқӣ</string>
+    <string name="music_notif_channel_desc">Назорати навозиш ва навбати ҳозираи мусиқӣ</string>
+    <string name="music_notif_preparing">Омода кардани мусиқӣ...</string>
+    <string name="music_notif_now_playing">Ҳоло бозӣ</string>
+    <string name="music_notif_unknown_track">треки номаълум</string>
+    <string name="music_notif_queue_position">%1$d / %2$d</string>
+    <string name="music_notif_rewind">Бозгашти 10 сония</string>
+    <string name="music_notif_forward">Ба пеш 10 сония</string>
+    <string name="music_notif_shuffle_on">Shuffle: дар</string>
+    <string name="music_notif_shuffle_off">Shuffle: хомӯш</string>
+    <string name="music_notif_repeat_off">Такрор: хомӯш</string>
+    <string name="music_notif_repeat_all">Такрор: ҳама</string>
+    <string name="music_notif_repeat_one">Такрор: як</string>
+    <string name="music_notif_stop">Бозиро қатъ кунед</string>
 </resources>

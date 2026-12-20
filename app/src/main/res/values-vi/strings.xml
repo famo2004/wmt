@@ -403,4 +403,18 @@
     <string name="tv_mirroring">Mirroring</string>
     <string name="tv_mirror_open_failed">Không thể mở cài đặt phản chiếu màn hình</string>
     <string name="music_added_source">Đã thêm từ thiết bị</string>
+    <string name="music_notif_channel_name">Phát nhạc</string>
+    <string name="music_notif_channel_desc">Điều khiển phát lại và hàng đợi nhạc hiện tại</string>
+    <string name="music_notif_preparing">Đang chuẩn bị nhạc...</string>
+    <string name="music_notif_now_playing">Đang phát</string>
+    <string name="music_notif_unknown_track">Bản nhạc không xác định</string>
+    <string name="music_notif_queue_position">%1$d / %2$d</string>
+    <string name="music_notif_rewind">Quay lại 10 giây</string>
+    <string name="music_notif_forward">Chuyển tiếp 10 giây</string>
+    <string name="music_notif_shuffle_on">Trộn bài: bật</string>
+    <string name="music_notif_shuffle_off">Trộn bài: tắt</string>
+    <string name="music_notif_repeat_off">Lặp lại: tắt</string>
+    <string name="music_notif_repeat_all">Lặp lại: tất cả</string>
+    <string name="music_notif_repeat_one">Lặp lại: một</string>
+    <string name="music_notif_stop">Dừng phát lại</string>
 </resources>

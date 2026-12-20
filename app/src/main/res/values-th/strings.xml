@@ -403,4 +403,18 @@
     <string name="tv_mirroring">Mirroring</string>
     <string name="tv_mirror_open_failed">ไม่สามารถเปิดการตั้งค่าการสะท้อนหน้าจอได้\nเพิ่ม</string>
     <string name="music_added_source">จากอุปกรณ์แล้ว</string>
+    <string name="music_notif_channel_name">เล่นเพลง\nควบคุมการเล่น</string>
+    <string name="music_notif_channel_desc">และคิวเพลงปัจจุบัน</string>
+    <string name="music_notif_preparing">กำลังเตรียมเพลง...</string>
+    <string name="music_notif_now_playing">กำลังเล่นอยู่</string>
+    <string name="music_notif_unknown_track">แทร็กที่ไม่รู้จัก</string>
+    <string name="music_notif_queue_position">%1$d / %2$d</string>
+    <string name="music_notif_rewind">ย้อนกลับ 10 วินาที</string>
+    <string name="music_notif_forward">ไปข้างหน้า 10 วินาที</string>
+    <string name="music_notif_shuffle_on">สุ่ม: เปิด</string>
+    <string name="music_notif_shuffle_off">สุ่ม: ปิด</string>
+    <string name="music_notif_repeat_off">ซ้ำ: ปิด</string>
+    <string name="music_notif_repeat_all">ทำซ้ำ: ทั้งหมด</string>
+    <string name="music_notif_repeat_one">ทำซ้ำ: หนึ่ง</string>
+    <string name="music_notif_stop">หยุดเล่น</string>
 </resources>

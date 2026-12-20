@@ -403,4 +403,18 @@
     <string name="tv_mirroring">Mirroring</string>
     <string name="tv_mirror_open_failed">Haikuweza kufungua mipangilio ya kuakisi skrini</string>
     <string name="music_added_source">Imeongezwa kutoka kwa kifaa</string>
+    <string name="music_notif_channel_name">Music playback</string>
+    <string name="music_notif_channel_desc">Vidhibiti vya uchezaji na foleni ya sasa ya muziki</string>
+    <string name="music_notif_preparing">Inatayarisha muziki...</string>
+    <string name="music_notif_now_playing">Sasa inacheza</string>
+    <string name="music_notif_unknown_track">Wimbo usiojulikana</string>
+    <string name="music_notif_queue_position">%1$d / %2$d</string>
+    <string name="music_notif_rewind">Rudi kwa sekunde 10</string>
+    <string name="music_notif_forward">Mbele kwa sekunde 10\nChanganya</string>
+    <string name="music_notif_shuffle_on">: imewashwa\nChanganya</string>
+    <string name="music_notif_shuffle_off">: imezimwa</string>
+    <string name="music_notif_repeat_off">Rudia: imezimwa</string>
+    <string name="music_notif_repeat_all">Rudia: zote</string>
+    <string name="music_notif_repeat_one">Rudia: moja</string>
+    <string name="music_notif_stop">Acha kucheza tena</string>
 </resources>

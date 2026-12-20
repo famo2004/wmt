@@ -1,4 +1,9 @@
 # Changelog
+
+## [Unreleased] - 2026-12-20 (Android live music notification)
+- Android local music now runs in a foreground playback service with an expandable live notification: nearby queue list with tap-to-jump, previous/next, ±10 seconds, shuffle, repeat off/all/one, play/pause, stop and a progress bar refreshed while playing.
+- Tapping the notification opens the Music tab; added tracks keep the notification text localised to the app language.
+- Scope: Android local Music tab only; no MediaSession/lock-screen or room background playback yet (see `AUDIT_R4.md`).
 - Blue/purple theme with theme chooser, Video tab, Music tab with shared listening and lyrics, device media picker, rename library files.
 
 ## [1.0.0] - 2026-12-18

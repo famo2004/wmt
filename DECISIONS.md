@@ -41,4 +41,14 @@
 - **Themes:** final six tokens are Logo Dark (default), Ember, Amber Dusk, Logo Light, Peach Blush, Mint Aqua. Android and Windows expose the six; Windows also exposes Auto; Web exposes only Logo Dark, Logo Light and Auto. Old saved theme IDs map to Logo Dark. Android has no Auto option per the final consolidated set.
 - **Header fix:** Web and Windows move room header/status/connection-lost banner into normal flow above the stage so the banner appears below the header and never overlays the video.
 - **TV cast affordance:** Android launches system cast/wireless display settings and tracks external displays; Web/Windows use Chromium remote playback when present, otherwise show guidance. No proprietary TV protocol is added.
-- **Documented gaps:** readiness barrier, shuffle, background MediaSessionService, rich cover tint, LRC timed highlight and full DS-10 polish remain deferred and are listed in `AUDIT_R4.md`.
+- **Documented gaps:** readiness barrier, shared room shuffle, room background MediaSessionService, rich cover tint, LRC timed highlight and full DS-10 polish remain deferred and are listed in `AUDIT_R4.md`.
+
+---
+
+# Round 4 Decisions (2026-12-20)
+
+- **Android local music notification:** implemented as a plain foreground `Service` owning ExoPlayer and a custom expandable `RemoteViews` notification, instead of a Media3 `MediaSessionService`/`MediaStyle` provider. This keeps the custom queue-list layout visible across Android versions; the trade-off is no MediaSession/lock-screen media card or Bluetooth media buttons. The unrequested room playback path is unchanged.
+- **Playback semantics:** ExoPlayer owns queue order, repeat (`REPEAT_MODE_OFF/ALL/ONE`) and shuffle (`shuffleModeEnabled`), so notification and in-app controls stay in sync. Pausing keeps the foreground notification and controls reachable; Stop clears the queue, removes the notification and stops the service.
+- **Notification queue window:** the expanded notification shows up to 4 nearby queue rows because of notification height limits; row tap jumps and plays, ±10 s buttons seek, and progress updates once per second while playing. A draggable seek bar and full-queue scrolling in the notification are deferred.
+- **Notification tap:** opens `MainActivity` with `EXTRA_OPEN_MUSIC`, which switches to the Music tab even if another tab or room was open.
+- **Language + scope:** notification strings follow the app's saved language and were added to all 32 language files plus Persian; this feature is Android-local-music only.

@@ -403,4 +403,18 @@
     <string name="tv_mirroring">Mirroring</string>
     <string name="tv_mirror_open_failed">Tidak dapat membuka tetapan pencerminan skrin</string>
     <string name="music_added_source">Ditambah daripada peranti</string>
+    <string name="music_notif_channel_name">Main semula muzik</string>
+    <string name="music_notif_channel_desc">Kawalan main balik dan baris gilir muzik semasa</string>
+    <string name="music_notif_preparing">Menyediakan muzik...</string>
+    <string name="music_notif_now_playing">Kini bermain</string>
+    <string name="music_notif_unknown_track">Lagu tidak diketahui</string>
+    <string name="music_notif_queue_position">%1$d / %2$d</string>
+    <string name="music_notif_rewind">Belakang 10 saat</string>
+    <string name="music_notif_forward">Ke hadapan 10 saat\nKocok</string>
+    <string name="music_notif_shuffle_on">: hidup\nKocok</string>
+    <string name="music_notif_shuffle_off">: dimatikan</string>
+    <string name="music_notif_repeat_off">Ulang: mati</string>
+    <string name="music_notif_repeat_all">Ulang: semua</string>
+    <string name="music_notif_repeat_one">Ulang: satu</string>
+    <string name="music_notif_stop">Hentikan main balik</string>
 </resources>

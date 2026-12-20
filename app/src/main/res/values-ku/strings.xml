@@ -403,4 +403,18 @@
     <string name="tv_mirroring">Mirroring</string>
     <string name="tv_mirror_open_failed">Nekarî mîhengên neynikê yên ekranê veke</string>
     <string name="music_added_source">Ji amûrê hatî zêdekirin</string>
+    <string name="music_notif_channel_name">Lîstika muzîkê</string>
+    <string name="music_notif_channel_desc">Kontrolên lêdanê û rêza muzîka heyî</string>
+    <string name="music_notif_preparing">Amadekirina muzîkê...</string>
+    <string name="music_notif_now_playing">Niha dilîze</string>
+    <string name="music_notif_unknown_track">Tracka nenas</string>
+    <string name="music_notif_queue_position">%1$d / %2$d</string>
+    <string name="music_notif_rewind">Vegere 10 çirke</string>
+    <string name="music_notif_forward">Pêş 10 çirke</string>
+    <string name="music_notif_shuffle_on">Shuffle: li ser</string>
+    <string name="music_notif_shuffle_off">Shuffle: off</string>
+    <string name="music_notif_repeat_off">Dubarekirin: off</string>
+    <string name="music_notif_repeat_all">Dubare kirin: hemî</string>
+    <string name="music_notif_repeat_one">Dubare kirin: yek</string>
+    <string name="music_notif_stop">Playback rawestîne</string>
 </resources>

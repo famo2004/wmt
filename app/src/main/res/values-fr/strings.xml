@@ -403,4 +403,18 @@
     <string name="tv_mirroring">Mirroring</string>
     <string name="tv_mirror_open_failed">Impossible d\'ouvrir les paramètres de mise en miroir d\'écran</string>
     <string name="music_added_source">Ajouté à partir de l\'appareil</string>
+    <string name="music_notif_channel_name">Lecture de musique</string>
+    <string name="music_notif_channel_desc">Commandes de lecture et file d\'attente de musique actuelle</string>
+    <string name="music_notif_preparing">Préparation de la musique...</string>
+    <string name="music_notif_now_playing">Lecture en cours</string>
+    <string name="music_notif_unknown_track">Piste inconnue</string>
+    <string name="music_notif_queue_position">%1$d / %2$d</string>
+    <string name="music_notif_rewind">Retour 10 secondes</string>
+    <string name="music_notif_forward">Avance de 10 secondes\nLecture aléatoire</string>
+    <string name="music_notif_shuffle_on">: activée</string>
+    <string name="music_notif_shuffle_off">Lecture aléatoire : désactivée</string>
+    <string name="music_notif_repeat_off">Répéter : éteint</string>
+    <string name="music_notif_repeat_all">Répéter : tous</string>
+    <string name="music_notif_repeat_one">Répéter : un</string>
+    <string name="music_notif_stop">Arrêter la lecture</string>
 </resources>

@@ -403,4 +403,18 @@
     <string name="tv_mirroring">Mirroring</string>
     <string name="tv_mirror_open_failed">تعذر فتح إعدادات انعكاس الشاشة</string>
     <string name="music_added_source">تمت الإضافة من الجهاز</string>
+    <string name="music_notif_channel_name">تشغيل الموسيقى</string>
+    <string name="music_notif_channel_desc">عناصر التحكم في التشغيل وقائمة انتظار الموسيقى الحالية</string>
+    <string name="music_notif_preparing">جارٍ تحضير الموسيقى...</string>
+    <string name="music_notif_now_playing">يلعب الآن</string>
+    <string name="music_notif_unknown_track">مسار غير معروف</string>
+    <string name="music_notif_queue_position">%1$d / %2$d</string>
+    <string name="music_notif_rewind">للخلف 10 ثوانٍ</string>
+    <string name="music_notif_forward">تقديم 10 ثواني</string>
+    <string name="music_notif_shuffle_on">خلط ورق اللعب: تشغيل</string>
+    <string name="music_notif_shuffle_off">خلط ورق اللعب: إيقاف</string>
+    <string name="music_notif_repeat_off">كرر: إيقاف</string>
+    <string name="music_notif_repeat_all">كرر: الكل</string>
+    <string name="music_notif_repeat_one">كرر: واحد</string>
+    <string name="music_notif_stop">إيقاف التشغيل</string>
 </resources>

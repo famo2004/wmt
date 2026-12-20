@@ -403,4 +403,18 @@
     <string name="tv_mirroring">Зеркальное отображение</string>
     <string name="tv_mirror_open_failed">Не удалось открыть настройки зеркалирования экрана.</string>
     <string name="music_added_source">Добавлено с устройства</string>
+    <string name="music_notif_channel_name">Воспроизведение музыки</string>
+    <string name="music_notif_channel_desc">Элементы управления воспроизведением и текущая очередь музыки</string>
+    <string name="music_notif_preparing">Готовим музыку...</string>
+    <string name="music_notif_now_playing">Сейчас играет</string>
+    <string name="music_notif_unknown_track">Неизвестный трек</string>
+    <string name="music_notif_queue_position">%1$d / %2$d</string>
+    <string name="music_notif_rewind">Назад на 10 секунд</string>
+    <string name="music_notif_forward">Вперед на 10 секунд</string>
+    <string name="music_notif_shuffle_on">Перетасовка: вкл.</string>
+    <string name="music_notif_shuffle_off">Перемешать: выкл.</string>
+    <string name="music_notif_repeat_off">Повтор: выкл.</string>
+    <string name="music_notif_repeat_all">Повторить: все</string>
+    <string name="music_notif_repeat_one">Повтор: один</string>
+    <string name="music_notif_stop">Остановить воспроизведение</string>
 </resources>

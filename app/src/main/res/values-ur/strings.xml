@@ -403,4 +403,18 @@
     <string name="tv_mirroring">عکس بندی</string>
     <string name="tv_mirror_open_failed">اسکرین مررنگ سیٹنگز کو نہیں کھول سکا</string>
     <string name="music_added_source">ڈیوائس سے شامل کیا گیا۔</string>
+    <string name="music_notif_channel_name">میوزک پلے بیک</string>
+    <string name="music_notif_channel_desc">پلے بیک کنٹرولز اور موجودہ موسیقی کی قطار</string>
+    <string name="music_notif_preparing">موسیقی کی تیاری کر رہا ہے...</string>
+    <string name="music_notif_now_playing">اب چل رہا ہے۔</string>
+    <string name="music_notif_unknown_track">نامعلوم ٹریک</string>
+    <string name="music_notif_queue_position">%1$d / %2$d</string>
+    <string name="music_notif_rewind">10 سیکنڈ پیچھے</string>
+    <string name="music_notif_forward">10 سیکنڈ فارورڈ کریں۔</string>
+    <string name="music_notif_shuffle_on">شفل: آن</string>
+    <string name="music_notif_shuffle_off">شفل: آف</string>
+    <string name="music_notif_repeat_off">دہرائیں: بند</string>
+    <string name="music_notif_repeat_all">دہرائیں: تمام</string>
+    <string name="music_notif_repeat_one">دہرائیں: ایک</string>
+    <string name="music_notif_stop">پلے بیک کو روکیں۔</string>
 </resources>

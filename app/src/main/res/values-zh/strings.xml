@@ -403,4 +403,18 @@
     <string name="tv_mirroring">镜像</string>
     <string name="tv_mirror_open_failed">无法打开屏幕镜像设置</string>
     <string name="music_added_source">从设备添加</string>
+    <string name="music_notif_channel_name">音乐播放</string>
+    <string name="music_notif_channel_desc">播放控件和当前音乐队列</string>
+    <string name="music_notif_preparing">正在准备音乐...</string>
+    <string name="music_notif_now_playing">正在播放</string>
+    <string name="music_notif_unknown_track">未知曲目</string>
+    <string name="music_notif_queue_position">%1$d / %2$d</string>
+    <string name="music_notif_rewind">后10秒</string>
+    <string name="music_notif_forward">前进10秒</string>
+    <string name="music_notif_shuffle_on">随机播放：开</string>
+    <string name="music_notif_shuffle_off">随机播放：关闭</string>
+    <string name="music_notif_repeat_off">重复：关闭</string>
+    <string name="music_notif_repeat_all">重复：全部</string>
+    <string name="music_notif_repeat_one">重复：1</string>
+    <string name="music_notif_stop">停止播放</string>
 </resources>

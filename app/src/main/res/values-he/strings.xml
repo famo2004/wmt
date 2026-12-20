@@ -403,4 +403,18 @@
     <string name="tv_mirroring">Mirroring</string>
     <string name="tv_mirror_open_failed">לא הצליח לפתוח את הגדרות שיקוף המסך</string>
     <string name="music_added_source">נוסף מהמכשיר</string>
+    <string name="music_notif_channel_name">השמעת מוזיקה</string>
+    <string name="music_notif_channel_desc">בקרות השמעה ותור המוזיקה הנוכחי</string>
+    <string name="music_notif_preparing">מכין מוזיקה...</string>
+    <string name="music_notif_now_playing">משחק כעת</string>
+    <string name="music_notif_unknown_track">רצועה לא ידועה</string>
+    <string name="music_notif_queue_position">%1$d / %2$d</string>
+    <string name="music_notif_rewind">אחורה 10 שניות</string>
+    <string name="music_notif_forward">קדימה 10 שניות</string>
+    <string name="music_notif_shuffle_on">ערבוב: מופעל</string>
+    <string name="music_notif_shuffle_off">ערבוב: כבוי</string>
+    <string name="music_notif_repeat_off">חזרה: כבוי</string>
+    <string name="music_notif_repeat_all">חזור: הכל</string>
+    <string name="music_notif_repeat_one">חזרה: אחת</string>
+    <string name="music_notif_stop">עצור את ההשמעה</string>
 </resources>
