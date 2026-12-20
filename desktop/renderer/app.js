@@ -731,8 +731,8 @@
   function removeMusicTrack(id) { musicRequest('remove', { ids: [id] }); }
   function skipMusic(delta) {
     if (!isMusicRoom() || !state.musicTracks.length) return;
-    const id = C.nextIndex(state.musicTracks, state.currentTrackId, delta);
-    const t = state.musicTracks.find(x => x.id === id);
+    const idx = C.nextIndex(state.musicTracks, state.currentTrackId, delta);
+    const t = idx >= 0 ? state.musicTracks[idx] : null;
     if (t) playMusicTrack(t);
   }
   function cycleMusicRepeat() { musicRequest('set_repeat', { repeat: (state.musicQueue.repeat + 1) % 3 }); }

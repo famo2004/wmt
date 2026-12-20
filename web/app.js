@@ -626,6 +626,15 @@
     updateSourceUi();
     updateControls();
   }
+  function trackCoverSrc(t) {
+    if (!t) return '';
+    if (t.cover) return String(t.cover);
+    if (t.coverB64) {
+      const s = String(t.coverB64).trim();
+      return s.startsWith('data:') ? s : ('data:image/jpeg;base64,' + s);
+    }
+    return '';
+  }
   function renderMusicPanel() {
     const panel = $('music-panel');
     if (!panel) return;
@@ -634,21 +643,138 @@
     const list = $('music-list');
     const nowTitle = $('music-now-title');
     const nowSub = $('music-now-sub');
-    const current = state.musicTracks.find(t => t.id === state.currentTrackId) || null;
+    const tracks = state.musicTracks || [];
+    const activeIdx = Math.max(0, tracks.findIndex(t => t.id === state.currentTrackId));
+    const current = tracks[activeIdx] || null;
+    const isPlaying = !!(current && state.loaded && !video.paused);
     if (nowTitle) nowTitle.textContent = current ? (current.title || 'موزیک') : 'اتاق موزیک';
     if (nowSub) {
       const parts = [];
-      if (state.musicTracks.length) parts.push(state.musicTracks.length + ' موزیک در صف');
-      if (current && current.uploader) parts.push('از ' + current.uploader);
-      if (current && current.kind === 'both') parts.push('فایل مشترک هر دو دستگاه');
-      nowSub.textContent = parts.length ? parts.join(' · ') : 'موزیکی انتخاب نشده';
+      if (current && current.artist) parts.push(current.artist);
+      else if (current && current.uploader) parts.push(current.uploader);
+      else if (tracks.length) parts.push(tracks.length + ' موزیک در صف');
+      nowSub.textContent = parts.length ? parts.join(' · ') : 'برای افزودن + را بزن';
     }
     const rep = $('music-repeat');
     if (rep) rep.textContent = ({ 0: 'بدون تکرار', 1: 'تکرار همه', 2: 'تکرار یکی' })[state.musicQueue.repeat] || 'بدون تکرار';
     const playBtn = $('music-play');
-    if (playBtn) playBtn.textContent = (current && state.loaded && !video.paused) ? 'توقف' : 'پخش';
-    const cover = $('music-cover');
-    if (cover) cover.textContent = state.lyricsVisible && (state.lyricsText || '').trim() ? 'متن' : '♪';
+    if (playBtn) {
+      playBtn.innerHTML = isPlaying
+        ? '<svg viewBox="0 0 24 24" width="24" height="24" fill="currentColor"><path d="M6 19h4V5H6v14zm8-14v14h4V5h-4z"/></svg>'
+        : '<svg viewBox="0 0 24 24" width="24" height="24" fill="currentColor"><path d="M8 5v14l11-7z"/></svg>';
+    }
+    const eq = $('music-eq-bars');
+    if (eq) eq.classList.toggle('playing', isPlaying);
+    const thumb = $('music-mini-thumb');
+    const curCover = trackCoverSrc(current);
+    if (thumb) {
+      thumb.innerHTML = '';
+      if (curCover) {
+        const img = document.createElement('img');
+        img.src = curCover;
+        img.alt = '';
+        thumb.appendChild(img);
+      } else {
+        thumb.textContent = '♪';
+      }
+    }
+    const bgEl = $('music-stage-bg');
+    if (bgEl) {
+      bgEl.style.backgroundImage = curCover ? ('url("' + curCover.replace(/"/g, '') + '")') : '';
+    }
+    const cf = $('music-coverflow');
+    if (cf) {
+      cf.innerHTML = '';
+      const displayCount = 5;
+      if (tracks.length > 0) {
+        for (let off = -2; off <= 2; off++) {
+          let idx = activeIdx + off;
+          if (idx < 0 || idx >= tracks.length) {
+            if (tracks.length >= 2) idx = ((idx % tracks.length) + tracks.length) % tracks.length;
+            else if (off !== 0) continue;
+          }
+          const t = tracks[idx];
+          if (!t) continue;
+          const card = document.createElement('div');
+          card.className = 'cf-card';
+          card.dataset.offset = String(off);
+          const cov = trackCoverSrc(t);
+          if (cov) {
+            const img = document.createElement('img');
+            img.className = 'cf-art';
+            img.src = cov;
+            img.alt = '';
+            card.appendChild(img);
+          } else {
+            const fb = document.createElement('div');
+            fb.className = 'cf-fallback';
+            fb.textContent = '♪';
+            card.appendChild(fb);
+          }
+          const cap = document.createElement('div');
+          cap.className = 'cf-caption';
+          const ct = document.createElement('div');
+          ct.className = 'cf-title';
+          ct.textContent = t.title || 'موزیک';
+          const cs = document.createElement('div');
+          cs.className = 'cf-sub';
+          cs.textContent = t.artist || t.uploader || (t.kind === 'both' ? 'فایل مشترک' : 'WMT Music');
+          cap.appendChild(ct);
+          cap.appendChild(cs);
+          card.appendChild(cap);
+          card.addEventListener('click', () => {
+            if (off === 0) {
+              if (t.kind === 'both' && !state.musicLocalFiles[t.id]) pickMusicLocalFor(t.id);
+              else {
+                state.lyricsVisible = !state.lyricsVisible;
+                refreshMusicLyrics();
+                renderMusicPanel();
+              }
+            } else {
+              playMusicTrack(t);
+            }
+          });
+          cf.appendChild(card);
+        }
+      } else {
+        const glyphs = ['♫', '♪', '♪', '♫', '♪'];
+        const hues = [
+          'linear-gradient(145deg,#356BCE,#5A3B8C)',
+          'linear-gradient(145deg,#D97706,#5A3B8C)',
+          'linear-gradient(145deg,#D6598F,#D97706)',
+          'linear-gradient(145deg,#3E5A3F,#356BCE)',
+          'linear-gradient(145deg,#5A3B8C,#D6598F)'
+        ];
+        for (let off = -2; off <= 2; off++) {
+          const i = off + 2;
+          const card = document.createElement('div');
+          card.className = 'cf-card';
+          card.dataset.offset = String(off);
+          const fb = document.createElement('div');
+          fb.className = 'cf-fallback';
+          fb.style.background = hues[i % displayCount];
+          fb.textContent = glyphs[i % displayCount];
+          card.appendChild(fb);
+          const cap = document.createElement('div');
+          cap.className = 'cf-caption';
+          const ct = document.createElement('div');
+          ct.className = 'cf-title';
+          ct.textContent = off === 0 ? 'اتاق موزیک' : 'صف خالی';
+          const cs = document.createElement('div');
+          cs.className = 'cf-sub';
+          cs.textContent = off === 0 ? 'برای افزودن آهنگ کلیک کن' : 'WMT Music';
+          cap.appendChild(ct);
+          cap.appendChild(cs);
+          card.appendChild(cap);
+          if (off === 0) {
+            card.addEventListener('click', () => {
+              if ($('btn-music-add')) $('btn-music-add').click();
+            });
+          }
+          cf.appendChild(card);
+        }
+      }
+    }
     if (!list) return;
     list.innerHTML = '';
     if (!state.musicTracks.length) {
@@ -883,13 +1009,22 @@
   function removeMusicTrack(id) { musicRequest('remove', { ids: [id] }); }
   function skipMusic(delta) {
     if (!isMusicRoom() || !state.musicTracks.length) return;
-    const id = C.nextIndex(state.musicTracks, state.currentTrackId, delta);
-    const t = state.musicTracks.find(x => x.id === id);
+    const idx = C.nextIndex(state.musicTracks, state.currentTrackId, delta);
+    const t = idx >= 0 ? state.musicTracks[idx] : null;
     if (t) playMusicTrack(t);
   }
   function cycleMusicRepeat() { musicRequest('set_repeat', { repeat: (state.musicQueue.repeat + 1) % 3 }); }
   function toggleMusicPlay() {
-    if (!state.loaded || !isMusicRoom()) return;
+    if (!isMusicRoom()) return;
+    if (!state.loaded) {
+      if (state.musicTracks.length) {
+        const cur = state.musicTracks.find(x => x.id === state.currentTrackId) || state.musicTracks[0];
+        if (cur) playMusicTrack(cur);
+      } else {
+        openMusicDialog();
+      }
+      return;
+    }
     togglePlay();
     renderMusicPanel();
   }
@@ -1622,12 +1757,16 @@
     if (wantsPlaying()) resetControlsTimer();
   }
   let sliderDragging = false;
+  let musicSeekDragging = false;
   function updateTimes() {
     const dur = durationMs();
     const cur = sliderDragging ? Number($('seek-slider').value) / 1000 * dur : currentPosMs();
     $('time-cur').textContent = fmtTime(cur);
     $('time-dur').textContent = fmtTime(dur);
     if (!sliderDragging) $('seek-slider').value = dur > 0 ? String(Math.round(cur / dur * 1000)) : '0';
+    if ($('music-time-cur')) $('music-time-cur').textContent = fmtTime(musicSeekDragging ? Number($('music-seek').value) / 1000 * dur : cur);
+    if ($('music-time-dur')) $('music-time-dur').textContent = fmtTime(dur);
+    if ($('music-seek') && !musicSeekDragging) $('music-seek').value = dur > 0 ? String(Math.round(cur / dur * 1000)) : '0';
   }
   function updateSubtitleOverlay() {
     const el = $('subtitle-overlay');
@@ -1843,35 +1982,176 @@
     $('url-input').value = '';
     showModal('dialog-source', true);
   }
+  function uploadMediaFast(file, onProgress) {
+    const tryServer = () => new Promise((resolve, reject) => {
+      const xhr = new XMLHttpRequest();
+      xhr.open('POST', '/api/upload');
+      xhr.setRequestHeader('X-Filename', encodeURIComponent(file.name || 'track.mp3'));
+      xhr.upload.onprogress = (ev) => {
+        if (ev.lengthComputable && typeof onProgress === 'function') onProgress(Math.round(ev.loaded / ev.total * 100));
+      };
+      xhr.onload = () => {
+        try {
+          if (xhr.status >= 200 && xhr.status < 300) {
+            const j = JSON.parse(xhr.responseText || '{}');
+            if (j && j.ok && j.url) return resolve(j.url);
+          }
+        } catch (_) {}
+        reject(new Error('server_upload_failed'));
+      };
+      xhr.onerror = () => reject(new Error('server_upload_err'));
+      xhr.send(file);
+    });
+    const tryPomf = () => new Promise((resolve, reject) => {
+      const fd = new FormData();
+      fd.append('files[]', file, file.name);
+      const xhr = new XMLHttpRequest();
+      xhr.open('POST', 'https://pomf2.lain.la/upload.php');
+      xhr.upload.onprogress = (ev) => {
+        if (ev.lengthComputable && typeof onProgress === 'function') onProgress(Math.round(ev.loaded / ev.total * 100));
+      };
+      xhr.onload = () => {
+        try {
+          const j = JSON.parse(xhr.responseText || '{}');
+          const link = j && j.files && j.files[0] && j.files[0].url;
+          if (link && /^https:\/\//i.test(link)) return resolve(link);
+        } catch (_) {}
+        reject(new Error('pomf_failed'));
+      };
+      xhr.onerror = () => reject(new Error('pomf_err'));
+      xhr.send(fd);
+    });
+    const tryCatbox = () => new Promise((resolve, reject) => {
+      const fd = new FormData();
+      fd.append('reqtype', 'fileupload');
+      fd.append('fileToUpload', file, file.name);
+      const xhr = new XMLHttpRequest();
+      xhr.open('POST', 'https://catbox.moe/user/api.php');
+      xhr.upload.onprogress = (ev) => {
+        if (ev.lengthComputable && typeof onProgress === 'function') onProgress(Math.round(ev.loaded / ev.total * 100));
+      };
+      xhr.onload = () => {
+        const txt = String(xhr.responseText || '').trim();
+        if (xhr.status >= 200 && xhr.status < 300 && /^https:\/\//i.test(txt)) return resolve(txt);
+        reject(new Error('catbox_failed'));
+      };
+      xhr.onerror = () => reject(new Error('catbox_err'));
+      xhr.send(fd);
+    });
+    const tryTmpfiles = () => new Promise((resolve, reject) => {
+      const fd = new FormData();
+      fd.append('file', file, file.name);
+      const xhr = new XMLHttpRequest();
+      xhr.open('POST', 'https://tmpfiles.org/api/v1/upload');
+      xhr.upload.onprogress = (ev) => {
+        if (ev.lengthComputable && typeof onProgress === 'function') onProgress(Math.round(ev.loaded / ev.total * 100));
+      };
+      xhr.onload = () => {
+        try {
+          const j = JSON.parse(xhr.responseText || '{}');
+          const rawUrl = j && j.data && j.data.url;
+          if (rawUrl) {
+            const direct = String(rawUrl).replace('http://', 'https://').replace('tmpfiles.org/', 'tmpfiles.org/dl/');
+            if (/^https:\/\//i.test(direct)) return resolve(direct);
+          }
+        } catch (_) {}
+        reject(new Error('tmpfiles_failed'));
+      };
+      xhr.onerror = () => reject(new Error('tmpfiles_err'));
+      xhr.send(fd);
+    });
+    return tryServer()
+      .catch(() => tryPomf())
+      .catch(() => tryCatbox())
+      .catch(() => tryTmpfiles());
+  }
+  function parseTrackName(fileName) {
+    const base = String(fileName || 'موزیک').replace(/\.[^.]+$/, '').replace(/_/g, ' ').trim();
+    const m = base.match(/^(.+?)\s*[-–—]\s*(.+)$/);
+    if (m) return { artist: m[1].trim(), title: m[2].trim() };
+    return { artist: '', title: base || 'موزیک' };
+  }
+  async function uploadMusicFiles(fileList) {
+    if (!isMusicRoom()) return;
+    const files = Array.from(fileList || []);
+    const status = $('music-upload-status');
+    if (!files.length) {
+      if (status) status.textContent = 'اول یک یا چند فایل صوتی انتخاب کن.';
+      return;
+    }
+    const remaining = 10 - state.musicTracks.length;
+    if (remaining <= 0) { toast(musicReasonText('full')); return; }
+    const picked = files.slice(0, remaining);
+    const btn = $('btn-music-upload');
+    if (btn) btn.disabled = true;
+    const addedTracks = [];
+    try {
+      for (let i = 0; i < picked.length; i++) {
+        const file = picked[i];
+        if (!/^audio\//i.test(file.type || '') && !/\.(mp3|m4a|wav|ogg|flac|aac|oga|opus)$/i.test(file.name || '')) {
+          toast('فایل صوتی نیست: ' + file.name);
+          continue;
+        }
+        const meta = parseTrackName(file.name);
+        if (status) status.textContent = 'در حال آپلود (' + (i + 1) + '/' + picked.length + '): ' + meta.title + '... 0%';
+        const link = await uploadMediaFast(file, (pct) => {
+          if (status) status.textContent = 'در حال آپلود (' + (i + 1) + '/' + picked.length + '): ' + meta.title + '... ' + pct + '%';
+        });
+        const track = {
+          id: newTrackId('m'),
+          kind: 'url',
+          title: meta.title,
+          artist: meta.artist,
+          url: link,
+          uploader: state.name || 'کاربر'
+        };
+        addedTracks.push(track);
+        musicRequest('add', { tracks: [track] });
+        if (i === 0) {
+          state.currentTrackId = track.id;
+          musicRequest('set_current', { cur: track.id });
+          const src = { kind: 'url', trackId: track.id, url: link, title: track.title };
+          send({ t: 'source', source: src });
+          Promise.resolve(applySource(src)).then(() => {
+            if (!isMusicRoom()) return;
+            playVideo();
+            broadcastSync(0, true, true);
+            renderMusicPanel();
+          });
+        }
+      }
+      if (addedTracks.length) {
+        if (status) status.textContent = addedTracks.length + ' آهنگ آپلود شد و برای همه پخش شد!';
+        toast(addedTracks.length + ' آهنگ برای همه اضافه شد');
+        if ($('music-upload-file')) $('music-upload-file').value = '';
+        showModal('dialog-music', false);
+        renderMusicPanel();
+      } else if (status) {
+        status.textContent = 'هیچ فایل صوتی معتبری آپلود نشد.';
+      }
+    } catch (_) {
+      if (status) status.textContent = 'آپلود ناموفق بود؛ اتصال اینترنت یا حجم فایل را بررسی کن.';
+      toast('آپلود موزیک ناموفق بود');
+    } finally {
+      if (btn) btn.disabled = false;
+    }
+  }
   async function uploadSelected() {
     const fileInput = $('upload-file');
     const file = fileInput.files && fileInput.files[0];
     if (!file) { toast('اول یک فایل فیلم انتخاب کن.'); return; }
     const status = $('upload-status');
-    status.textContent = 'در حال آپلود...';
-    const fd = new FormData();
-    fd.append('files[]', file, file.name);
-    const url = 'https://pomf2.lain.la/upload.php';
+    status.textContent = 'در حال آپلود... 0%';
     try {
-      const text = await new Promise((resolve, reject) => {
-        const xhr = new XMLHttpRequest();
-        xhr.open('POST', url, true);
-        xhr.upload.onprogress = (ev) => {
-          if (ev.lengthComputable) status.textContent = 'در حال آپلود... ' + Math.round(ev.loaded / ev.total * 100) + '%';
-        };
-        xhr.onload = () => resolve(xhr.responseText || '');
-        xhr.onerror = () => reject(new Error('network'));
-        xhr.send(fd);
+      const link = await uploadMediaFast(file, (pct) => {
+        status.textContent = 'در حال آپلود... ' + pct + '%';
       });
-      const j = JSON.parse(text);
-      const link = (j && j.files && j.files[0] && j.files[0].url) || '';
-      if (!link) throw new Error('no url');
       status.textContent = 'لینک آماده شد: ' + link;
       setUrlSource(link);
       toast('آپلود تمام شد و لینک به عنوان فیلم اتاق تنظیم شد.');
     } catch (e) {
-      status.textContent = 'آپلود نشد (ممکن است مرورگر به‌خاطر CORS اجازه ندهد). از لینک مستقیم یا ربات تلگرام استفاده کن.';
-      toast('آپلود از مرورگر ناموفق بود.');
+      status.textContent = 'آپلود نشد. از لینک مستقیم یا حالت «هر دو فیلم را داریم» استفاده کن.';
+      toast('آپلود ناموفق بود.');
     }
   }
   function renderSubsDialog() {
@@ -2173,6 +2453,39 @@
     showModal('dialog-paste-lyrics', true);
   }
   if ($('btn-music-add')) $('btn-music-add').addEventListener('click', openMusicDialog);
+  if ($('btn-music-upload')) $('btn-music-upload').addEventListener('click', () => {
+    const inp = $('music-upload-file');
+    if (inp && inp.files && inp.files.length) uploadMusicFiles(inp.files);
+    else if (inp) inp.click();
+  });
+  if ($('music-upload-file')) $('music-upload-file').addEventListener('change', (e) => {
+    const files = e.target.files;
+    if (files && files.length) uploadMusicFiles(files);
+  });
+  // Swipe / drag horizontally on the coverflow carousel to switch tracks smoothly.
+  (function bindCoverflowSwipe() {
+    const cf = $('music-coverflow');
+    if (!cf) return;
+    let startX = null;
+    cf.addEventListener('pointerdown', (e) => { startX = e.clientX; });
+    cf.addEventListener('pointerup', (e) => {
+      if (startX == null) return;
+      const dx = e.clientX - startX;
+      startX = null;
+      if (Math.abs(dx) > 48 && isMusicRoom() && state.musicTracks.length > 1) {
+        skipMusic(dx < 0 ? 1 : -1);
+      }
+    });
+    cf.addEventListener('pointercancel', () => { startX = null; });
+  })();
+  document.addEventListener('keydown', (e) => {
+    if (!isMusicRoom() || !$('screen-room').classList.contains('active')) return;
+    const tag = (e.target && e.target.tagName || '').toUpperCase();
+    if (tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT') return;
+    if (e.key === 'ArrowRight') { e.preventDefault(); skipMusic(1); }
+    else if (e.key === 'ArrowLeft') { e.preventDefault(); skipMusic(-1); }
+    else if (e.key === ' ') { e.preventDefault(); toggleMusicPlay(); }
+  });
   if ($('music-links-add')) $('music-links-add').addEventListener('click', () => {
     if (addMusicLinks($('music-links-input').value)) showModal('dialog-music', false);
   });
@@ -2199,11 +2512,36 @@
     sendMusicLyrics('', '', state.currentTrackId || '_global');
     toast('متن آهنگ پاک شد');
   });
-  if ($('music-cover')) $('music-cover').addEventListener('click', () => {
+  if ($('music-cover')) $('music-cover').addEventListener('click', (ev) => {
+    if (ev.target && ev.target.closest('#music-more-btn')) return;
     state.lyricsVisible = !state.lyricsVisible;
     refreshMusicLyrics();
     renderMusicPanel();
   });
+  if ($('music-more-btn')) $('music-more-btn').addEventListener('click', (ev) => {
+    ev.stopPropagation();
+    const sh = $('music-sheet');
+    if (sh) sh.classList.toggle('hidden');
+  });
+  if ($('music-sheet-close')) $('music-sheet-close').addEventListener('click', () => {
+    const sh = $('music-sheet');
+    if (sh) sh.classList.add('hidden');
+  });
+  if ($('music-copy-code')) $('music-copy-code').addEventListener('click', () => {
+    if ($('code-chip')) $('code-chip').click();
+  });
+  if ($('music-people-btn')) $('music-people-btn').addEventListener('click', () => {
+    if ($('people-chip')) $('people-chip').click();
+  });
+  if ($('music-seek')) {
+    $('music-seek').addEventListener('input', () => { musicSeekDragging = true; updateTimes(); });
+    $('music-seek').addEventListener('change', () => {
+      const dur = durationMs();
+      const target = Math.round((Number($('music-seek').value) / 1000) * dur);
+      musicSeekDragging = false;
+      if (dur > 0) { seekVideo(target); sendSync(wantsPlaying(), target); }
+    });
+  }
   if ($('lyrics-paste-cancel')) $('lyrics-paste-cancel').addEventListener('click', () => showModal('dialog-paste-lyrics', false));
   if ($('lyrics-paste-save')) $('lyrics-paste-save').addEventListener('click', () => {
     const rawLyrics = String($('lyrics-paste-input').value || '');
