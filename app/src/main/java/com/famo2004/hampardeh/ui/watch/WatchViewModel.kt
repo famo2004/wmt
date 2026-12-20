@@ -2235,7 +2235,96 @@ class WatchViewModel(private val app: Application, val config: WatchConfig) {
         _ui.update { it.copy(roomClosed = true) }
     }
 
+    private data class AudioMeta(val title: String, val artist: String, val durMs: Long, val coverB64: String)
+
+    private fun extractAudioMetaAndCover(uri: Uri, fallbackName: String): AudioMeta {
+        val baseName = fallbackName.substringAfterLast('/').substringBeforeLast('.').replace('_', ' ').trim().ifBlank { "Music" }
+        var title = baseName
+        var artist = ""
+        var durMs = 0L
+        var coverB64 = ""
+        val mmr = MediaMetadataRetriever()
+        try {
+            mmr.setDataSource(app, uri)
+            mmr.extractMetadata(MediaMetadataRetriever.METADATA_KEY_TITLE)?.trim()?.takeIf { it.isNotEmpty() }?.let { title = it }
+            mmr.extractMetadata(MediaMetadataRetriever.METADATA_KEY_ARTIST)?.trim()?.takeIf { it.isNotEmpty() }?.let { artist = it }
+            mmr.extractMetadata(MediaMetadataRetriever.METADATA_KEY_DURATION)?.toLongOrNull()?.let { durMs = it.coerceAtLeast(0L) }
+            val pic = mmr.embeddedPicture
+            if (pic != null && pic.isNotEmpty()) {
+                val decoded = BitmapFactory.decodeByteArray(pic, 0, pic.size)
+                if (decoded != null) {
+                    val sizes = intArrayOf(180, 144, 112)
+                    val quals = intArrayOf(72, 56, 42)
+                    outer@ for (sz in sizes) {
+                        val scaled = Bitmap.createScaledBitmap(decoded, sz, sz, true)
+                        for (q in quals) {
+                            val baos = java.io.ByteArrayOutputStream()
+                            scaled.compress(Bitmap.CompressFormat.JPEG, q, baos)
+                            val b64 = android.util.Base64.encodeToString(baos.toByteArray(), android.util.Base64.NO_WRAP)
+                            if (b64.length <= MusicQueue.MAX_COVER_B64) {
+                                coverB64 = b64
+                                break@outer
+                            }
+                        }
+                    }
+                }
+            }
+        } catch (_: Throwable) {
+        } finally {
+            runCatching { mmr.release() }
+        }
+        if (artist.isEmpty() && title.contains(" - ")) {
+            artist = title.substringBefore(" - ").trim()
+            title = title.substringAfter(" - ").trim().ifBlank { title }
+        }
+        return AudioMeta(title.take(MusicQueue.MAX_TITLE), artist.take(MusicQueue.MAX_ARTIST), durMs, coverB64)
+    }
+
+    fun uploadMusicAndBroadcast(uri: Uri, name: String) {
+        if (_ui.value.uploadBusy) return
+        _ui.update { it.copy(uploadBusy = true, uploadProgress = 0, uploadUrl = null, uploadError = false) }
+        Thread {
+            val meta = extractAudioMetaAndCover(uri, name)
+            FileUploader.upload(
+                context = app,
+                uri = uri,
+                name = name,
+                onProgress = { p ->
+                    mainHandler.post { if (!closed) _ui.update { it.copy(uploadProgress = (p * 100).toInt().coerceIn(0, 100)) } }
+                },
+                onResult = { result ->
+                    mainHandler.post {
+                        if (closed) return@post
+                        result.onSuccess { r ->
+                            _ui.update { it.copy(uploadBusy = false, uploadProgress = 100, uploadUrl = r.url, uploadError = false) }
+                            val track = MusicTrackUi(
+                                id = "m" + java.util.UUID.randomUUID().toString().replace("-", "").take(10),
+                                title = meta.title,
+                                url = r.url,
+                                uploader = myName,
+                                kind = "url",
+                                artist = meta.artist,
+                                durMs = meta.durMs,
+                                coverB64 = meta.coverB64
+                            )
+                            addMusicTracks(listOf(track))
+                            playMusicTrack(track)
+                            Toast.makeText(app, R.string.upload_done, Toast.LENGTH_LONG).show()
+                        }.onFailure {
+                            _ui.update { it.copy(uploadBusy = false, uploadError = true) }
+                            Toast.makeText(app, R.string.upload_failed, Toast.LENGTH_LONG).show()
+                        }
+                    }
+                }
+            )
+        }.start()
+    }
+
     fun uploadFilmAndSetSource(uri: Uri, name: String, service: String) {
+        if (isMusicRoom()) {
+            uploadMusicAndBroadcast(uri, name)
+            return
+        }
         if (_ui.value.uploadBusy) return
         _ui.update { it.copy(uploadBusy = true, uploadProgress = 0, uploadUrl = null, uploadError = false) }
         FileUploader.upload(

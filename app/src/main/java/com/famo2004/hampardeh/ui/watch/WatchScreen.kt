@@ -1263,7 +1263,8 @@ private fun MusicStage(
     val current = tracks.getOrNull(activeIdx)
     val coverBitmap = remember(current?.coverB64) {
         current?.coverB64?.takeIf { it.isNotBlank() }?.let { raw ->
-            runCatching { android.util.Base64.decode(raw, android.util.Base64.DEFAULT) }
+            val clean = raw.substringAfter("base64,", raw)
+            runCatching { android.util.Base64.decode(clean, android.util.Base64.DEFAULT) }
                 .getOrNull()?.let { bytes -> android.graphics.BitmapFactory.decodeByteArray(bytes, 0, bytes.size) }
         }
     }
@@ -1520,7 +1521,8 @@ private fun MusicCoverflowCard(
     val shape = RoundedCornerShape(22.dp)
     val bmp = remember(track?.coverB64) {
         track?.coverB64?.takeIf { it.isNotBlank() }?.let { raw ->
-            runCatching { android.util.Base64.decode(raw, android.util.Base64.DEFAULT) }
+            val clean = raw.substringAfter("base64,", raw)
+            runCatching { android.util.Base64.decode(clean, android.util.Base64.DEFAULT) }
                 .getOrNull()?.let { bytes -> android.graphics.BitmapFactory.decodeByteArray(bytes, 0, bytes.size) }
         }
     }
@@ -1654,13 +1656,25 @@ private fun MusicSourceDialog(
     onPickLyrics: () -> Unit
 ) {
     var linksDraft by remember { mutableStateOf("") }
+    val ui by vm.ui.collectAsStateWithLifecycle()
     val context = LocalContext.current
     AlertDialog(
         onDismissRequest = onDismiss,
         shape = MaterialTheme.shapes.large,
         title = { Text(stringResource(R.string.music_add), color = Color.White) },
         text = {
+            val uploadPicker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
+                if (uri != null) {
+                    val fileName = queryDisplayName(context, uri) ?: uri.lastPathSegment ?: "music.mp3"
+                    vm.uploadMusicAndBroadcast(uri, fileName)
+                }
+            }
             Column(verticalArrangement = Arrangement.spacedBy(10.dp), modifier = Modifier.verticalScroll(rememberScrollState())) {
+                GradientButton(
+                    text = if (ui.uploadBusy) stringResource(R.string.upload_progress, ui.uploadProgress) else stringResource(R.string.upload_start),
+                    onClick = { if (!ui.uploadBusy) runCatching { uploadPicker.launch(arrayOf("audio/*")) } },
+                    height = 44.dp
+                )
                 Text(stringResource(R.string.music_add_link_hint), style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
                 OutlinedTextField(
                     value = linksDraft,

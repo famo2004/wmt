@@ -54,28 +54,73 @@ object FileUploader {
         val resolver = context.applicationContext.contentResolver
         val size = querySize(context, uri)
         val mime = resolver.getType(uri) ?: "application/octet-stream"
-        val safeName = name.substringAfterLast('/').ifBlank { "film.mp4" }.replace("\"", "")
-        val body = ProgressUriBody(resolver, uri, mime.toMediaType(), size, onProgress)
-        val multipart = MultipartBody.Builder()
-            .setType(MultipartBody.FORM)
-            .addFormDataPart("files[]", safeName, body)
-            .build()
-        val req = Request.Builder()
-            .url(UPLOAD_URL)
-            .header("User-Agent", "WMT-Android")
-            .header("Accept", "application/json")
-            .post(multipart)
-            .build()
-        client.newCall(req).execute().use { resp ->
-            val text = resp.body?.string().orEmpty()
-            if (!resp.isSuccessful) error("HTTP ${resp.code}")
-            val json = JSONObject(text)
-            if (!json.optBoolean("success", true)) error("upload rejected")
-            val files = json.optJSONArray("files")
-            val url = files?.optJSONObject(0)?.optString("url").orEmpty()
-            if (url.isBlank()) error("pomf2: no url")
-            return UploadResult(url, SERVICE)
-        }
+        val safeName = name.substringAfterLast('/').ifBlank { "media.bin" }.replace("\"", "")
+
+        val errors = mutableListOf<String>()
+        runCatching {
+            val body = ProgressUriBody(resolver, uri, mime.toMediaType(), size, onProgress)
+            val multipart = MultipartBody.Builder()
+                .setType(MultipartBody.FORM)
+                .addFormDataPart("files[]", safeName, body)
+                .build()
+            val req = Request.Builder()
+                .url(UPLOAD_URL)
+                .header("User-Agent", "WMT-Android")
+                .header("Accept", "application/json")
+                .post(multipart)
+                .build()
+            client.newCall(req).execute().use { resp ->
+                val text = resp.body?.string().orEmpty()
+                if (!resp.isSuccessful) error("HTTP ${resp.code}")
+                val json = JSONObject(text)
+                if (!json.optBoolean("success", true)) error("upload rejected")
+                val url = json.optJSONArray("files")?.optJSONObject(0)?.optString("url").orEmpty()
+                if (!url.startsWith("http")) error("pomf2: no url")
+                return UploadResult(url, SERVICE)
+            }
+        }.onFailure { errors += "pomf2:${it.message}" }
+
+        runCatching {
+            val body = ProgressUriBody(resolver, uri, mime.toMediaType(), size, onProgress)
+            val multipart = MultipartBody.Builder()
+                .setType(MultipartBody.FORM)
+                .addFormDataPart("reqtype", "fileupload")
+                .addFormDataPart("fileToUpload", safeName, body)
+                .build()
+            val req = Request.Builder()
+                .url("https://catbox.moe/user/api.php")
+                .header("User-Agent", "WMT-Android")
+                .post(multipart)
+                .build()
+            client.newCall(req).execute().use { resp ->
+                val text = resp.body?.string().orEmpty().trim()
+                if (!resp.isSuccessful || !text.startsWith("https://")) error("catbox HTTP ${resp.code}")
+                return UploadResult(text, "catbox.moe")
+            }
+        }.onFailure { errors += "catbox:${it.message}" }
+
+        runCatching {
+            val body = ProgressUriBody(resolver, uri, mime.toMediaType(), size, onProgress)
+            val multipart = MultipartBody.Builder()
+                .setType(MultipartBody.FORM)
+                .addFormDataPart("file", safeName, body)
+                .build()
+            val req = Request.Builder()
+                .url("https://tmpfiles.org/api/v1/upload")
+                .header("User-Agent", "WMT-Android")
+                .post(multipart)
+                .build()
+            client.newCall(req).execute().use { resp ->
+                val text = resp.body?.string().orEmpty()
+                if (!resp.isSuccessful) error("tmpfiles HTTP ${resp.code}")
+                val rawUrl = JSONObject(text).optJSONObject("data")?.optString("url").orEmpty()
+                val direct = rawUrl.replace("http://", "https://").replace("tmpfiles.org/", "tmpfiles.org/dl/")
+                if (!direct.startsWith("https://")) error("tmpfiles: no url")
+                return UploadResult(direct, "tmpfiles.org")
+            }
+        }.onFailure { errors += "tmpfiles:${it.message}" }
+
+        error("All upload hosts failed: ${errors.joinToString("; ")}")
     }
 
     private fun querySize(context: Context, uri: Uri): Long = runCatching {

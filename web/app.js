@@ -929,12 +929,13 @@
       }
       const meta = await inspectAudioFile(file);
       if (meta.size <= 0 || meta.durMs <= 0) { toast('خواندن اطلاعات صوتی ممکن نشد: ' + file.name); URL.revokeObjectURL(meta.url); continue; }
+      const coverB64 = await extractAudioCoverB64(file);
       state.audioPool.push(meta);
       const id = newTrackId('b');
       const fp = { name: C.normalizeFp(meta.name, meta.size, meta.durMs).name, size: meta.size, durMs: meta.durMs };
       state.musicLocalFiles[id] = meta;
-      const title = meta.name.replace(/\.[^.]+$/, '') || meta.name;
-      tracks.push({ id, kind: 'both', title, artist: '', url: '', uploader: state.name || 'کاربر', durMs: meta.durMs, fp });
+      const parsed = parseTrackName(meta.name);
+      tracks.push({ id, kind: 'both', title: parsed.title, artist: parsed.artist, url: '', uploader: state.name || 'کاربر', durMs: meta.durMs, fp, coverB64 });
     }
     if (!tracks.length) return;
     const st = $('music-both-status');
@@ -2071,6 +2072,105 @@
     if (m) return { artist: m[1].trim(), title: m[2].trim() };
     return { artist: '', title: base || 'موزیک' };
   }
+  function parseId3Apic(u8) {
+    if (u8.length < 10 || u8[0] !== 0x49 || u8[1] !== 0x44 || u8[2] !== 0x33) return null; // "ID3"
+    const ver = u8[3];
+    const tagSize = ((u8[6] & 0x7F) << 21) | ((u8[7] & 0x7F) << 14) | ((u8[8] & 0x7F) << 7) | (u8[9] & 0x7F);
+    const limit = Math.min(u8.length, 10 + tagSize);
+    let pos = 10;
+    while (pos + 10 <= limit) {
+      const id = String.fromCharCode(u8[pos], u8[pos + 1], u8[pos + 2], u8[pos + 3]);
+      if (!/^[A-Z0-9]{4}$/.test(id)) break;
+      const size = ver === 4
+        ? (((u8[pos + 4] & 0x7F) << 21) | ((u8[pos + 5] & 0x7F) << 14) | ((u8[pos + 6] & 0x7F) << 7) | (u8[pos + 7] & 0x7F))
+        : (((u8[pos + 4] << 24) >>> 0) + (u8[pos + 5] << 16) + (u8[pos + 6] << 8) + u8[pos + 7]);
+      if (size <= 0 || pos + 10 + size > u8.length) break;
+      if (id === 'APIC') {
+        const fs = pos + 10;
+        const fe = fs + size;
+        const enc = u8[fs];
+        let p = fs + 1;
+        let mime = '';
+        while (p < fe && u8[p] !== 0) { mime += String.fromCharCode(u8[p]); p++; }
+        p += 2; // null byte + picture type
+        if (enc === 1 || enc === 2) {
+          while (p + 1 < fe && !(u8[p] === 0 && u8[p + 1] === 0)) p += 2;
+          p += 2;
+        } else {
+          while (p < fe && u8[p] !== 0) p++;
+          p += 1;
+        }
+        if (p < fe) return { bytes: u8.subarray(p, fe), mime: mime || 'image/jpeg' };
+      }
+      pos += 10 + size;
+    }
+    return null;
+  }
+  function parseMp4Covr(u8) {
+    // Quick scan for 'covr' atom inside MP4/M4A header
+    for (let i = 0; i + 16 < u8.length; i++) {
+      if (u8[i] === 0x63 && u8[i + 1] === 0x6F && u8[i + 2] === 0x76 && u8[i + 3] === 0x72) {
+        const covrSize = i >= 4 ? (((u8[i - 4] << 24) >>> 0) + (u8[i - 3] << 16) + (u8[i - 2] << 8) + u8[i - 1]) : 0;
+        const end = Math.min(u8.length, covrSize > 16 ? (i - 4 + covrSize) : (i + 512 * 1024));
+        let p = i + 4;
+        while (p + 16 <= end) {
+          const dSize = ((u8[p] << 24) >>> 0) + (u8[p + 1] << 16) + (u8[p + 2] << 8) + u8[p + 3];
+          const dt = String.fromCharCode(u8[p + 4], u8[p + 5], u8[p + 6], u8[p + 7]);
+          if (dSize < 16 || p + dSize > end) break;
+          if (dt === 'data') {
+            const flag = u8[p + 11];
+            const mime = flag === 14 ? 'image/png' : 'image/jpeg';
+            return { bytes: u8.subarray(p + 16, p + dSize), mime };
+          }
+          p += dSize;
+        }
+      }
+    }
+    return null;
+  }
+  function compressCoverToB64(blob) {
+    return new Promise((resolve) => {
+      const url = URL.createObjectURL(blob);
+      const img = new Image();
+      img.onload = () => {
+        try {
+          const sizes = [180, 144, 112];
+          const quals = [0.72, 0.56, 0.42];
+          for (const sz of sizes) {
+            const c = document.createElement('canvas');
+            c.width = sz;
+            c.height = sz;
+            const ctx = c.getContext('2d');
+            const scale = Math.max(sz / img.width, sz / img.height);
+            const dw = img.width * scale, dh = img.height * scale;
+            ctx.drawImage(img, (sz - dw) / 2, (sz - dh) / 2, dw, dh);
+            for (const q of quals) {
+              const dataUrl = c.toDataURL('image/jpeg', q);
+              const raw = dataUrl.split(',')[1] || '';
+              if (raw && raw.length <= 15500) {
+                URL.revokeObjectURL(url);
+                return resolve(raw);
+              }
+            }
+          }
+        } catch (_) {}
+        URL.revokeObjectURL(url);
+        resolve('');
+      };
+      img.onerror = () => { URL.revokeObjectURL(url); resolve(''); };
+      img.src = url;
+    });
+  }
+  async function extractAudioCoverB64(file) {
+    try {
+      const head = new Uint8Array(await file.slice(0, Math.min(file.size, 3 * 1024 * 1024)).arrayBuffer());
+      const pic = parseId3Apic(head) || parseMp4Covr(head);
+      if (!pic || !pic.bytes || pic.bytes.length < 32) return '';
+      return await compressCoverToB64(new Blob([pic.bytes], { type: pic.mime }));
+    } catch (_) {
+      return '';
+    }
+  }
   async function uploadMusicFiles(fileList) {
     if (!isMusicRoom()) return;
     const files = Array.from(fileList || []);
@@ -2094,16 +2194,20 @@
         }
         const meta = parseTrackName(file.name);
         if (status) status.textContent = 'در حال آپلود (' + (i + 1) + '/' + picked.length + '): ' + meta.title + '... 0%';
-        const link = await uploadMediaFast(file, (pct) => {
-          if (status) status.textContent = 'در حال آپلود (' + (i + 1) + '/' + picked.length + '): ' + meta.title + '... ' + pct + '%';
-        });
+        const [link, coverB64] = await Promise.all([
+          uploadMediaFast(file, (pct) => {
+            if (status) status.textContent = 'در حال آپلود (' + (i + 1) + '/' + picked.length + '): ' + meta.title + '... ' + pct + '%';
+          }),
+          extractAudioCoverB64(file)
+        ]);
         const track = {
           id: newTrackId('m'),
           kind: 'url',
           title: meta.title,
           artist: meta.artist,
           url: link,
-          uploader: state.name || 'کاربر'
+          uploader: state.name || 'کاربر',
+          coverB64: coverB64 || ''
         };
         addedTracks.push(track);
         musicRequest('add', { tracks: [track] });
