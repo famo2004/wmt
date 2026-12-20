@@ -383,7 +383,7 @@
     <string name="music_track_missing">This track is no longer in the queue</string>
     <string name="music_queue_failed">Could not update the music queue</string>
     <string name="music_added">Track added to the queue</string>
-    <string name="music_copy_ready">This device's file is linked to the track</string>
+    <string name="music_copy_ready">The file on this device is linked to the track</string>
     <string name="music_copy_mismatch">The file does not match the track name, size and duration</string>
     <string name="music_add_link_hint">Direct audio file links (one per line)</string>
     <string name="music_link_placeholder">https://example.com/song.mp3</string>
