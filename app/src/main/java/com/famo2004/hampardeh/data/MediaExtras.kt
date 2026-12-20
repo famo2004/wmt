@@ -55,22 +55,23 @@ object MediaPlaylistStore {
             .getString(key(kind), null) ?: return emptyList()
         return runCatching {
             val arr = JSONArray(raw)
-            buildList {
-                for (i in 0 until arr.length()) {
-                    val o = arr.optJSONObject(i) ?: continue
-                    val id = o.optString("id").ifBlank { continue }
-                    val name = o.optString("name").ifBlank { continue }
-                    val cover = o.optString("cover").takeIf { it.isNotBlank() && File(it).exists() }
-                    val urisArr = o.optJSONArray("uris") ?: JSONArray()
-                    val uris = buildList {
-                        for (j in 0 until urisArr.length()) {
-                            val u = urisArr.optString(j)
-                            if (u.isNotBlank()) add(u)
-                        }
-                    }
-                    add(UserPlaylist(id, name, cover, uris))
+            val list = mutableListOf<UserPlaylist>()
+            for (i in 0 until arr.length()) {
+                val o = arr.optJSONObject(i) ?: continue
+                val id = o.optString("id")
+                if (id.isBlank()) continue
+                val name = o.optString("name")
+                if (name.isBlank()) continue
+                val cover = o.optString("cover").takeIf { it.isNotBlank() && File(it).exists() }
+                val urisArr = o.optJSONArray("uris") ?: JSONArray()
+                val uris = mutableListOf<String>()
+                for (j in 0 until urisArr.length()) {
+                    val u = urisArr.optString(j)
+                    if (u.isNotBlank()) uris.add(u)
                 }
+                list.add(UserPlaylist(id, name, cover, uris))
             }
+            list
         }.getOrDefault(emptyList())
     }
 

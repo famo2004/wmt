@@ -3,7 +3,6 @@
   "version": "1.0.0",
   "private": true,
   "description": "Watch Movies Together (WMT) workspace runner serving web/ on port 3000",
-  "type": "module",
   "scripts": {
     "dev": "node server.mjs",
     "start": "node server.mjs",

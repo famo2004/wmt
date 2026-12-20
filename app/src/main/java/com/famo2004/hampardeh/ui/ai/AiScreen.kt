@@ -76,7 +76,6 @@ import com.famo2004.hampardeh.data.MovieRec
 import com.famo2004.hampardeh.data.PosterAssets
 import com.famo2004.hampardeh.ui.TestTags
 import com.famo2004.hampardeh.ui.components.GradientButton
-import com.famo2004.hampardeh.ui.theme.BrandBlue
 import java.net.URLEncoder
 import com.famo2004.hampardeh.ui.components.wmtFieldColors
 
