@@ -100,8 +100,11 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.hapticfeedback.HapticFeedbackType
+import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.res.stringResource
@@ -113,6 +116,8 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.viewinterop.AndroidView
 import androidx.core.content.ContextCompat
+import androidx.core.view.WindowInsetsCompat
+import androidx.core.view.WindowInsetsControllerCompat
 import androidx.media3.common.C
 import androidx.media3.common.MediaItem
 import androidx.media3.common.MimeTypes
@@ -198,7 +203,8 @@ fun VideoPlayerScreen(
     var query by remember { mutableStateOf("") }
     var sortMode by remember { mutableIntStateOf(0) } // 0 newest, 1 name, 2 duration
     var folders by remember { mutableStateOf(MediaFolders.folders(context, MediaKind.VIDEO.key)) }
-    var viewFolder by remember { mutableStateOf<String?>(null) } // null=folders page, "__all__"=all, "usr:"+name, "dev:"+bucket
+    var folderPath by remember { mutableStateOf<List<String>>(emptyList()) }
+    var userFolder by remember { mutableStateOf<String?>(null) }
     var selected by remember { mutableStateOf<Set<String>>(emptySet()) }
     var showMoveFolder by remember { mutableStateOf(false) }
     var newFolderName by remember { mutableStateOf("") }
@@ -208,8 +214,7 @@ fun VideoPlayerScreen(
 
     fun reloadFolders() {
         folders = MediaFolders.folders(context, MediaKind.VIDEO.key)
-        val vf = viewFolder
-        if (vf != null && vf.startsWith("usr:") && vf.removePrefix("usr:") !in folders) viewFolder = null
+        if (userFolder != null && userFolder !in folders) userFolder = null
     }
 
     val libraryEntries = library.map { film ->
@@ -217,19 +222,30 @@ fun VideoPlayerScreen(
         VideoEntry(uri.toString(), uri, film.name, film.size, 0L, film.addedAt, film, "کتابخانه")
     }
     val deviceEntries = deviceVideos.map { media ->
-        VideoEntry(media.uri.toString(), media.uri, media.name, media.size, media.durationMs, media.dateAdded, null, media.bucket)
+        VideoEntry(media.uri.toString(), media.uri, media.name, media.size, media.durationMs, media.dateAdded, null, media.bucket.ifBlank { "Media" })
     }
     val allEntries = libraryEntries + deviceEntries
-    val deviceFolders = deviceEntries.groupBy { it.bucket }.toList().sortedByDescending { it.second.size }
-    val userFolderSet: Set<String>? = viewFolder?.takeIf { it.startsWith("usr:") }?.let {
-        MediaFolders.itemsIn(context, MediaKind.VIDEO.key, it.removePrefix("usr:"))
+    val segmentsOf: (VideoEntry) -> List<String> = { e ->
+        e.bucket.split("/").map { it.trim() }.filter { it.isNotEmpty() }.ifEmpty { listOf("Media") }
     }
+    val preparingFolder = folderPath.isNotEmpty()
+    val folderEntries = if (preparingFolder) allEntries.filter { e ->
+        val seg = segmentsOf(e)
+        seg.size >= folderPath.size && seg.take(folderPath.size) == folderPath
+    } else emptyList()
+    val subFolders = if (preparingFolder) folderEntries.filter { segmentsOf(it).size > folderPath.size }
+        .map { segmentsOf(it)[folderPath.size] }.distinct().sortedBy { it.lowercase() } else emptyList()
+    val directEntries = if (preparingFolder) folderEntries.filter { segmentsOf(it).size == folderPath.size } else emptyList()
+    val rootFolders = allEntries.groupBy { segmentsOf(it).first() }.toList().sortedBy { it.first.lowercase() }
+    val userEntries = userFolder?.let { f ->
+        val set = MediaFolders.itemsIn(context, MediaKind.VIDEO.key, f)
+        allEntries.filter { it.key in set }
+    } ?: emptyList()
     val visibleEntries = when {
-        viewFolder == null -> emptyList()
-        viewFolder == "__all__" -> allEntries
-        viewFolder!!.startsWith("dev:") -> allEntries.filter { it.bucket == viewFolder!!.removePrefix("dev:") }
-        else -> allEntries.filter { it.key in (userFolderSet ?: emptySet()) }
-    }.filter { query.isBlank() || it.name.contains(query, true) }
+        query.isNotBlank() -> allEntries.filter { it.name.contains(query, true) }
+        userFolder != null -> userEntries
+        else -> directEntries
+    }
     val shownEntries = when (sortMode) {
         1 -> visibleEntries.sortedBy { it.name.lowercase() }
         2 -> visibleEntries.sortedByDescending { it.durationMs }
@@ -253,9 +269,7 @@ fun VideoPlayerScreen(
     }
 
     fun removeSelectedFromFolder() {
-        val vf = viewFolder ?: return
-        if (!vf.startsWith("usr:")) return
-        val folder = vf.removePrefix("usr:")
+        val folder = userFolder ?: return
         val inFolder = MediaFolders.itemsIn(context, MediaKind.VIDEO.key, folder)
         val remaining = inFolder - selected
         MediaFolders.remove(context, MediaKind.VIDEO.key, inFolder)
@@ -326,19 +340,26 @@ fun VideoPlayerScreen(
                 color = Color.White.copy(alpha = 0.85f),
                 style = MaterialTheme.typography.labelSmall
             )
-            if (viewFolder != null) {
+            val inAnyFolder = preparingFolder || userFolder != null
+            if (inAnyFolder || query.isNotBlank()) {
                 Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.fillMaxWidth()) {
-                    FolderChip(
-                        text = "‹ " + stringResource(R.string.folder_all),
-                        selected = true,
-                        onClick = { viewFolder = null; selected = emptySet() }
-                    )
-                    Spacer(Modifier.width(8.dp))
+                    if (inAnyFolder && query.isBlank()) {
+                        FolderChip(
+                            text = "‹",
+                            selected = true,
+                            onClick = {
+                                if (userFolder != null) userFolder = null
+                                else if (folderPath.isNotEmpty()) folderPath = folderPath.dropLast(1)
+                                selected = emptySet()
+                            }
+                        )
+                        Spacer(Modifier.width(8.dp))
+                    }
                     Text(
                         text = when {
-                            viewFolder == "__all__" -> stringResource(R.string.folder_all)
-                            viewFolder!!.startsWith("dev:") -> viewFolder!!.removePrefix("dev:")
-                            else -> viewFolder!!.removePrefix("usr:")
+                            query.isNotBlank() -> stringResource(R.string.search)
+                            userFolder != null -> userFolder!!
+                            else -> folderPath.joinToString(" / ")
                         },
                         color = Color.White,
                         style = MaterialTheme.typography.titleSmall,
@@ -366,7 +387,7 @@ fun VideoPlayerScreen(
                         IconButton(onClick = { newFolderName = ""; showMoveFolder = true }, modifier = Modifier.size(36.dp)) {
                             Icon(Icons.Rounded.CreateNewFolder, contentDescription = stringResource(R.string.folder_move), tint = Color.White)
                         }
-                        if (viewFolder?.startsWith("usr:") == true) {
+                        if (userFolder != null) {
                             IconButton(onClick = { removeSelectedFromFolder() }, modifier = Modifier.size(36.dp)) {
                                 Icon(Icons.Rounded.Close, contentDescription = stringResource(R.string.folder_remove), tint = Color.White)
                             }
@@ -417,58 +438,59 @@ fun VideoPlayerScreen(
                     }
                 }
             }
-            if (viewFolder == null) {
-                // Gallery-style folder boxes: All + Android device folders + user folders.
+            val showingRoot = !preparingFolder && userFolder == null && query.isBlank()
+            if (showingRoot) {
+                // Root: real Android folder hierarchy as 2-column folder boxes (plus user folders).
                 BoxWithConstraints(Modifier.fillMaxWidth().weight(1f)) {
-                    val cell = (maxWidth - 8.dp) / 2
-                    Column(Modifier.fillMaxWidth().verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    val cell = (maxWidth - 10.dp) / 2
+                    Column(Modifier.fillMaxWidth().verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(10.dp)) {
                         androidx.compose.foundation.layout.FlowRow(
-                            horizontalArrangement = Arrangement.spacedBy(8.dp),
-                            verticalArrangement = Arrangement.spacedBy(8.dp),
+                            horizontalArrangement = Arrangement.spacedBy(10.dp),
+                            verticalArrangement = Arrangement.spacedBy(10.dp),
                             modifier = Modifier.fillMaxWidth()
                         ) {
-                            FolderBox(
-                                title = stringResource(R.string.folder_all),
-                                count = allEntries.size,
-                                thumbnailKey = allEntries.firstOrNull()?.uri?.toString(),
-                                selected = false,
-                                modifier = Modifier.width(cell),
-                                onClick = { viewFolder = "__all__"; selected = emptySet(); query = "" }
-                            )
-                            deviceFolders.forEach { (bucket, list) ->
+                            rootFolders.forEach { (name, list) ->
                                 FolderBox(
-                                    title = bucket,
+                                    title = name,
                                     count = list.size,
-                                    thumbnailKey = list.firstOrNull()?.uri?.toString(),
+                                    thumbnails = list.sortedByDescending { it.dateAdded }.take(4).map { it.uri },
                                     selected = false,
                                     modifier = Modifier.width(cell),
-                                    onClick = { viewFolder = "dev:$bucket"; selected = emptySet(); query = "" }
+                                    onClick = { folderPath = listOf(name); selected = emptySet(); query = "" }
                                 )
                             }
                             folders.forEach { f ->
                                 val count = MediaFolders.itemsIn(context, MediaKind.VIDEO.key, f).count { k -> allEntries.any { it.key == k } }
+                                val thumbs = allEntries.filter { it.key in MediaFolders.itemsIn(context, MediaKind.VIDEO.key, f) }.take(4).map { it.uri }
                                 FolderBox(
                                     title = f,
                                     count = count,
-                                    thumbnailKey = null,
+                                    thumbnails = thumbs,
                                     selected = false,
                                     modifier = Modifier.width(cell),
-                                    onClick = { viewFolder = "usr:$f"; selected = emptySet(); query = "" }
+                                    onClick = { userFolder = f; folderPath = emptyList(); selected = emptySet(); query = "" }
                                 )
                             }
                             FolderBox(
                                 title = "+ " + stringResource(R.string.folder_new),
                                 count = 0,
-                                thumbnailKey = null,
+                                thumbnails = emptyList(),
                                 selected = false,
                                 modifier = Modifier.width(cell),
                                 onClick = { newFolderName = ""; showNewFolder = true }
                             )
                         }
-                        if (!granted && loading) {
+                        if (loading) {
                             Box(Modifier.fillMaxWidth().padding(16.dp), contentAlignment = Alignment.Center) {
                                 CircularProgressIndicator(modifier = Modifier.size(22.dp), strokeWidth = 2.dp)
                             }
+                        } else if (rootFolders.isEmpty() && folders.isEmpty()) {
+                            Text(
+                                text = stringResource(R.string.device_media_empty),
+                                style = MaterialTheme.typography.bodySmall,
+                                color = Color.White.copy(alpha = 0.7f),
+                                modifier = Modifier.padding(8.dp)
+                            )
                         }
                         Spacer(Modifier.height(8.dp))
                     }
@@ -481,7 +503,33 @@ fun VideoPlayerScreen(
                                 CircularProgressIndicator(modifier = Modifier.size(22.dp), strokeWidth = 2.dp)
                             }
                         }
-                    } else if (shownEntries.isEmpty()) {
+                    }
+                    // Sub-folder boxes first (2 columns) when browsing the real hierarchy.
+                    if (preparingFolder && query.isBlank() && subFolders.isNotEmpty()) {
+                        item {
+                            BoxWithConstraints(Modifier.fillMaxWidth()) {
+                                val cell = (maxWidth - 10.dp) / 2
+                                androidx.compose.foundation.layout.FlowRow(
+                                    horizontalArrangement = Arrangement.spacedBy(10.dp),
+                                    verticalArrangement = Arrangement.spacedBy(10.dp),
+                                    modifier = Modifier.fillMaxWidth()
+                                ) {
+                                    subFolders.forEach { sub ->
+                                        val subList = folderEntries.filter { segmentsOf(it).getOrNull(folderPath.size) == sub && segmentsOf(it).size > folderPath.size }
+                                        FolderBox(
+                                            title = sub,
+                                            count = subList.size,
+                                            thumbnails = subList.sortedByDescending { it.dateAdded }.take(4).map { it.uri },
+                                            selected = false,
+                                            modifier = Modifier.width(cell),
+                                            onClick = { folderPath = folderPath + sub; selected = emptySet() }
+                                        )
+                                    }
+                                }
+                            }
+                        }
+                    }
+                    if (!loading && shownEntries.isEmpty() && !(preparingFolder && query.isBlank() && subFolders.isNotEmpty())) {
                         item {
                             Text(
                                 text = stringResource(R.string.device_media_empty),
@@ -490,42 +538,18 @@ fun VideoPlayerScreen(
                                 modifier = Modifier.padding(8.dp)
                             )
                         }
-                    } else if (viewFolder!!.startsWith("dev:") || viewFolder!!.startsWith("usr:")) {
-                        // Inside a folder: boxy tiles with thumbnail, name, progress and tick.
-                        item {
-                            BoxWithConstraints(Modifier.fillMaxWidth()) {
-                                val cell = (maxWidth - 8.dp) / 2
-                                androidx.compose.foundation.layout.FlowRow(
-                                    horizontalArrangement = Arrangement.spacedBy(8.dp),
-                                    verticalArrangement = Arrangement.spacedBy(8.dp),
-                                    modifier = Modifier.fillMaxWidth()
-                                ) {
-                                    shownEntries.forEach { entry ->
-                                        VideoTile(
-                                            entry = entry,
-                                            selected = entry.key in selected,
-                                            progressTick = progressTick,
-                                            modifier = Modifier.width(cell),
-                                            onClick = { if (selected.isEmpty()) playingItem = PlayItem(entry.key, entry.uri, entry.name) else toggleSelect(entry.key) },
-                                            onLongClick = { toggleSelect(entry.key) },
-                                            onTransfer = { transferTarget = TransferTarget(entry.uri.toString(), entry.name, MediaKind.VIDEO) }
-                                        )
-                                    }
-                                }
-                            }
-                        }
-                    } else {
-                        items(shownEntries, key = { it.key }) { entry ->
-                            val isSelected = entry.key in selected
-                            VideoRow(
-                                entry = entry,
-                                selected = isSelected,
-                                progressTick = progressTick,
-                                onClick = { if (selected.isEmpty()) playingItem = PlayItem(entry.key, entry.uri, entry.name) else toggleSelect(entry.key) },
-                                onLongClick = { toggleSelect(entry.key) },
-                                onTransfer = { transferTarget = TransferTarget(entry.uri.toString(), entry.name, MediaKind.VIDEO) }
-                            )
-                        }
+                    }
+                    items(shownEntries, key = { it.key }) { entry ->
+                        val isSelected = entry.key in selected
+                        VideoRow(
+                            entry = entry,
+                            selected = isSelected,
+                            progressTick = progressTick,
+                            showFolder = query.isNotBlank(),
+                            onClick = { if (selected.isEmpty()) playingItem = PlayItem(entry.key, entry.uri, entry.name) else toggleSelect(entry.key) },
+                            onLongClick = { toggleSelect(entry.key) },
+                            onTransfer = { transferTarget = TransferTarget(entry.uri.toString(), entry.name, MediaKind.VIDEO) }
+                        )
                     }
                     item { Spacer(Modifier.size(8.dp)) }
                 }
@@ -555,7 +579,7 @@ fun VideoPlayerScreen(
                     if (clean.isNotEmpty()) {
                         MediaFolders.createFolder(context, MediaKind.VIDEO.key, clean)
                         reloadFolders()
-                        viewFolder = "usr:$clean"
+                        userFolder = clean
                     }
                     showNewFolder = false
                 }) { Text(stringResource(R.string.watch_ok), color = MaterialTheme.colorScheme.primary) }
@@ -668,32 +692,46 @@ private fun VideoRow(
     entry: VideoEntry,
     selected: Boolean,
     progressTick: Int,
+    showFolder: Boolean = false,
     onClick: () -> Unit,
     onLongClick: () -> Unit,
     onTransfer: () -> Unit
 ) {
     val context = LocalContext.current
+    val haptic = LocalHapticFeedback.current
     val progress = remember(entry.key, progressTick) { VideoProgressStore.get(context, entry.key) }
+    val cleanName = remember(entry.name) {
+        val raw = entry.name.substringBeforeLast('.').ifBlank { entry.name }
+        raw.replace('_', ' ').trim().ifBlank { entry.name }
+    }
     Row(
-        modifier = Modifier.fillMaxWidth().clip(RoundedCornerShape(12.dp))
+        modifier = Modifier.fillMaxWidth().clip(RoundedCornerShape(16.dp))
             .background(
                 if (selected) MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.75f)
-                else MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.28f)
+                else Color.White.copy(alpha = 0.07f)
             )
             .border(
-                if (selected) 1.2.dp else 0.dp,
-                if (selected) MaterialTheme.colorScheme.primary else Color.Transparent,
-                RoundedCornerShape(12.dp)
+                if (selected) 1.4.dp else 0.8.dp,
+                if (selected) MaterialTheme.colorScheme.primary else Color.White.copy(alpha = 0.18f),
+                RoundedCornerShape(16.dp)
             )
-            .combinedClickable(onClick = onClick, onLongClick = onLongClick)
+            .combinedClickable(onClick = onClick, onLongClick = {
+                haptic.performHapticFeedback(HapticFeedbackType.LongPress)
+                onLongClick()
+            })
             .padding(horizontal = 8.dp, vertical = 6.dp),
         verticalAlignment = Alignment.CenterVertically
     ) {
         Box(
-            modifier = Modifier.size(84.dp, 54.dp).clip(RoundedCornerShape(8.dp)),
+            modifier = Modifier.size(96.dp, 54.dp).clip(RoundedCornerShape(10.dp)),
             contentAlignment = Alignment.Center
         ) {
             VideoThumb(entry.uri)
+            if (entry.durationMs > 0L) {
+                Box(Modifier.align(Alignment.BottomEnd).padding(3.dp).clip(RoundedCornerShape(6.dp)).background(Color.Black.copy(alpha = 0.72f)).padding(horizontal = 4.dp, vertical = 1.dp)) {
+                    Text(formatTimeMs(entry.durationMs), color = Color.White, style = MaterialTheme.typography.labelSmall, fontSize = 9.sp)
+                }
+            }
             if (progress != null && progress.durMs > 0L) {
                 Box(
                     modifier = Modifier.align(Alignment.BottomCenter).fillMaxWidth().height(4.dp)
@@ -713,7 +751,7 @@ private fun VideoRow(
                             Icons.Rounded.CheckCircle,
                             contentDescription = null,
                             tint = MaterialTheme.colorScheme.primary,
-                            modifier = Modifier.size(30.dp)
+                            modifier = Modifier.size(28.dp)
                         )
                     }
                 }
@@ -721,9 +759,11 @@ private fun VideoRow(
         }
         Spacer(Modifier.width(8.dp))
         Column(Modifier.weight(1f)) {
-            Text(entry.name, style = MaterialTheme.typography.bodyMedium, color = Color.White, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            Text(cleanName, style = MaterialTheme.typography.bodyMedium, color = Color.White, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
             val details = buildString {
-                if (entry.durationMs > 0L) append(formatTimeMs(entry.durationMs))
+                if (showFolder) {
+                    append(entry.bucket)
+                }
                 val sz = formatSize(entry.size)
                 if (sz.isNotEmpty()) {
                     if (isNotEmpty()) append(" · ")
@@ -731,13 +771,21 @@ private fun VideoRow(
                 }
             }
             Text(
-                text = details,
+                text = details.ifBlank { entry.bucket },
                 style = MaterialTheme.typography.labelSmall,
-                color = Color.White.copy(alpha = 0.68f)
+                color = Color.White.copy(alpha = 0.68f),
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis
             )
         }
-        IconButton(onClick = onTransfer, modifier = Modifier.size(36.dp)) {
-            Icon(Icons.Rounded.Send, contentDescription = stringResource(R.string.transfer_title), tint = MaterialTheme.colorScheme.primary)
+        IconButton(
+            onClick = {
+                haptic.performHapticFeedback(HapticFeedbackType.LongPress)
+                onTransfer()
+            },
+            modifier = Modifier.size(48.dp)
+        ) {
+            Icon(Icons.Rounded.Send, contentDescription = stringResource(R.string.transfer_title), tint = MaterialTheme.colorScheme.primary, modifier = Modifier.size(21.dp))
         }
     }
 }
@@ -746,39 +794,61 @@ private fun VideoRow(
 private fun FolderBox(
     title: String,
     count: Int,
-    thumbnailKey: String?,
+    thumbnails: List<Uri>,
     selected: Boolean,
     modifier: Modifier = Modifier,
     onClick: () -> Unit
 ) {
-    val context = LocalContext.current
-    val uri = remember(thumbnailKey) { thumbnailKey?.let { Uri.parse(it) } }
-    Column(
-        modifier = modifier.clip(RoundedCornerShape(18.dp))
-            .background(MaterialTheme.colorScheme.surfaceVariant.copy(alpha = if (selected) 0.55f else 0.32f))
-            .border(1.dp, MaterialTheme.colorScheme.primary.copy(alpha = 0.25f), RoundedCornerShape(18.dp))
-            .clickable(onClick = onClick)
-            .padding(8.dp),
-        horizontalAlignment = Alignment.CenterHorizontally
-    ) {
+    Column(modifier = modifier) {
+        // Folder tab shape
         Box(
-            modifier = Modifier.fillMaxWidth().height(84.dp).clip(RoundedCornerShape(12.dp)).background(MaterialTheme.colorScheme.surface),
-            contentAlignment = Alignment.Center
+            modifier = Modifier
+                .padding(start = 12.dp)
+                .width(54.dp)
+                .height(10.dp)
+                .clip(RoundedCornerShape(topStart = 10.dp, topEnd = 10.dp))
+                .background(MaterialTheme.colorScheme.primary.copy(alpha = 0.55f))
+        )
+        Column(
+            modifier = Modifier.fillMaxWidth().clip(RoundedCornerShape(16.dp))
+                .background(MaterialTheme.colorScheme.surfaceVariant.copy(alpha = if (selected) 0.55f else 0.32f))
+                .border(1.dp, MaterialTheme.colorScheme.primary.copy(alpha = 0.30f), RoundedCornerShape(16.dp))
+                .clickable(onClick = onClick)
+                .padding(8.dp)
         ) {
-            if (uri != null) {
-                VideoThumb(uri)
-                Box(Modifier.fillMaxSize().background(Color.Black.copy(alpha = 0.25f)))
+            Box(
+                modifier = Modifier.fillMaxWidth().height(104.dp).clip(RoundedCornerShape(11.dp))
+                    .background(Brush.linearGradient(listOf(Color(0xFF7C8CF5).copy(alpha = 0.55f), Color(0xFFD76BA8).copy(alpha = 0.45f), Color(0xFF4FC7D4).copy(alpha = 0.45f)))),
+                contentAlignment = Alignment.Center
+            ) {
+                if (thumbnails.isEmpty()) {
+                    Icon(Icons.Rounded.Folder, contentDescription = null, tint = Color.White.copy(alpha = 0.9f), modifier = Modifier.size(40.dp))
+                } else if (thumbnails.size == 1) {
+                    VideoThumb(thumbnails[0])
+                } else {
+                    Column(Modifier.fillMaxSize()) {
+                        Row(Modifier.weight(1f).fillMaxWidth()) {
+                            Box(Modifier.weight(1f).fillMaxSize()) { VideoThumb(thumbnails[0]) }
+                            Box(Modifier.weight(1f).fillMaxSize()) { VideoThumb(thumbnails.getOrNull(1) ?: thumbnails[0]) }
+                        }
+                        Row(Modifier.weight(1f).fillMaxWidth()) {
+                            Box(Modifier.weight(1f).fillMaxSize()) { VideoThumb(thumbnails.getOrNull(2) ?: thumbnails[0]) }
+                            Box(Modifier.weight(1f).fillMaxSize()) { VideoThumb(thumbnails.getOrNull(3) ?: thumbnails[0]) }
+                        }
+                    }
+                    Box(Modifier.fillMaxSize().background(Color.Black.copy(alpha = 0.18f)))
+                }
+                Box(Modifier.align(Alignment.BottomEnd).padding(6.dp).clip(RoundedCornerShape(8.dp)).background(Color.Black.copy(alpha = 0.55f)).padding(horizontal = 6.dp, vertical = 2.dp)) {
+                    Text("$count", color = Color.White, style = MaterialTheme.typography.labelSmall, fontWeight = FontWeight.Bold)
+                }
             }
-            Icon(
-                Icons.Rounded.Folder,
-                contentDescription = null,
-                tint = MaterialTheme.colorScheme.primary,
-                modifier = Modifier.size(38.dp)
-            )
+            Spacer(Modifier.height(7.dp))
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Icon(Icons.Rounded.Folder, contentDescription = null, tint = MaterialTheme.colorScheme.primary, modifier = Modifier.size(16.dp))
+                Spacer(Modifier.width(5.dp))
+                Text(title, color = Color.White, style = MaterialTheme.typography.bodySmall, fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            }
         }
-        Spacer(Modifier.height(6.dp))
-        Text(title, color = Color.White, style = MaterialTheme.typography.bodySmall, fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis, textAlign = TextAlign.Center)
-        Text("$count", color = Color.White.copy(alpha = 0.7f), style = MaterialTheme.typography.labelSmall)
     }
 }
 
@@ -977,23 +1047,66 @@ private fun LocalVideoPlayer(
     }
     var controlsVisible by remember { mutableStateOf(true) }
     var hudText by remember { mutableStateOf<String?>(null) }
+    var seekTarget by remember { mutableStateOf<Long?>(null) }
     val subBottom by animateDpAsState(if (controlsVisible) 132.dp else 22.dp, label = "subBottom")
+    val density = LocalDensity.current
+    val edgePx = with(density) { 24.dp.toPx() }
+    val slopPx = with(density) { 8.dp.toPx() }
+    // Auto-hide chrome after ~3.5 seconds (subtitles then drop back to base position).
+    LaunchedEffect(controlsVisible, playing) {
+        if (controlsVisible) {
+            delay(3500)
+            controlsVisible = false
+        }
+    }
+    // Immersive system bars while chrome is hidden.
+    DisposableEffect(activity, controlsVisible) {
+        val w = activity?.window
+        if (w != null) {
+            val c = WindowInsetsControllerCompat(w, w.decorView)
+            if (!controlsVisible) {
+                c.systemBarsBehavior = WindowInsetsControllerCompat.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE
+                runCatching { c.hide(WindowInsetsCompat.Type.systemBars()) }
+            } else {
+                runCatching { c.show(WindowInsetsCompat.Type.systemBars()) }
+            }
+        }
+        onDispose {
+            val w2 = activity?.window
+            if (w2 != null) runCatching { WindowInsetsControllerCompat(w2, w2.decorView).show(WindowInsetsCompat.Type.systemBars()) }
+        }
+    }
     val exo = player
     Box(Modifier.fillMaxSize().background(Color.Black).pointerInput(Unit) {
+        var lastDoubleAt = 0L
+        var lastSide = 0
+        var burst = 0
         detectTapGestures(
             onTap = { controlsVisible = !controlsVisible },
             onDoubleTap = { off ->
                 val w = size.width.toFloat()
-                when {
-                    off.x < w / 3f -> player.seekTo((player.currentPosition - 10000).coerceIn(0L, duration.coerceAtLeast(0L)))
-                    off.x > w * 2f / 3f -> player.seekTo((player.currentPosition + 10000).coerceIn(0L, duration.coerceAtLeast(0L)))
-                    else -> {
-                        if (player.isPlaying) player.pause()
-                        else {
-                            if (player.playbackState == Player.STATE_ENDED) player.seekTo(0)
-                            player.play()
-                        }
+                val now = System.currentTimeMillis()
+                val side = when {
+                    off.x < w / 3f -> -1
+                    off.x > w * 2f / 3f -> 1
+                    else -> 0
+                }
+                if (side == 0) {
+                    if (player.isPlaying) player.pause()
+                    else {
+                        if (player.playbackState == Player.STATE_ENDED) player.seekTo(0)
+                        player.play()
                     }
+                    burst = 0
+                } else {
+                    if (side == lastSide && now - lastDoubleAt < 700L) burst++ else burst = 0
+                    lastSide = side
+                    lastDoubleAt = now
+                    val amount = 10000L * (burst + 1)
+                    val target = (player.currentPosition + side * amount).coerceIn(0L, duration.coerceAtLeast(0L))
+                    player.seekTo(target)
+                    position = target
+                    hudText = (if (side < 0) "-" else "+") + formatTimeMs(amount)
                 }
             }
         )
@@ -1006,22 +1119,25 @@ private fun LocalVideoPlayer(
         var totalX = 0f
         var totalY = 0f
         var mode = 0 // 0 unknown, 1 brightness, 2 volume, 3 seek
+        var targetPos = 0L
         detectDragGestures(
             onDragStart = { off ->
                 startX = off.x
                 startY = off.y
                 totalX = 0f
                 totalY = 0f
-                mode = 0
+                mode = if (off.x < edgePx || off.x > size.width - edgePx || off.y < edgePx || off.y > size.height - edgePx) -1 else 0
                 startPos = player.currentPosition.coerceAtLeast(0L)
                 startVol = audio?.getStreamVolume(AudioManager.STREAM_MUSIC) ?: 0
                 startBri = brightness
+                targetPos = startPos
             },
             onDrag = { change, drag ->
                 change.consume()
+                if (mode == -1) return@detectDragGestures
                 totalX += drag.x
                 totalY += drag.y
-                if (mode == 0 && (kotlin.math.abs(totalX) > 18f || kotlin.math.abs(totalY) > 18f)) {
+                if (mode == 0 && (kotlin.math.abs(totalX) > slopPx || kotlin.math.abs(totalY) > slopPx)) {
                     mode = if (kotlin.math.abs(totalX) > kotlin.math.abs(totalY)) 3
                     else if (startX > size.width / 2f) 2 else 1
                 }
@@ -1030,10 +1146,10 @@ private fun LocalVideoPlayer(
                         val dur = duration.coerceAtLeast(0L)
                         if (dur > 0L) {
                             val delta = (totalX / size.width.toFloat() * 90_000f).toLong()
-                            val target = (startPos + delta).coerceIn(0L, dur)
-                            player.seekTo(target)
-                            position = target
-                            hudText = (if (delta >= 0) "+" else "-") + formatTimeMs(kotlin.math.abs(delta))
+                            targetPos = (startPos + delta).coerceIn(0L, dur)
+                            seekTarget = targetPos
+                            val shownDelta = targetPos - startPos
+                            hudText = (if (shownDelta >= 0) "+" else "-") + formatTimeMs(kotlin.math.abs(shownDelta)) + " / " + formatTimeMs(targetPos)
                         }
                     }
                     2 -> {
@@ -1046,7 +1162,7 @@ private fun LocalVideoPlayer(
                         }
                     }
                     1 -> {
-                        val next = (startBri + (-totalY / size.height)).coerceIn(0.05f, 1f)
+                        val next = (startBri + (-totalY / size.height)).coerceIn(0.01f, 1f)
                         brightness = next
                         val act = activity
                         if (act != null) runCatching { val lp = act.window.attributes; lp.screenBrightness = next; act.window.attributes = lp }
@@ -1054,8 +1170,18 @@ private fun LocalVideoPlayer(
                     }
                 }
             },
-            onDragEnd = { hudText = null },
-            onDragCancel = { hudText = null }
+            onDragEnd = {
+                if (mode == 3) {
+                    val target = seekTarget
+                    if (target != null) {
+                        player.seekTo(target)
+                        position = target
+                    }
+                }
+                hudText = null
+                seekTarget = null
+            },
+            onDragCancel = { hudText = null; seekTarget = null }
         )
     }) {
         AndroidView(

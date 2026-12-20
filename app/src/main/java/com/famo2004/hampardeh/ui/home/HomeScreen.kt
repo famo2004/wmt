@@ -989,6 +989,17 @@ private fun ThemeDialog(current: Int, onPick: (Int) -> Unit, onDismiss: () -> Un
         title = { Text(stringResource(R.string.theme_title), color = Color.White) },
         text = {
             Column(verticalArrangement = Arrangement.spacedBy(6.dp), modifier = Modifier.verticalScroll(rememberScrollState())) {
+                Row(
+                    modifier = Modifier.fillMaxWidth().clip(RoundedCornerShape(12.dp))
+                        .background(if (current < 0) MaterialTheme.colorScheme.primaryContainer else MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.4f))
+                        .clickable { onPick(-1) }.padding(horizontal = 10.dp, vertical = 9.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Box(Modifier.size(18.dp).clip(RoundedCornerShape(5.dp)).background(MaterialTheme.colorScheme.primary))
+                    Spacer(Modifier.width(8.dp))
+                    Text("خودکار (هماهنگ با سیستم)", color = Color.White, modifier = Modifier.weight(1f))
+                    if (current < 0) Icon(Icons.Rounded.Check, contentDescription = null, tint = MaterialTheme.colorScheme.primary)
+                }
                 com.famo2004.hampardeh.ui.theme.WmtThemes.forEach { t ->
                     Row(
                         modifier = Modifier.fillMaxWidth().clip(RoundedCornerShape(12.dp))

@@ -447,6 +447,15 @@ fun WatchScreen(vm: WatchViewModel, onLeave: () -> Unit) {
                     var ok = 0
                     picked.forEach { uri ->
                         val name = queryDisplayName(context, uri) ?: (uri.lastPathSegment ?: "music.mp3")
+                        val fileSize = runCatching {
+                            context.contentResolver.query(uri, arrayOf(android.provider.OpenableColumns.SIZE), null, null, null)?.use { c ->
+                                if (c.moveToFirst() && !c.isNull(0)) c.getLong(0) else -1L
+                            } ?: -1L
+                        }.getOrDefault(-1L)
+                        if (fileSize > 30L * 1024 * 1024) {
+                            toast(context.getString(R.string.music_too_large))
+                            return@forEach
+                        }
                         val res = kotlinx.coroutines.suspendCancellableCoroutine<Result<com.famo2004.hampardeh.net.FileUploader.UploadResult>> { cont ->
                             com.famo2004.hampardeh.net.FileUploader.upload(context.applicationContext, uri, name) { r ->
                                 if (cont.isActive) cont.resume(r)

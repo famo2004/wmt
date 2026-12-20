@@ -644,7 +644,7 @@ class WatchViewModel(private val app: Application, val config: WatchConfig) {
                 }
             }
             "lyrics" -> {
-                val text = json.optString("text").take(60000)
+                val text = normalizeLyrics(json.optString("text"))
                 val title = json.optString("title").trim().take(80)
                 _ui.update { it.copy(lyricsText = text, lyricsTitle = title) }
             }
@@ -1022,7 +1022,7 @@ class WatchViewModel(private val app: Application, val config: WatchConfig) {
 
     fun setLyrics(raw: String, title: String = "") {
         if (closed) return
-        val text = raw.take(60000)
+        val text = normalizeLyrics(raw)
         val cleanTitle = title.trim().take(80)
         _ui.update { it.copy(lyricsText = text, lyricsTitle = cleanTitle) }
         send(JSONObject().put("t", "lyrics").put("text", text).put("title", cleanTitle))

@@ -1,9 +1,29 @@
-// Node test for the web room cipher (run by the Pages workflow and locally).
+// WMT web + subtitle + theme heavy test suite (run by Pages workflow and locally).
 const assert = require('assert');
+const fs = require('fs');
+const path = require('path');
 global.window = global;
 require('./room.js');
+require('./subtitles.js');
 const { generateCode, normalizeCode, prettyCode, RoomCipher } = global.WMTWebRoom;
+const S = global.WMSubtitles;
+
+function hexToRgb(h) {
+  h = h.replace('#', '');
+  if (h.length === 3) h = h.split('').map(c => c + c).join('');
+  return [0, 2, 4].map(i => parseInt(h.slice(i, i + 2), 16) / 255);
+}
+function lum(hex) {
+  const c = hexToRgb(hex).map(v => v <= 0.03928 ? v / 12.92 : Math.pow((v + 0.055) / 1.055, 2.4));
+  return 0.2126 * c[0] + 7152 * c[1] / 10000 + 0.0722 * c[2];
+}
+function contrast(a, b) {
+  const la = lum(a), lb = lum(b);
+  return (Math.max(la, lb) + 0.05) / (Math.min(la, lb) + 0.05);
+}
+
 (async () => {
+  // ---- room cipher ----
   const code = generateCode();
   assert.strictEqual(code.length, 8);
   assert.ok(/^[ABCDEFGHJKLMNPQRSTUVWXYZ23456789]{8}$/.test(code));
@@ -18,10 +38,102 @@ const { generateCode, normalizeCode, prettyCode, RoomCipher } = global.WMTWebRoo
   assert.strictEqual(await new RoomCipher('ABCD2346').decrypt(enc), null);
   await cipher.ready;
   assert.strictEqual(cipher.topic, 'hampardeh/v1/' + require('crypto').createHash('sha256').update('topic|ABCD2345').digest('hex').slice(0, 16));
+
+  // ---- subtitles: UTF-8 SRT ----
+  const srt = '1\n00:00:01,000 --> 00:00:03,500\nسلام دنیا!\n\n2\n00:00:04,000 --> 00:00:06,000\n<i>Hello</i> {\\an8}world\nsecond line\n';
+  let cues = S.parse(srt);
+  assert.strictEqual(cues.length, 2);
+  assert.strictEqual(cues[0].start, 1000);
+  assert.strictEqual(cues[0].end, 3500);
+  assert.strictEqual(cues[0].text, 'سلام دنیا!');
+  assert.strictEqual(cues[1].text, 'Hello world\nsecond line');
+  assert.strictEqual(S.findCue(cues, 1500).text, 'سلام دنیا!');
+  assert.strictEqual(S.findCue(cues, 3501), null);
+  assert.strictEqual(S.findCue(cues, 4000).text, 'Hello world\nsecond line');
+
+  // ---- subtitles: CP1256 SRT decoding (Persian) ----
+  const header = Buffer.from('1\r\n00:00:00,500 --> 00:00:02,000\r\n', 'ascii');
+  const persianBytes = Buffer.from([0xd3, 0xe1, 0xc7, 0xe3]); // سلام in Windows-1256
+  const tail = Buffer.from('\r\n\r\n', 'ascii');
+  const cpBuf = Buffer.concat([header, persianBytes, tail]);
+  const decoded = S.decodeBytes(cpBuf);
+  assert.strictEqual(decoded, '1\r\n00:00:00,500 --> 00:00:02,000\r\nسلام\r\n\r\n');
+  const cpCues = S.parse(cpBuf);
+  assert.strictEqual(cpCues.length, 1);
+  assert.strictEqual(cpCues[0].text, 'سلام');
+
+  // ---- subtitles: WebVTT + short timestamps + BOM + RTL punctuation ----
+  const vtt = '\uFEFFWEBVTT\n\n00:01.250 --> 00:03.000\n«سلام، دنیا؟»\n\n00:03.000 --> 00:04.500\nLine B\n';
+  const vCues = S.parse(vtt);
+  assert.strictEqual(vCues.length, 2);
+  assert.strictEqual(vCues[0].start, 1250);
+  assert.strictEqual(vCues[0].text, '«سلام، دنیا؟»');
+  assert.strictEqual(vCues[1].start, 3000);
+
+  // ---- subtitles: bad/tolerated cues & overlaps ----
+  const messy = 'junk block\n\n00:00:02,000 --> 00:00:01,000\nbackwards\n\nxx --> yy\nskip me\n\n00:00:01,000 --> 00:00:05,000\nfirst\n\n00:00:02,000 --> 00:00:06,000\nsecond\n';
+  const mCues = S.parse(messy);
+  assert.strictEqual(mCues.length, 3);
+  const b = S.findCue(mCues, 2500);
+  assert.ok(b && b.text === 'second'); // latest starting overlapping cue wins
+  const back = mCues.find(c => c.text === 'backwards');
+  assert.ok(back && back.end === back.start);
+
+  // ---- subtitles: 5000 cues performance + binary search ----
+  let big = '';
+  for (let i = 0; i < 5000; i++) {
+    const st = i * 2000, en = st + 1500;
+    const fmt = (ms) => {
+      const h = Math.floor(ms / 3600000), m = Math.floor(ms % 3600000 / 60000), sec = Math.floor(ms % 60000 / 1000), r = ms % 1000;
+      return String(h).padStart(2, '0') + ':' + String(m).padStart(2, '0') + ':' + String(sec).padStart(2, '0') + ',' + String(r).padStart(3, '0');
+    };
+    big += (i + 1) + '\n' + fmt(st) + ' --> ' + fmt(en) + '\nline ' + i + '\n\n';
+  }
+  const t0 = Date.now();
+  const bigCues = S.parse(big);
+  const parseMs = Date.now() - t0;
+  assert.strictEqual(bigCues.length, 5000);
+  assert.ok(parseMs < 2000, 'parsing 5000 cues should be fast, took ' + parseMs + 'ms');
+  const t1 = Date.now();
+  for (let i = 0; i < 5000; i++) {
+    const hit = S.findCue(bigCues, i * 2000 + 500);
+    assert.ok(hit && hit.text === 'line ' + i);
+  }
+  assert.ok(Date.now() - t1 < 1000, 'binary search over 5000 cues should be fast');
+
+  // ---- lyrics normalization ----
+  const norm = S.normalizeLyrics(' سلام\u0007\r\nدنيای من  \u0643تاب ');
+  assert.strictEqual(norm, ' سلام\nدنیای من  کتاب ');
+  const huge = 'x'.repeat(120000);
+  assert.ok(Buffer.byteLength(S.normalizeLyrics(huge), 'utf8') <= 50 * 1024);
+  const persianHuge = 'سل'.repeat(50000);
+  assert.ok(Buffer.byteLength(S.normalizeLyrics(persianHuge), 'utf8') <= 50 * 1024);
+  assert.ok(S.normalizeLyrics(persianHuge).length > 0);
+
+  // ---- design tokens: 3 dark + 3 light + WCAG AA ----
+  const tokens = JSON.parse(fs.readFileSync(path.join(__dirname, '..', 'design', 'tokens.json'), 'utf8'));
+  const darks = tokens.themes.filter(t => t.dark), lights = tokens.themes.filter(t => !t.dark);
+  assert.ok(darks.length >= 3, 'need at least 3 dark themes');
+  assert.ok(lights.length >= 3, 'need at least 3 light themes');
+  const pairs = [
+    ['onSurface', 'background', 4.5], ['onSurface', 'surface', 4.5],
+    ['onSurfaceVariant', 'background', 4.5], ['onSurfaceVariant', 'surface', 4.5],
+    ['onPrimary', 'primary', 4.5], ['onSecondary', 'secondary', 4.5], ['onAccent', 'accent', 4.5],
+    ['primary', 'surface', 3.0], ['error', 'surface', 3.0]
+  ];
+  for (const t of tokens.themes) {
+    for (const [fg, bg, min] of pairs) {
+      const ratio = contrast(t[fg], t[bg]);
+      assert.ok(ratio + 1e-6 >= min, `${t.id}: ${fg} on ${bg} = ${ratio.toFixed(2)} < ${min}`);
+    }
+  }
+
+  // ---- film picker module data intact (still used by tests; UI removed) ----
   require('./ai.js');
   assert.strictEqual(global.WMTWebAI.MOVIES.length, 60);
   const recs = global.WMTWebAI.recommend(new Set(['animation', 'family']), new Set(['animation', 'comedy']), []);
   assert.ok(recs.length > 0);
   assert.deepStrictEqual(global.WMTWebAI.matchLikedIds('Inception, Friends'), [1, 45]);
-  console.log('web tests passed');
+
+  console.log('web heavy tests passed (' + bigCues.length + ' cues parsed in ' + parseMs + 'ms)');
 })().catch((e) => { console.error(e); process.exit(1); });

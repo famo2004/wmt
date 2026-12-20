@@ -1,14 +1,47 @@
 /* WMT web (PWA): online rooms, chat, sync, shared film mode, subtitles, upload links. */
 (function () {
   'use strict';
+
+  // Theme system: Auto + 3 dark + 3 light (persisted, switches live).
+  const WMT_THEMES = [
+    { id: 'auto', name: 'خودکار (سیستم)' },
+    { id: 'liquid-dark', name: 'لیکویید گلس تیره' },
+    { id: 'neon-dark', name: 'نئون شب' },
+    { id: 'black-dark', name: 'مشکی خالص' },
+    { id: 'pastel-light', name: 'پاستلی روشن' },
+    { id: 'mint-light', name: 'نعنایی روشن' },
+    { id: 'cream-light', name: 'کرم روشن' }
+  ];
+  function applyTheme(id) {
+    if (!id) id = 'auto';
+    const resolved = id === 'auto' ? (window.matchMedia && window.matchMedia('(prefers-color-scheme: light)').matches ? 'pastel-light' : 'liquid-dark') : id;
+    const theme = WMT_THEMES.find(t => t.id === resolved) || WMT_THEMES[1];
+    document.documentElement.setAttribute('data-theme', theme.id);
+    document.documentElement.setAttribute('data-mode', /light$/.test(theme.id) ? 'light' : 'dark');
+    const sel = $('theme-select');
+    if (sel) sel.value = id;
+    try { localStorage.setItem('wmt_theme', id); } catch (_) {}
+  }
+  function initThemes() {
+    const sel = $('theme-select');
+    if (sel && !sel.options.length) {
+      for (const t of WMT_THEMES) {
+        const o = document.createElement('option');
+        o.value = t.id; o.textContent = t.name;
+        sel.appendChild(o);
+      }
+      sel.addEventListener('change', () => applyTheme(sel.value));
+    }
+    let saved = 'auto';
+    try { saved = localStorage.getItem('wmt_theme') || 'auto'; } catch (_) {}
+    applyTheme(saved);
+    if (window.matchMedia) {
+      try { window.matchMedia('(prefers-color-scheme: light)').addEventListener('change', () => { if ((localStorage.getItem('wmt_theme') || 'auto') === 'auto') applyTheme('auto'); }); } catch (_) {}
+    }
+  }
   const $ = (id) => document.getElementById(id);
   const R = window.WMTWebRoom;
   const video = $('video');
-  const subTrack = document.createElement('track');
-  subTrack.kind = 'subtitles';
-  subTrack.label = 'زیرنویس';
-  subTrack.srclang = 'fa';
-  video.appendChild(subTrack);
 
   const state = {
     screen: 'home',
@@ -51,6 +84,7 @@
     subOpacity: Number(localStorage.getItem('wmt_sub_opacity') || 0.8),
     subColor: localStorage.getItem('wmt_sub_color') || '#ffffff',
     subBold: localStorage.getItem('wmt_sub_bold') === '1',
+    subOffset: Number(localStorage.getItem('wmt_sub_offset') || 0),
     homeTab: 'watch',
     pendingSeek: null,
     closed: false,
@@ -178,33 +212,28 @@
   video.addEventListener('error', () => { if (state.loaded) toast('فیلم پخش نشد. لینک یا فایل را بررسی کن.'); });
 
   function resetSubtitleTrack() {
-    try { subTrack.src = ''; if (subTrack.track) subTrack.track.mode = 'disabled'; } catch (_) {}
-  }
-  function srtToVtt(text) {
-    let t = String(text || '').replace(/^\uFEFF/, '').replace(/\r/g, '');
-    if (!/^WEBVTT/.test(t.trim())) t = 'WEBVTT\n\n' + t;
-    return t.replace(/(\d{2}:\d{2}:\d{2}),(\d{3})/g, '$1.$2');
+    try {
+      const tracks = video.textTracks;
+      if (tracks) for (let i = 0; i < tracks.length; i++) {
+        if (tracks[i].kind === 'subtitles' || tracks[i].kind === 'captions') tracks[i].mode = 'disabled';
+      }
+    } catch (_) {}
   }
   function applyActiveSubtitle() {
+    // External subtitles are rendered by our own overlay (not native <track>).
     try {
-      if (state.externalSub && !state.subtitlesOff) {
-        if (subTrack.src !== state.externalSub.url) subTrack.src = state.externalSub.url;
-        if (subTrack.track) subTrack.track.mode = 'showing';
-      } else if (subTrack.track) {
-        subTrack.track.mode = 'disabled';
-      }
-      // Enable embedded subtitle/caption tracks that the browser exposes.
       const tracks = video.textTracks;
       if (tracks) {
         for (let i = 0; i < tracks.length; i++) {
           const t = tracks[i];
-          if (t === subTrack.track) continue;
           if (t.kind === 'subtitles' || t.kind === 'captions') {
-            t.mode = state.subtitlesOff ? 'disabled' : 'showing';
+            const showEmbedded = !state.externalSub && !state.subtitlesOff;
+            t.mode = showEmbedded ? 'showing' : 'disabled';
           }
         }
       }
     } catch (_) {}
+    updateSubtitleOverlay();
   }
   function loadHlsIfNeeded(url) {
     return new Promise((resolve) => {
@@ -374,6 +403,8 @@
     let added = 0;
     for (const file of picked) {
       try {
+        if (file.size > 30 * 1024 * 1024) { toast('حجم موزیک بیشتر از ۳۰ مگابایت است: ' + file.name); continue; }
+        if (!/^audio\//i.test(file.type || '') && !/\.(mp3|m4a|wav|ogg|flac|aac|oga)$/i.test(file.name || '')) { toast('فایل صوتی نیست: ' + file.name); continue; }
         toast('در حال آپلود: ' + file.name);
         const url = await uploadAudioFile(file);
         state.musicTracks.push({ id: Math.random().toString(36).slice(2, 12), title: file.name, url, uploader: state.name || 'کاربر' });
@@ -885,7 +916,7 @@
     $('empty-actions').innerHTML = '';
     const btn = document.createElement('button');
     btn.className = 'btn primary big';
-    btn.textContent = state.bothLocal ? '🎬 انتخاب نسخه‌ی فیلم خودت' : '🔗 انتخاب لینک فیلم';
+    btn.textContent = state.bothLocal ? 'انتخاب نسخه‌ی فیلم خودت' : 'انتخاب لینک فیلم';
     btn.addEventListener('click', () => openSourceDialog());
     $('empty-actions').appendChild(btn);
     $('empty-prompt').textContent = state.bothLocal
@@ -1040,26 +1071,37 @@
     const el = $('subtitle-overlay');
     if (!el) return;
     if (state.subtitlesOff) { el.classList.add('hidden'); el.textContent = ''; return; }
-    const texts = [];
-    try {
-      const tracks = video.textTracks;
-      if (tracks) {
-        for (let i = 0; i < tracks.length; i++) {
-          const t = tracks[i];
-          if (t.kind !== 'subtitles' && t.kind !== 'captions') continue;
-          if (t.mode !== 'showing' || !t.activeCues) continue;
-          for (let j = 0; j < t.activeCues.length; j++) {
-            const c = t.activeCues[j];
-            const txt = String(c.text || '').replace(/<[^>]+>/g, '').trim();
-            if (txt) texts.push(txt);
+    let merged = '';
+    if (state.externalSub && Array.isArray(state.externalSub.cues) && window.WMSubtitles) {
+      const t = (Number(video.currentTime) || 0) * 1000 + (Number(state.subOffset) || 0);
+      const cue = window.WMSubtitles.findCue(state.externalSub.cues, t);
+      if (cue) merged = cue.text;
+    }
+    if (!merged) {
+      const texts = [];
+      try {
+        const tracks = video.textTracks;
+        if (tracks && !state.externalSub) {
+          for (let i = 0; i < tracks.length; i++) {
+            const t = tracks[i];
+            if (t.kind !== 'subtitles' && t.kind !== 'captions') continue;
+            if (t.mode !== 'showing' || !t.activeCues) continue;
+            for (let j = 0; j < t.activeCues.length; j++) {
+              const c = t.activeCues[j];
+              const txt = String(c.text || '').replace(/<[^>]+>/g, '').trim();
+              if (txt) texts.push(txt);
+            }
           }
         }
-      }
-    } catch (_) {}
-    const merged = Array.from(new Set(texts)).join('\n').trim();
+      } catch (_) {}
+      merged = Array.from(new Set(texts)).join('\n').trim();
+    }
     if (merged) { el.textContent = merged; el.classList.remove('hidden'); }
     else { el.classList.add('hidden'); el.textContent = ''; }
   }
+  video.addEventListener('timeupdate', updateSubtitleOverlay);
+  video.addEventListener('seeked', updateSubtitleOverlay);
+  video.addEventListener('play', updateSubtitleOverlay);
   setInterval(() => { updateTimes(); updateSubtitleOverlay(); }, 200);
   function showControls() {
     state.controlsVisible = true;
@@ -1142,7 +1184,7 @@
     } else {
       const text = names.join('، ') + ' در حال نوشتن است...';
       row.classList.remove('hidden'); row.textContent = text;
-      if (banner) { banner.textContent = '✏️ ' + text; banner.classList.remove('hidden'); }
+      if (banner) { banner.textContent = '' + text; banner.classList.remove('hidden'); }
     }
   }
   function renderPeople() {
@@ -1284,6 +1326,7 @@
     $('sub-opacity-val').textContent = String(Math.round(state.subOpacity * 100));
     $('sub-color').value = state.subColor;
     $('sub-bold').checked = !!state.subBold;
+    if ($('sub-offset')) { $('sub-offset').value = String(state.subOffset || 0); $('sub-offset-val').textContent = String(state.subOffset || 0); }
   }
 
   // ---------------------------------------------------------------- events
@@ -1484,7 +1527,8 @@
     });
     $('lyrics-paste-cancel').addEventListener('click', () => showModal('dialog-paste-lyrics', false));
     $('lyrics-paste-save').addEventListener('click', () => {
-      const text = String($('lyrics-paste-input').value || '').slice(0, 60000);
+      const rawLyrics = String($('lyrics-paste-input').value || '');
+      const text = window.WMSubtitles ? window.WMSubtitles.normalizeLyrics(rawLyrics) : rawLyrics.slice(0, 50000);
       state.lyricsVisible = true;
       applyLyrics(text, text.trim() ? 'متن آهنگ' : '');
       send({ t: 'lyrics', text, title: text.trim() ? 'متن آهنگ' : '' });
@@ -1495,18 +1539,21 @@
   $('subs-file').addEventListener('change', async (e) => {
     const f = e.target.files && e.target.files[0];
     if (!f) return;
-    let text = await f.text();
-    if (/\.srt$/i.test(f.name)) text = srtToVtt(text);
-    if (state.externalSub) URL.revokeObjectURL(state.externalSub.url);
-    const url = URL.createObjectURL(new Blob([text], { type: 'text/vtt' }));
-    state.externalSub = { name: f.name, url };
-    state.subtitlesOff = false;
-    applyActiveSubtitle();
-    renderSubsDialog();
-    toast('زیرنویس اضافه شد');
+    try {
+      const buf = await f.arrayBuffer();
+      const text = window.WMSubtitles.decodeBytes(buf);
+      const cues = window.WMSubtitles.parse(text);
+      state.externalSub = { name: f.name, cues, text: text.slice(0, 500000) };
+      state.subtitlesOff = false;
+      applyActiveSubtitle();
+      renderSubsDialog();
+      toast(cues.length ? ('زیرنویس اضافه شد (' + cues.length + ' خط)') : 'زیرنویس خالی یا نامعتبر بود');
+    } catch (_) {
+      toast('خواندن فایل زیرنویس ممکن نشد');
+    }
+    e.target.value = '';
   });
   $('subs-remove').addEventListener('click', () => {
-    if (state.externalSub) URL.revokeObjectURL(state.externalSub.url);
     state.externalSub = null;
     state.subtitlesOff = true;
     resetSubtitleTrack();
@@ -1801,4 +1848,5 @@
       if (!reloadedForSw) { reloadedForSw = true; location.reload(); }
     });
   }
+  initThemes();
 })();

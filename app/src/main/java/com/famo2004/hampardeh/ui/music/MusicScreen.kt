@@ -1,6 +1,7 @@
 package com.famo2004.hampardeh.ui.music
 
 import android.Manifest
+import android.graphics.Bitmap
 import android.content.Context
 import android.content.pm.PackageManager
 import android.net.Uri
@@ -9,6 +10,7 @@ import android.widget.Toast
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.Image
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
@@ -85,6 +87,8 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color as ComposeColor
 import androidx.compose.ui.geometry.CornerRadius
@@ -95,6 +99,7 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.core.content.ContextCompat
@@ -103,6 +108,7 @@ import androidx.media3.common.MediaItem
 import androidx.media3.common.Player
 import androidx.media3.exoplayer.ExoPlayer
 import com.famo2004.hampardeh.R
+import com.famo2004.hampardeh.data.CoverLoader
 import com.famo2004.hampardeh.data.DeviceMediaStore
 import com.famo2004.hampardeh.data.FilmLibrary
 import com.famo2004.hampardeh.data.LibraryFilm
@@ -115,6 +121,7 @@ import com.famo2004.hampardeh.ui.theme.themeBackgroundBrush
 import com.famo2004.hampardeh.ui.theme.themeGradient
 import com.famo2004.hampardeh.ui.watch.MediaKind
 import com.famo2004.hampardeh.ui.watch.WatchConfig
+import com.famo2004.hampardeh.util.cleanTrackTitle
 import com.famo2004.hampardeh.util.formatTimeMs
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
@@ -127,6 +134,8 @@ private data class Track(
     val uri: Uri,
     val key: String,
     val name: String,
+    val title: String,
+    val artist: String,
     val size: Long,
     val durationMs: Long,
     val dateAdded: Long,
@@ -144,7 +153,6 @@ fun MusicScreen(@Suppress("UNUSED_PARAMETER") onOpenWatch: (WatchConfig) -> Unit
     var granted by remember { mutableStateOf(ContextCompat.checkSelfPermission(context, permission) == PackageManager.PERMISSION_GRANTED) }
     val permLauncher = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { ok -> granted = ok }
     LaunchedEffect(Unit) { if (!granted) runCatching { permLauncher.launch(permission) } }
-    var name by remember { mutableStateOf(prefs.getString("display_name", "") ?: "") }
     var library by remember { mutableStateOf(FilmLibrary.list(context, MediaKind.MUSIC.key)) }
     var deviceSongs by remember { mutableStateOf<List<com.famo2004.hampardeh.data.DeviceMedia>>(emptyList()) }
     LaunchedEffect(granted) {
@@ -256,24 +264,26 @@ fun MusicScreen(@Suppress("UNUSED_PARAMETER") onOpenWatch: (WatchConfig) -> Unit
 
     val libraryTracks = library.map {
         val uri = Uri.fromFile(File(it.path))
-        Track(uri, uri.toString(), it.name, it.size, 0L, it.addedAt, "کتابخانه", it)
+        Track(uri, uri.toString(), it.name, cleanTrackTitle(it.name), "", it.size, 0L, it.addedAt, "کتابخانه", it)
     }
     val deviceTracks = deviceSongs.map {
-        Track(it.uri, it.uri.toString(), it.name, it.size, it.durationMs, it.dateAdded, it.bucket, null)
+        val ttl = it.title.trim().ifBlank { cleanTrackTitle(it.name) }
+        val art = it.artist.trim().let { a -> if (a.isBlank() || a.equals("<unknown>", true)) "" else a }
+        Track(it.uri, it.uri.toString(), it.name, ttl, art, it.size, it.durationMs, it.dateAdded, it.bucket, null)
     }
     val folderSet = currentFolder?.let { MediaFolders.itemsIn(context, MediaKind.MUSIC.key, it) }
     val baseTracks = (libraryTracks + deviceTracks).filter { t ->
         (folderSet == null || t.key in folderSet) &&
             (!playlistOnly || playlist.has(t.key)) &&
             (!favOnly || favorites.has(t.key)) &&
-            (query.isBlank() || t.name.contains(query, true))
+            (query.isBlank() || t.title.contains(query, true) || t.artist.contains(query, true) || t.bucket.contains(query, true))
     }
     val tracks = when (sortMode) {
         1 -> baseTracks.sortedByDescending { it.dateAdded }
         2 -> baseTracks.sortedByDescending { playCounts.optInt(it.key, 0) }
         3 -> baseTracks.sortedByDescending { it.durationMs }
-        4 -> baseTracks.sortedBy { it.bucket.lowercase() + "|" + it.name.lowercase() }
-        else -> baseTracks.sortedBy { it.name.lowercase() }
+        4 -> baseTracks.sortedBy { it.bucket.lowercase() + "|" + it.title.lowercase() }
+        else -> baseTracks.sortedBy { it.title.lowercase() }
     }
     val sortLabelRes = when (sortMode) {
         1 -> R.string.sort_date
@@ -391,16 +401,28 @@ fun MusicScreen(@Suppress("UNUSED_PARAMETER") onOpenWatch: (WatchConfig) -> Unit
     LiquidBackdrop {
         Column(Modifier.fillMaxSize().statusBarsPadding().padding(horizontal = 12.dp, vertical = 8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
             Row(verticalAlignment = Alignment.CenterVertically) {
+                Row(
+                    modifier = Modifier.size(42.dp).clip(CircleShape).background(Brush.linearGradient(listOf(Color(0xFF7C8CF5), Color(0xFFD76BA8), Color(0xFF4FC7D4)))),
+                    horizontalArrangement = Arrangement.Center,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Icon(Icons.Rounded.MusicNote, contentDescription = null, tint = Color.White, modifier = Modifier.size(21.dp))
+                }
+                Spacer(Modifier.width(10.dp))
                 Text(stringResource(R.string.music_title), style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold, color = Color.White, modifier = Modifier.weight(1f))
-                IconButton(onClick = { audioPicker.launch(arrayOf("audio/*")) }, modifier = Modifier.size(38.dp)) {
-                    Icon(Icons.Rounded.Upload, contentDescription = stringResource(R.string.music_add), tint = MaterialTheme.colorScheme.primary)
+                Surface(
+                    shape = RoundedCornerShape(999.dp),
+                    color = Color.White.copy(alpha = 0.10f),
+                    border = BorderStroke(1.dp, Color.White.copy(alpha = 0.22f)),
+                    modifier = Modifier.clip(RoundedCornerShape(999.dp)).clickable { audioPicker.launch(arrayOf("audio/*")) }
+                ) {
+                    Row(Modifier.padding(horizontal = 10.dp, vertical = 7.dp), verticalAlignment = Alignment.CenterVertically) {
+                        Icon(Icons.Rounded.Upload, contentDescription = stringResource(R.string.music_add), tint = MaterialTheme.colorScheme.primary, modifier = Modifier.size(17.dp))
+                        Spacer(Modifier.width(5.dp))
+                        Text(stringResource(R.string.music_add), color = Color.White, style = MaterialTheme.typography.labelSmall, fontWeight = FontWeight.Bold)
+                    }
                 }
             }
-            OutlinedTextField(
-                value = name, onValueChange = { name = it.take(24); prefs.edit().putString("display_name", it.take(24)).apply() }, placeholder = { Text(stringResource(R.string.guest_name)) },
-                label = { Text(stringResource(R.string.home_name_label)) },
-                singleLine = true, shape = RoundedCornerShape(12.dp), colors = wmtFieldColors(), modifier = Modifier.fillMaxWidth()
-            )
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp), modifier = Modifier.fillMaxWidth()) {
                 OutlinedTextField(
                     value = query, onValueChange = { query = it.take(40) }, singleLine = true, placeholder = { Text(stringResource(R.string.search)) },
@@ -524,14 +546,34 @@ fun MusicScreen(@Suppress("UNUSED_PARAMETER") onOpenWatch: (WatchConfig) -> Unit
                             ).padding(horizontal = 6.dp, vertical = 5.dp),
                         verticalAlignment = Alignment.CenterVertically
                     ) {
-                        IconButton(onClick = { if (selected.isEmpty()) playTrack(t) else toggleSelect(t.key) }, modifier = Modifier.size(34.dp)) {
-                            Icon(if (current?.key == t.key && playing) Icons.Rounded.Pause else Icons.Rounded.PlayArrow, contentDescription = stringResource(R.string.play_local), tint = MaterialTheme.colorScheme.primary)
+                        Box(
+                            modifier = Modifier.size(48.dp).clip(RoundedCornerShape(12.dp)).clickable {
+                                if (selected.isEmpty()) playTrack(t) else toggleSelect(t.key)
+                            },
+                            contentAlignment = Alignment.Center
+                        ) {
+                            TrackCover(uri = t.uri, key = t.key, size = 48.dp, corner = 12.dp)
+                            if (current?.key == t.key) {
+                                Box(Modifier.size(20.dp).clip(CircleShape).background(Color.Black.copy(alpha = 0.45f)), contentAlignment = Alignment.Center) {
+                                    Icon(
+                                        if (playing) Icons.Rounded.Pause else Icons.Rounded.PlayArrow,
+                                        contentDescription = stringResource(R.string.play_local),
+                                        tint = Color.White,
+                                        modifier = Modifier.size(13.dp)
+                                    )
+                                }
+                            }
                         }
+                        Spacer(Modifier.width(8.dp))
                         Column(Modifier.weight(1f)) {
-                            Text(t.name, style = MaterialTheme.typography.bodyMedium, color = Color.White, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                            Text(t.title, style = MaterialTheme.typography.bodyMedium, color = Color.White, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
                             val sub = buildString {
-                                append(t.bucket)
-                                if (t.durationMs > 0L) append(" · ").append(com.famo2004.hampardeh.util.formatTimeMs(t.durationMs))
+                                if (t.artist.isNotBlank()) append(t.artist)
+                                if (t.durationMs > 0L) {
+                                    if (isNotEmpty()) append(" · ")
+                                    append(formatTimeMs(t.durationMs))
+                                }
+                                if (isEmpty()) append(t.bucket)
                             }
                             Text(sub, style = MaterialTheme.typography.labelSmall, color = Color.White.copy(alpha = 0.65f), maxLines = 1, overflow = TextOverflow.Ellipsis)
                         }
@@ -572,20 +614,18 @@ fun MusicScreen(@Suppress("UNUSED_PARAMETER") onOpenWatch: (WatchConfig) -> Unit
                 Column(Modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = 12.dp), horizontalAlignment = Alignment.CenterHorizontally) {
                     Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.fillMaxWidth()) {
                         Box(
-                            modifier = Modifier.size(64.dp).clip(RoundedCornerShape(18.dp)).background(
-                                Brush.linearGradient(listOf(Color(0xFF9DB0FF), Color(0xFFE58BB8), Color(0xFF8FE3EA)))
-                            ).clickable {
+                            modifier = Modifier.size(72.dp).clip(RoundedCornerShape(20.dp)).clickable {
                                 lyricsDraft = lyricsText
                                 showLyricsDialog = true
                             },
                             contentAlignment = Alignment.Center
                         ) {
-                            Icon(Icons.Rounded.MusicNote, contentDescription = stringResource(R.string.lyrics_manual), tint = Color.White, modifier = Modifier.size(30.dp))
+                            TrackCover(uri = t.uri, key = t.key, size = 72.dp, corner = 20.dp)
                         }
                         Spacer(Modifier.width(12.dp))
                         Column(Modifier.weight(1f)) {
                             Text(
-                                t.name,
+                                t.title,
                                 style = MaterialTheme.typography.titleSmall,
                                 color = Color.White,
                                 fontWeight = FontWeight.Bold,
@@ -597,7 +637,7 @@ fun MusicScreen(@Suppress("UNUSED_PARAMETER") onOpenWatch: (WatchConfig) -> Unit
                                 }
                             )
                             Text(
-                                t.bucket,
+                                t.artist.ifBlank { t.bucket },
                                 style = MaterialTheme.typography.labelSmall,
                                 color = Color.White.copy(alpha = 0.72f),
                                 maxLines = 1,
@@ -910,5 +950,26 @@ private fun FolderChip(text: String, selected: Boolean, onClick: () -> Unit) {
             maxLines = 1,
             modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp)
         )
+    }
+}
+
+@Composable
+private fun TrackCover(uri: Uri, key: String, size: Dp, corner: Dp = 12.dp) {
+    val context = LocalContext.current
+    var bmp by remember(key) { mutableStateOf<Bitmap?>(null) }
+    LaunchedEffect(key) {
+        bmp = withContext(Dispatchers.IO) { runCatching { CoverLoader.load(context.applicationContext, uri, key) }.getOrNull() }
+    }
+    Box(
+        modifier = Modifier.size(size).clip(RoundedCornerShape(corner))
+            .background(Brush.linearGradient(listOf(Color(0xFF7C8CF5), Color(0xFFD76BA8), Color(0xFF4FC7D4)))),
+        contentAlignment = Alignment.Center
+    ) {
+        val b = bmp
+        if (b != null) {
+            Image(bitmap = b.asImageBitmap(), contentDescription = null, contentScale = ContentScale.Crop, modifier = Modifier.fillMaxSize())
+        } else {
+            Icon(Icons.Rounded.MusicNote, contentDescription = null, tint = Color.White.copy(alpha = 0.9f), modifier = Modifier.size(size * 0.45f))
+        }
     }
 }

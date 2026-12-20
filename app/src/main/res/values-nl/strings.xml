@@ -365,4 +365,5 @@
     <string name="music_upload_failed">Music upload failed</string>
     <string name="music_limit">Up to 10 songs per room</string>
     <string name="music_delete">Remove music</string>
+    <string name="music_too_large">Music file is larger than 30 MB</string>
 </resources>

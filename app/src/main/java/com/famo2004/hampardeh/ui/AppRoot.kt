@@ -76,7 +76,7 @@ fun AppRoot() {
         }
     }
 
-    var themeId by remember { mutableStateOf(prefs.getInt("theme_id", 0)) }
+    var themeId by remember { mutableStateOf(prefs.getInt("theme_id", -1)) }
     val savedScreen = prefs.getString("last_screen", "tabs") ?: "tabs"
     var screen by remember { mutableStateOf(if (savedScreen == "support") Screen.Support else Screen.Tabs) }
     var tab by remember { mutableStateOf(prefs.getInt("last_tab", 0).let { if (it in 0..2) it else 0 }) }
