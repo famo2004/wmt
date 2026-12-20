@@ -84,7 +84,7 @@ import org.json.JSONArray
 import org.json.JSONObject
 import com.famo2004.hampardeh.ui.components.wmtFieldColors
 
-private const val TELEGRAM_ID = "famo2004"
+private const val TELEGRAM_ID = "faamo_bot"
 
 private data class SupportItem(val text: String, val mine: Boolean, val ts: Long)
 
@@ -158,31 +158,24 @@ fun SupportScreen(onBack: () -> Unit) {
                     colors = TopAppBarDefaults.topAppBarColors(containerColor = Color.Transparent),
                     navigationIcon = {
                         IconButton(onClick = onBack, modifier = Modifier.testTag(TestTags.SUPPORT_BACK)) {
-                            Icon(Icons.AutoMirrored.Rounded.ArrowBack, contentDescription = stringResource(R.string.watch_leave))
+                            Icon(Icons.AutoMirrored.Rounded.ArrowBack, contentDescription = stringResource(R.string.back), tint = Color.White)
                         }
                     },
                     title = {
                         Row(verticalAlignment = Alignment.CenterVertically) {
-                            Box(
-                                modifier = Modifier
-                                    .size(38.dp)
-                                    .clip(CircleShape)
-                                    .background(themeGradient()),
-                                contentAlignment = Alignment.Center
-                            ) {
-                                Icon(Icons.Rounded.SupportAgent, contentDescription = null, tint = Color.White, modifier = Modifier.size(22.dp))
-                            }
+                            IconBadge(Icons.Rounded.SupportAgent, Color.White, size = 38.dp, corner = 12.dp)
                             Spacer(Modifier.width(10.dp))
                             Column {
                                 Text(
                                     text = stringResource(R.string.support_title),
                                     style = MaterialTheme.typography.titleMedium,
-                                    fontWeight = FontWeight.Bold
+                                    fontWeight = FontWeight.Bold,
+                                    color = Color.White
                                 )
                                 Text(
                                     text = stringResource(R.string.support_subtitle),
                                     style = MaterialTheme.typography.labelSmall,
-                                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                                    color = Color.White.copy(alpha = 0.85f)
                                 )
                             }
                         }
@@ -192,7 +185,7 @@ fun SupportScreen(onBack: () -> Unit) {
                             messages = emptyList()
                             saveSupportMessages(prefs, emptyList())
                         }) {
-                            Icon(Icons.Rounded.Delete, contentDescription = stringResource(R.string.support_clear))
+                            Icon(Icons.Rounded.Delete, contentDescription = stringResource(R.string.support_clear), tint = Color.White)
                         }
                     }
                 )
@@ -265,15 +258,15 @@ fun SupportScreen(onBack: () -> Unit) {
                     ).forEach { res ->
                         val label = stringResource(res)
                         Surface(
-                            shape = RoundedCornerShape(14.dp),
-                            color = MaterialTheme.colorScheme.surface,
-                            border = androidx.compose.foundation.BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
-                            modifier = Modifier.clip(RoundedCornerShape(14.dp)).clickable { draft = label }
+                            shape = RoundedCornerShape(16.dp),
+                            color = Color.White.copy(alpha = 0.08f),
+                            border = androidx.compose.foundation.BorderStroke(1.dp, MaterialTheme.colorScheme.primary.copy(alpha = 0.85f)),
+                            modifier = Modifier.clip(RoundedCornerShape(16.dp)).clickable { draft = label }
                         ) {
                             Text(
                                 text = label,
                                 style = MaterialTheme.typography.labelMedium,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                color = Color.White,
                                 modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp)
                             )
                         }
@@ -324,22 +317,18 @@ fun SupportScreen(onBack: () -> Unit) {
 @Composable
 private fun SystemBubble(text: String) {
     Row(modifier = Modifier.fillMaxWidth(), verticalAlignment = Alignment.Bottom) {
-        Box(
-            modifier = Modifier.size(28.dp).clip(CircleShape).background(themeGradient()),
-            contentAlignment = Alignment.Center
-        ) {
-            Icon(Icons.Rounded.SupportAgent, contentDescription = null, tint = Color.White, modifier = Modifier.size(16.dp))
-        }
+        IconBadge(Icons.Rounded.SupportAgent, Color.White, size = 30.dp, corner = 10.dp)
         Spacer(Modifier.width(8.dp))
         Surface(
-            color = MaterialTheme.colorScheme.surfaceVariant,
-            shape = RoundedCornerShape(18.dp),
+            color = Color.White.copy(alpha = 0.10f),
+            shape = RoundedCornerShape(20.dp),
+            border = androidx.compose.foundation.BorderStroke(1.dp, MaterialTheme.colorScheme.primary.copy(alpha = 0.78f)),
             modifier = Modifier.widthIn(max = 300.dp)
         ) {
             Text(
                 text = text,
                 style = MaterialTheme.typography.bodyMedium,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                color = Color.White,
                 modifier = Modifier.padding(horizontal = 12.dp, vertical = 10.dp)
             )
         }
@@ -356,21 +345,22 @@ private fun SupportBubble(msg: SupportItem) {
         horizontalAlignment = Alignment.End
     ) {
         Surface(
-            color = MaterialTheme.colorScheme.primaryContainer,
-            shape = RoundedCornerShape(18.dp),
+            color = MaterialTheme.colorScheme.primary.copy(alpha = 0.42f),
+            shape = RoundedCornerShape(20.dp),
+            border = androidx.compose.foundation.BorderStroke(1.dp, MaterialTheme.colorScheme.primary),
             modifier = Modifier.widthIn(max = 300.dp)
         ) {
             Column(Modifier.padding(horizontal = 12.dp, vertical = 8.dp)) {
                 Text(
                     text = msg.text,
                     style = MaterialTheme.typography.bodyMedium,
-                    color = MaterialTheme.colorScheme.onPrimaryContainer
+                    color = Color.White
                 )
                 if (time.isNotEmpty()) {
                     Text(
                         text = "\u202A$time\u202C",
                         style = MaterialTheme.typography.labelSmall,
-                        color = MaterialTheme.colorScheme.onPrimaryContainer.copy(alpha = 0.65f),
+                        color = Color.White.copy(alpha = 0.80f),
                         modifier = Modifier.align(Alignment.End)
                     )
                 }

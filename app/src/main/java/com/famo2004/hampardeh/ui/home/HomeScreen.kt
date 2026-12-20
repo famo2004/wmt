@@ -187,46 +187,38 @@ fun HomeScreen(
                     .fillMaxSize()
                     .padding(padding)
                     .verticalScroll(rememberScrollState())
-                    .padding(horizontal = 16.dp, vertical = 8.dp),
-                verticalArrangement = Arrangement.spacedBy(10.dp)
+                    .padding(start = 16.dp, end = 16.dp, top = 10.dp, bottom = 104.dp),
+                verticalArrangement = Arrangement.spacedBy(12.dp)
             ) {
-                // Compact header with settings + update dot
+                // Header: logo + matching-height WMT wordmark + settings icon
                 Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.fillMaxWidth()) {
                     Image(
                         painter = painterResource(R.drawable.wmt_logo),
                         contentDescription = null,
-                        modifier = Modifier.size(38.dp).clip(RoundedCornerShape(12.dp))
+                        modifier = Modifier.size(48.dp).clip(RoundedCornerShape(14.dp))
                     )
-                    Spacer(Modifier.width(8.dp))
-                    Column(Modifier.weight(1f)) {
-                        Text(
-                            text = stringResource(R.string.app_name),
-                            style = MaterialTheme.typography.titleLarge,
-                            fontWeight = FontWeight.Bold,
-                            color = Color.White
-                        )
-                        Text(
-                            text = stringResource(R.string.home_watch_together),
-                            style = MaterialTheme.typography.labelSmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis
-                        )
-                    }
+                    Spacer(Modifier.width(10.dp))
+                    Text(
+                        text = stringResource(R.string.app_name),
+                        fontSize = androidx.compose.ui.unit.TextUnit(36f, androidx.compose.ui.unit.TextUnitType.Sp),
+                        lineHeight = androidx.compose.ui.unit.TextUnit(42f, androidx.compose.ui.unit.TextUnitType.Sp),
+                        fontWeight = FontWeight.ExtraBold,
+                        color = Color.White,
+                        modifier = Modifier.weight(1f)
+                    )
                     Box {
-                        IconButton(onClick = { showSettings = true }, modifier = Modifier.testTag(TestTags.HOME_SETTINGS)) {
-                            Icon(Icons.Rounded.Settings, contentDescription = stringResource(R.string.open_settings), tint = MaterialTheme.colorScheme.primary)
-                        }
+                        com.famo2004.hampardeh.ui.components.GlassIconButton(
+                            icon = Icons.Rounded.Settings,
+                            contentDescription = stringResource(R.string.open_settings),
+                            onClick = { showSettings = true },
+                            size = 44.dp,
+                            corner = 14.dp,
+                            modifier = Modifier.testTag(TestTags.HOME_SETTINGS)
+                        )
                         if (updateAvailable) {
-                            Box(Modifier.align(Alignment.TopEnd).padding(top = 8.dp, end = 8.dp).size(9.dp).clip(RoundedCornerShape(50)).background(MaterialTheme.colorScheme.error))
+                            Box(Modifier.align(Alignment.TopEnd).padding(top = 2.dp, end = 2.dp).size(10.dp).clip(RoundedCornerShape(50)).background(MaterialTheme.colorScheme.error))
                         }
                     }
-                }
-
-                // Capability badges (one row, short labels)
-                Row(horizontalArrangement = Arrangement.spacedBy(6.dp), modifier = Modifier.fillMaxWidth()) {
-                    CapabilityChip(stringResource(R.string.home_feature_people))
-                    CapabilityChip(stringResource(R.string.home_cap_sub))
                 }
 
                 // Compact name (editable chip; input only when empty or editing)
@@ -266,15 +258,16 @@ fun HomeScreen(
                 } else {
                     Surface(
                         shape = RoundedCornerShape(999.dp),
-                        color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.6f),
-                        modifier = Modifier.clickable { editingName = true }.padding(0.dp)
+                        color = com.famo2004.hampardeh.ui.theme.glassFillColor(0.14f),
+                        border = BorderStroke(1.1.dp, com.famo2004.hampardeh.ui.theme.glassBorderColor(0.85f)),
+                        modifier = Modifier.clip(RoundedCornerShape(999.dp)).clickable { editingName = true }
                     ) {
-                        Row(Modifier.padding(horizontal = 12.dp, vertical = 6.dp), verticalAlignment = Alignment.CenterVertically) {
-                            Icon(Icons.Rounded.Person, contentDescription = null, tint = MaterialTheme.colorScheme.primary, modifier = Modifier.size(16.dp))
+                        Row(Modifier.padding(horizontal = 14.dp, vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
+                            Icon(Icons.Rounded.Person, contentDescription = null, tint = Color.White, modifier = Modifier.size(16.dp))
                             Spacer(Modifier.width(6.dp))
-                            Text(name, style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                            Text(name, color = Color.White, style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
                             Spacer(Modifier.width(6.dp))
-                            Icon(Icons.Rounded.Edit, contentDescription = stringResource(R.string.home_name_label), tint = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.size(14.dp))
+                            Icon(Icons.Rounded.Edit, contentDescription = stringResource(R.string.home_name_label), tint = Color.White, modifier = Modifier.size(14.dp))
                         }
                     }
                 }
@@ -353,94 +346,72 @@ fun HomeScreen(
                                 }
                             }
                         },
-                        shape = RoundedCornerShape(16.dp),
-                        border = BorderStroke(1.2.dp, MaterialTheme.colorScheme.primary.copy(alpha = 0.55f)),
+                        shape = RoundedCornerShape(18.dp),
+                        border = BorderStroke(1.2.dp, MaterialTheme.colorScheme.primary),
                         modifier = Modifier.fillMaxWidth().heightIn(min = 46.dp).testTag(TestTags.HOME_JOIN_ROOM)
                     ) {
                         Text(
                             text = stringResource(if (mode == 0) R.string.home_join_room else R.string.home_join_host),
                             style = MaterialTheme.typography.labelLarge,
                             fontWeight = FontWeight.SemiBold,
-                            color = MaterialTheme.colorScheme.primary,
+                            color = Color.White,
                             textAlign = TextAlign.Center,
                             maxLines = 2
                         )
                     }
-                    Spacer(Modifier.height(8.dp))
-                    Row(verticalAlignment = Alignment.CenterVertically) {
-                        Icon(Icons.Rounded.Lock, contentDescription = null, tint = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.size(13.dp))
-                        Spacer(Modifier.width(4.dp))
-                        Text(
-                            text = stringResource(R.string.home_secure_short),
-                            style = MaterialTheme.typography.labelSmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis
-                        )
-                    }
                 }
 
-                // Music room section (moved from the Music tab to the first page, below the film card).
-                val musicNeon = MaterialTheme.colorScheme.tertiary
-                Surface(
-                    shape = RoundedCornerShape(22.dp),
-                    color = MaterialTheme.colorScheme.surface.copy(alpha = 0.92f),
-                    border = BorderStroke(1.5.dp, musicNeon.copy(alpha = 0.85f)),
-                    tonalElevation = 2.dp,
-                    modifier = Modifier.fillMaxWidth()
-                ) {
-                    Column(Modifier.padding(18.dp)) {
-                        Row(verticalAlignment = Alignment.CenterVertically) {
-                            IconBadge(Icons.Rounded.MusicNote, musicNeon, size = 34.dp, corner = 11.dp)
-                            Spacer(Modifier.width(8.dp))
-                            Text(
-                                text = stringResource(R.string.music_room_section_title),
-                                style = MaterialTheme.typography.titleMedium,
-                                fontWeight = FontWeight.Bold,
-                                color = Color.White,
-                                modifier = Modifier.weight(1f)
-                            )
-                        }
-                        Spacer(Modifier.height(10.dp))
-                        GradientButton(
-                            text = stringResource(R.string.music_room_create),
-                            onClick = {
-                                if (hasName()) {
-                                    prefs.edit().putString("display_name", name.trim()).apply()
-                                    var code = RoomCodes.generate()
-                                    var guard = 0
-                                    while (RoomHistory.isClosed(context, code) && guard < 50) { code = RoomCodes.generate(); guard++ }
-                                    openWatch(WatchConfig(mode = WatchMode.ONLINE_HOST, roomCode = code, displayName = name.trim(), mediaKind = MediaKind.MUSIC))
-                                }
-                            },
-                            icon = Icons.Rounded.MusicNote,
-                            brush = Brush.linearGradient(listOf(musicNeon, MaterialTheme.colorScheme.secondary, musicNeon)),
-                            height = 48.dp,
-                            modifier = Modifier.fillMaxWidth()
+                // Music room section (curved glassmorphism card with theme-colored border).
+                SoftCard(modifier = Modifier.fillMaxWidth()) {
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        IconBadge(Icons.Rounded.MusicNote, Color.White, size = 36.dp, corner = 12.dp)
+                        Spacer(Modifier.width(10.dp))
+                        Text(
+                            text = stringResource(R.string.music_room_section_title),
+                            style = MaterialTheme.typography.titleMedium,
+                            fontWeight = FontWeight.Bold,
+                            color = Color.White,
+                            modifier = Modifier.weight(1f)
                         )
-                        Spacer(Modifier.height(8.dp))
-                        OutlinedButton(
-                            onClick = {
-                                if (hasName()) {
-                                    prefs.edit().putString("display_name", name.trim()).apply()
-                                    showJoinMusic = true
-                                }
-                            },
-                            shape = RoundedCornerShape(16.dp),
-                            border = BorderStroke(1.2.dp, musicNeon.copy(alpha = 0.75f)),
-                            modifier = Modifier.fillMaxWidth().heightIn(min = 46.dp)
-                        ) {
-                            Icon(Icons.Rounded.GroupAdd, contentDescription = null, tint = musicNeon, modifier = Modifier.size(18.dp))
-                            Spacer(Modifier.width(6.dp))
-                            Text(
-                                text = stringResource(R.string.music_room_join),
-                                style = MaterialTheme.typography.labelLarge,
-                                fontWeight = FontWeight.SemiBold,
-                                color = musicNeon,
-                                textAlign = TextAlign.Center,
-                                maxLines = 2
-                            )
-                        }
+                    }
+                    Spacer(Modifier.height(10.dp))
+                    GradientButton(
+                        text = stringResource(R.string.music_room_create),
+                        onClick = {
+                            if (hasName()) {
+                                prefs.edit().putString("display_name", name.trim()).apply()
+                                var code = RoomCodes.generate()
+                                var guard = 0
+                                while (RoomHistory.isClosed(context, code) && guard < 50) { code = RoomCodes.generate(); guard++ }
+                                openWatch(WatchConfig(mode = WatchMode.ONLINE_HOST, roomCode = code, displayName = name.trim(), mediaKind = MediaKind.MUSIC))
+                            }
+                        },
+                        icon = Icons.Rounded.MusicNote,
+                        height = 48.dp,
+                        modifier = Modifier.fillMaxWidth()
+                    )
+                    Spacer(Modifier.height(8.dp))
+                    OutlinedButton(
+                        onClick = {
+                            if (hasName()) {
+                                prefs.edit().putString("display_name", name.trim()).apply()
+                                showJoinMusic = true
+                            }
+                        },
+                        shape = RoundedCornerShape(18.dp),
+                        border = BorderStroke(1.2.dp, MaterialTheme.colorScheme.primary),
+                        modifier = Modifier.fillMaxWidth().heightIn(min = 46.dp)
+                    ) {
+                        Icon(Icons.Rounded.GroupAdd, contentDescription = null, tint = Color.White, modifier = Modifier.size(18.dp))
+                        Spacer(Modifier.width(6.dp))
+                        Text(
+                            text = stringResource(R.string.music_room_join),
+                            style = MaterialTheme.typography.labelLarge,
+                            fontWeight = FontWeight.SemiBold,
+                            color = Color.White,
+                            textAlign = TextAlign.Center,
+                            maxLines = 2
+                        )
                     }
                 }
 
@@ -576,20 +547,23 @@ private fun CapabilityChip(text: String) {
 
 @Composable
 private fun ModeTab(text: String, icon: androidx.compose.ui.graphics.vector.ImageVector, selected: Boolean, onClick: () -> Unit, modifier: Modifier = Modifier) {
+    val themeColor = MaterialTheme.colorScheme.primary
+    val shape = RoundedCornerShape(16.dp)
     Surface(
-        shape = RoundedCornerShape(14.dp),
-        color = if (selected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.55f),
-        contentColor = if (selected) MaterialTheme.colorScheme.onPrimary else MaterialTheme.colorScheme.onSurface,
-        modifier = modifier.clip(RoundedCornerShape(14.dp)).clickable(role = androidx.compose.ui.semantics.Role.Tab, onClick = onClick)
+        shape = shape,
+        color = if (selected) themeColor else Color.White.copy(alpha = 0.08f),
+        contentColor = Color.White,
+        border = BorderStroke(1.1.dp, themeColor.copy(alpha = if (selected) 1f else 0.65f)),
+        modifier = modifier.clip(shape).clickable(role = androidx.compose.ui.semantics.Role.Tab, onClick = onClick)
     ) {
         Row(
-            modifier = Modifier.fillMaxWidth().padding(horizontal = 8.dp, vertical = 9.dp),
+            modifier = Modifier.fillMaxWidth().padding(horizontal = 8.dp, vertical = 10.dp),
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.Center
         ) {
-            Icon(icon, contentDescription = null, modifier = Modifier.size(16.dp))
+            Icon(icon, contentDescription = null, tint = Color.White, modifier = Modifier.size(16.dp))
             Spacer(Modifier.width(5.dp))
-            Text(text, style = MaterialTheme.typography.labelLarge, fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            Text(text, color = Color.White, style = MaterialTheme.typography.labelLarge, fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis)
         }
     }
 }
@@ -985,21 +959,29 @@ private fun JoinLanDialog(onDismiss: () -> Unit, onJoin: (WatchConfig) -> Unit) 
 private fun ThemeDialog(current: Int, onPick: (Int) -> Unit, onDismiss: () -> Unit) {
     AlertDialog(
         onDismissRequest = onDismiss,
-        shape = MaterialTheme.shapes.large,
-        title = { Text(stringResource(R.string.theme_title), color = Color.White) },
+        containerColor = MaterialTheme.colorScheme.surface,
+        shape = RoundedCornerShape(26.dp),
+        title = { Text(stringResource(R.string.theme_title), color = Color.White, fontWeight = FontWeight.Bold) },
         text = {
-            Column(verticalArrangement = Arrangement.spacedBy(6.dp), modifier = Modifier.verticalScroll(rememberScrollState())) {
+            Column(verticalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.verticalScroll(rememberScrollState())) {
                 com.famo2004.hampardeh.ui.theme.WmtThemes.forEach { t ->
-                    Row(
-                        modifier = Modifier.fillMaxWidth().clip(RoundedCornerShape(12.dp))
-                            .background(if (t.id == current) MaterialTheme.colorScheme.primaryContainer else MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.4f))
-                            .clickable { onPick(t.id) }.padding(horizontal = 10.dp, vertical = 9.dp),
-                        verticalAlignment = Alignment.CenterVertically
+                    val selected = t.id == current
+                    val shape = RoundedCornerShape(16.dp)
+                    Surface(
+                        shape = shape,
+                        color = if (selected) t.swatch.copy(alpha = 0.34f) else Color.White.copy(alpha = 0.08f),
+                        border = BorderStroke(if (selected) 1.8.dp else 1.dp, t.swatch.copy(alpha = if (selected) 1f else 0.72f)),
+                        modifier = Modifier.fillMaxWidth().clip(shape).clickable { onPick(t.id) }
                     ) {
-                        Box(Modifier.size(18.dp).clip(RoundedCornerShape(5.dp)).background(t.colors.primary))
-                        Spacer(Modifier.width(8.dp))
-                        Text(stringResource(t.nameRes), color = Color.White, modifier = Modifier.weight(1f))
-                        if (t.id == current) Icon(Icons.Rounded.Check, contentDescription = null, tint = MaterialTheme.colorScheme.primary)
+                        Row(
+                            modifier = Modifier.padding(horizontal = 12.dp, vertical = 11.dp),
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Box(Modifier.size(22.dp).clip(RoundedCornerShape(8.dp)).background(t.swatch))
+                            Spacer(Modifier.width(10.dp))
+                            Text(stringResource(t.nameRes), color = Color.White, fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium, modifier = Modifier.weight(1f))
+                            if (selected) Icon(Icons.Rounded.Check, contentDescription = null, tint = Color.White)
+                        }
                     }
                 }
             }

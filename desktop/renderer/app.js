@@ -2,29 +2,34 @@
 (function () {
   'use strict';
 
-  // Final Windows themes: Logo Dark (default), Ember, Amber Dusk, Logo Light, Peach Blush, Mint Aqua + Auto.
-  // Old saved IDs from earlier builds migrate to Logo Dark.
+  // Desktop themes: 6 color themes + Dark/Light + Auto.
   const WMT_THEMES = [
-    { id: 'logo-dark', name: 'لوگو تیره' },
-    { id: 'ember', name: 'اخگر' },
-    { id: 'amber-dusk', name: 'غروب کهربایی' },
-    { id: 'logo-light', name: 'لوگو روشن' },
-    { id: 'peach-blush', name: 'هلویی' },
-    { id: 'mint-aqua', name: 'نعنایی آبی' },
+    { id: 'purple', name: 'بنفش' },
+    { id: 'green', name: 'سبز' },
+    { id: 'orange', name: 'نارنجی' },
+    { id: 'pink', name: 'صورتی' },
+    { id: 'blue', name: 'آبی' },
+    { id: 'yellow', name: 'زرد' },
+    { id: 'dark', name: 'تیره' },
+    { id: 'light', name: 'روشن' },
     { id: 'auto', name: 'خودکار (هماهنگ با سیستم)' }
   ];
   const THEME_IDS = WMT_THEMES.map(t => t.id);
+  function migrateThemeId(id) {
+    if (id === 'logo-dark') return 'dark';
+    if (id === 'logo-light') return 'light';
+    return THEME_IDS.indexOf(id) >= 0 ? id : 'purple';
+  }
   function applyTheme(id) {
-    if (!id || THEME_IDS.indexOf(id) < 0) id = 'logo-dark';
+    id = migrateThemeId(id);
     const systemLight = !!(window.matchMedia && window.matchMedia('(prefers-color-scheme: light)').matches);
-    const resolved = id === 'auto' ? (systemLight ? 'logo-light' : 'logo-dark') : id;
+    const resolved = id === 'auto' ? (systemLight ? 'light' : 'dark') : id;
     const theme = WMT_THEMES.find(t => t.id === resolved) || WMT_THEMES[0];
     document.documentElement.setAttribute('data-theme', theme.id);
-    const light = ['logo-light', 'peach-blush', 'mint-aqua'].indexOf(theme.id) >= 0;
-    document.documentElement.setAttribute('data-mode', light ? 'light' : 'dark');
+    document.documentElement.setAttribute('data-mode', theme.id === 'light' ? 'light' : 'dark');
     const sel = $('theme-select');
     if (sel) sel.value = id;
-    try { localStorage.setItem('wmt_theme', id); } catch (_) {}
+    try { localStorage.setItem('wmt_theme_v2', id); } catch (_) {}
   }
   function initThemes() {
     const sel = $('theme-select');
@@ -36,12 +41,13 @@
       }
       sel.addEventListener('change', () => applyTheme(sel.value));
     }
-    let saved = 'logo-dark';
-    try { saved = localStorage.getItem('wmt_theme') || 'logo-dark'; } catch (_) {}
-    if (THEME_IDS.indexOf(saved) < 0) saved = 'logo-dark';
+    let saved = 'purple';
+    try { saved = localStorage.getItem('wmt_theme_v2') || migrateThemeId(localStorage.getItem('wmt_theme') || 'purple'); } catch (_) {}
+    saved = migrateThemeId(saved);
+    try { localStorage.setItem('wmt_theme_v2', saved); localStorage.removeItem('wmt_theme'); } catch (_) {}
     applyTheme(saved);
     if (window.matchMedia) {
-      try { window.matchMedia('(prefers-color-scheme: light)').addEventListener('change', () => { if ((localStorage.getItem('wmt_theme') || 'logo-dark') === 'auto') applyTheme('auto'); }); } catch (_) {}
+      try { window.matchMedia('(prefers-color-scheme: light)').addEventListener('change', () => { if ((localStorage.getItem('wmt_theme_v2') || 'purple') === 'auto') applyTheme('auto'); }); } catch (_) {}
     }
   }
   const $ = (id) => document.getElementById(id);
@@ -1210,6 +1216,7 @@
     state.lyricsText = '';
     state.lyricsTitle = '';
     state.lyricsVisible = false;
+    if ($('screen-room')) $('screen-room').classList.toggle('music-room-active', !!music);
     if ($('music-panel')) $('music-panel').classList.toggle('hidden', !music);
     if ($('btn-source')) $('btn-source').classList.toggle('hidden', !!music);
     if ($('btn-subs')) $('btn-subs').classList.toggle('hidden', !!music);
@@ -1336,6 +1343,7 @@
     state.approved = true;
     updateWaitingUi();
     showModal('pending-dialog', false);
+    if ($('screen-room')) $('screen-room').classList.remove('music-room-active');
     showScreen('home');
     refreshLibrary();
   }
@@ -1874,7 +1882,7 @@
       d.appendChild(b);
       box.appendChild(d);
     };
-    add('سلام! سؤال یا مشکلت را اینجا بنویس. پیامت در تلگرام برای @famo2004 باز می‌شود و باید آنجا دکمه‌ی ارسال را بزنی.', false);
+    add('سلام! سؤال یا مشکلت را اینجا بنویس. پیامت در تلگرام برای ربات @faamo_bot باز می‌شود و در اسرع وقت رسیدگی خواهد شد.', false);
     for (const m of state.supportMessages) add(m.text, true);
     box.scrollTop = box.scrollHeight;
   }

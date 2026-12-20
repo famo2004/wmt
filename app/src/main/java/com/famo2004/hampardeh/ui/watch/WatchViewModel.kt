@@ -299,12 +299,17 @@ class WatchViewModel(private val app: Application, val config: WatchConfig) {
     private var lanHttpPort: Int = 0
     private var guestLocalUri: String? = config.localCopyUri
     private var guestLocalName: String? = config.localCopyName
+    private var pendingInitialMusicTransfer: Boolean =
+        config.bothLocal && config.mediaKind == MediaKind.MUSIC && !config.localCopyUri.isNullOrBlank()
+    private var pendingInitialVideoBroadcast: Boolean =
+        config.bothLocal && config.mediaKind == MediaKind.VIDEO && !config.localCopyUri.isNullOrBlank()
 
     // Playback bookkeeping
     private var loadedKey: String? = null
     private var hasLoaded = false
     private var currentPlayUri: String? = null
     private var externalSubtitle: ExternalSub? = null
+    private var autoSelectedSubKey: String? = null
     private var lastLocalActionAt = 0L
     private var lastRemoteSeekAt = 0L
     private var nextMessageId = 1L
@@ -371,6 +376,13 @@ class WatchViewModel(private val app: Application, val config: WatchConfig) {
         runCatching { player.setAudioAttributes(AudioAttributes.DEFAULT, true) }
         player.setHandleAudioBecomingNoisy(true)
         runCatching { player.setSeekParameters(SeekParameters.CLOSEST_SYNC) }
+        runCatching {
+            player.trackSelectionParameters = player.trackSelectionParameters.buildUpon()
+                .setTrackTypeDisabled(C.TRACK_TYPE_TEXT, false)
+                .setSelectUndeterminedTextLanguage(true)
+                .setPreferredTextLanguages("fa", "per", "fas", "en", "eng")
+                .build()
+        }
         if (config.roomCode.isNotBlank() || config.hostIp.isNotBlank()) {
             runCatching { RoomHistory.remember(app, config) }
         }
@@ -379,6 +391,11 @@ class WatchViewModel(private val app: Application, val config: WatchConfig) {
         }
         setupScreenShare()
         refreshLibrary()
+        if (config.bothLocal && config.mediaKind == MediaKind.VIDEO && !config.localCopyUri.isNullOrBlank()) {
+            val videoUri = config.localCopyUri
+            val videoName = config.localCopyName?.takeIf { it.isNotBlank() } ?: "Video"
+            runCatching { useBothLocalVideo(LocalVideo(videoUri, videoName, 0L, "video/*")) }
+        }
         startLink()
         scope.launch {
             while (isActive) {
@@ -493,6 +510,14 @@ class WatchViewModel(private val app: Application, val config: WatchConfig) {
                 }
                 if (isLan()) {
                     send(buildHello())
+                }
+                if (pendingInitialVideoBroadcast && currentSourceJson != null) {
+                    pendingInitialVideoBroadcast = false
+                    send(JSONObject().put("t", "source").put("source", currentSourceJson))
+                }
+                if (pendingInitialMusicTransfer && !config.localCopyUri.isNullOrBlank()) {
+                    pendingInitialMusicTransfer = false
+                    runCatching { addBothMusic(listOf(Uri.parse(config.localCopyUri))) }
                 }
             }
             LinkPhase.PEER_ONLINE -> {
@@ -1037,6 +1062,7 @@ class WatchViewModel(private val app: Application, val config: WatchConfig) {
 
     private fun setMedia(uri: String) {
         currentPlayUri = uri
+        autoSelectedSubKey = null
         player.setMediaItem(buildMediaItem(uri))
         player.prepare()
     }
@@ -1052,6 +1078,34 @@ class WatchViewModel(private val app: Application, val config: WatchConfig) {
                 ?: fmt.language?.takeIf { it.isNotBlank() && it != "und" }
                 ?: app.getString(R.string.subtitle_track_n, list.size + 1)
             list.add(SubtitleTrackUi(i, label, g.isSelected))
+        }
+        val mediaKey = currentPlayUri
+        if (
+            !_ui.value.subtitlesOff &&
+            externalSubtitle == null &&
+            list.isNotEmpty() &&
+            list.none { it.selected } &&
+            mediaKey != null &&
+            autoSelectedSubKey != mediaKey
+        ) {
+            autoSelectedSubKey = mediaKey
+            val preferred = list.firstOrNull { tr ->
+                val lang = groups.getOrNull(tr.groupIndex)?.mediaTrackGroup?.getFormat(0)?.language?.lowercase().orEmpty()
+                lang == "fa" || lang == "per" || lang == "fas"
+            } ?: list.firstOrNull { tr ->
+                val lang = groups.getOrNull(tr.groupIndex)?.mediaTrackGroup?.getFormat(0)?.language?.lowercase().orEmpty()
+                lang == "en" || lang == "eng"
+            } ?: list.first()
+            val g = groups[preferred.groupIndex]
+            player.trackSelectionParameters = player.trackSelectionParameters.buildUpon()
+                .setTrackTypeDisabled(C.TRACK_TYPE_TEXT, false)
+                .setSelectUndeterminedTextLanguage(true)
+                .setPreferredTextLanguages("fa", "per", "fas", "en", "eng")
+                .setOverrideForType(TrackSelectionOverride(g.mediaTrackGroup, 0))
+                .build()
+            val updated = list.map { it.copy(selected = it.groupIndex == preferred.groupIndex) }
+            _ui.update { it.copy(subtitleTracks = updated) }
+            return
         }
         _ui.update { it.copy(subtitleTracks = list) }
     }
@@ -1076,11 +1130,15 @@ class WatchViewModel(private val app: Application, val config: WatchConfig) {
     }
 
     fun enableSubtitlesAuto() {
+        autoSelectedSubKey = null
         player.trackSelectionParameters = player.trackSelectionParameters.buildUpon()
             .setTrackTypeDisabled(C.TRACK_TYPE_TEXT, false)
+            .setSelectUndeterminedTextLanguage(true)
+            .setPreferredTextLanguages("fa", "per", "fas", "en", "eng")
             .clearOverridesOfType(C.TRACK_TYPE_TEXT)
             .build()
         _ui.update { it.copy(subtitlesOff = false) }
+        updateSubtitleTracks(player.currentTracks)
     }
 
     fun addExternalSubtitle(uri: Uri, name: String) {
@@ -1119,8 +1177,11 @@ class WatchViewModel(private val app: Application, val config: WatchConfig) {
         player.prepare()
         if (pos > 0) player.seekTo(pos)
         if (enableSubtitles) {
+            autoSelectedSubKey = null
             player.trackSelectionParameters = player.trackSelectionParameters.buildUpon()
                 .setTrackTypeDisabled(C.TRACK_TYPE_TEXT, false)
+                .setSelectUndeterminedTextLanguage(true)
+                .setPreferredTextLanguages("fa", "per", "fas", "en", "eng")
                 .clearOverridesOfType(C.TRACK_TYPE_TEXT)
                 .build()
         }

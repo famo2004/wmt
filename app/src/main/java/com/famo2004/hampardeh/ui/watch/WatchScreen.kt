@@ -45,6 +45,7 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.detectDragGestures
+import androidx.compose.foundation.gestures.detectHorizontalDragGestures
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
@@ -62,6 +63,7 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.navigationBarsPadding
+import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
@@ -96,10 +98,12 @@ import androidx.compose.material.icons.rounded.FastRewind
 import androidx.compose.material.icons.rounded.Forward10
 import androidx.compose.material.icons.rounded.Fullscreen
 import androidx.compose.material.icons.rounded.FullscreenExit
+import androidx.compose.material.icons.rounded.GraphicEq
 import androidx.compose.material.icons.rounded.Link
 import androidx.compose.material.icons.rounded.LibraryMusic
 import androidx.compose.material.icons.rounded.Lock
 import androidx.compose.material.icons.rounded.LockOpen
+import androidx.compose.material.icons.rounded.MoreHoriz
 import androidx.compose.material.icons.rounded.MoreVert
 import androidx.compose.material.icons.rounded.Movie
 import androidx.compose.material.icons.rounded.MusicNote
@@ -156,7 +160,9 @@ import androidx.compose.ui.AbsoluteAlignment
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
+import androidx.compose.ui.draw.blur
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.focus.onFocusChanged
@@ -298,16 +304,20 @@ fun WatchScreen(vm: WatchViewModel, onLeave: () -> Unit) {
         }
         onDispose {
             if (mainAct != null) {
-                mainAct.onUserLeave = null
+                mainAct.disablePipAutoEnter()
                 mainAct.onPipChanged = null
                 mainAct.onPipTogglePlay = null
                 mainAct.onPipSkip = null
             }
         }
     }
-    LaunchedEffect(ui.isPlaying, ui.hasSource, activity) {
+    LaunchedEffect(ui.isPlaying, ui.hasSource, activity, vm.config.mediaKind) {
         val mainAct = activity as? com.famo2004.hampardeh.MainActivity ?: return@LaunchedEffect
-        if (ui.hasSource) runCatching { mainAct.setPictureInPictureParams(buildPipParams(context, ui.isPlaying)) }
+        if (ui.hasSource && vm.config.mediaKind != MediaKind.MUSIC) {
+            runCatching { mainAct.setPictureInPictureParams(buildPipParams(context, ui.isPlaying)) }
+        } else {
+            mainAct.disablePipAutoEnter()
+        }
     }
     if (!vm.isHost && !ui.approved) {
         BackHandler { onLeave() }
@@ -662,16 +672,15 @@ fun WatchScreen(vm: WatchViewModel, onLeave: () -> Unit) {
             isMusic -> MusicStage(
                 ui = ui,
                 onAddMusic = { showSourceDialog = true },
-                onPickLyrics = { lyricsPicker.launch(arrayOf("*/*")) },
-                onPasteLyrics = { lyricsDraft = ""; showPasteLyrics = true },
-                onClearLyrics = { vm.clearTrackLyrics() },
                 onPickCopy = { track -> bindTrackId = track.id; runCatching { musicBindPicker.launch(arrayOf("audio/*")) } },
                 onPlayMusic = { vm.playMusicTrack(it) },
-                onDeleteMusic = { vm.removeMusicTrack(it) },
+                onSeekTo = { vm.seekToPosition(it) },
                 onPrev = { vm.skipMusic(-1) },
                 onNext = { vm.skipMusic(1) },
                 onTogglePlay = { vm.togglePlay() },
-                onCycleRepeat = { vm.cycleMusicRepeat() },
+                onOpenPeople = { showPeople = true },
+                onCopyCode = copyCode,
+                onOpenMenu = { moreExpanded = true },
                 modifier = Modifier.fillMaxSize()
             )
             activeShare != null && ui.jpegShare != null -> Box(Modifier.fillMaxSize().background(Color.Black), contentAlignment = Alignment.Center) {
@@ -891,36 +900,57 @@ fun WatchScreen(vm: WatchViewModel, onLeave: () -> Unit) {
             }
         }
 
-        // 5b. Reaction shortcuts: visible only while the controls/timeline are shown (one tap on film).
-        // Right side: quick word chips above the chat icon. Opposite side: low-opacity emojis.
-        if (!inPip && ui.hasSource && activeShare == null && !splitPortraitChat && !composerOpen && controlsVisible) {
+        // 5b. Reaction shortcuts: in music rooms keep ONLY emoji reactions + chat (no quick word chips).
+        if (!inPip && (ui.hasSource || isMusic) && activeShare == null && !splitPortraitChat && !composerOpen && (controlsVisible || isMusic)) {
             if (isLandscape) {
                 val emojiPad = if (sideBar >= 32.dp) ((sideBar - 32.dp) / 2f).coerceAtLeast(0.dp) else 2.dp
                 val wordPad = if (sideBar >= 62.dp) ((sideBar - 62.dp) / 2f).coerceAtLeast(0.dp) else 2.dp
-                WordChatRail(
-                    vertical = true,
-                    unread = ui.unreadCount,
-                    onOpenChat = openComposer,
-                    onWord = { text -> vm.sendTextReaction(text) },
-                    modifier = Modifier.align(AbsoluteAlignment.CenterRight).padding(end = wordPad)
-                )
+                if (!isMusic) {
+                    WordChatRail(
+                        vertical = true,
+                        unread = ui.unreadCount,
+                        onOpenChat = openComposer,
+                        onWord = { text -> vm.sendTextReaction(text) },
+                        modifier = Modifier.align(AbsoluteAlignment.CenterRight).padding(end = wordPad)
+                    )
+                } else {
+                    com.famo2004.hampardeh.ui.components.GlassIconButton(
+                        icon = Icons.Rounded.ChatBubbleOutline,
+                        contentDescription = stringResource(R.string.drawer_chat),
+                        onClick = openComposer,
+                        size = 44.dp,
+                        corner = 14.dp,
+                        modifier = Modifier.align(AbsoluteAlignment.BottomRight).padding(end = 14.dp, bottom = 18.dp)
+                    )
+                }
                 EmojiRail(
                     vertical = true,
                     onEmoji = { key -> vm.sendReaction(key) },
                     modifier = Modifier.align(AbsoluteAlignment.CenterLeft).padding(start = emojiPad)
                 )
             } else {
-                WordChatRail(
-                    vertical = false,
-                    unread = ui.unreadCount,
-                    onOpenChat = openComposer,
-                    onWord = { text -> vm.sendTextReaction(text) },
-                    modifier = Modifier.align(Alignment.BottomEnd).padding(end = 10.dp, bottom = portraitRailBottom)
-                )
+                if (!isMusic) {
+                    WordChatRail(
+                        vertical = false,
+                        unread = ui.unreadCount,
+                        onOpenChat = openComposer,
+                        onWord = { text -> vm.sendTextReaction(text) },
+                        modifier = Modifier.align(Alignment.BottomEnd).padding(end = 10.dp, bottom = portraitRailBottom)
+                    )
+                } else {
+                    com.famo2004.hampardeh.ui.components.GlassIconButton(
+                        icon = Icons.Rounded.ChatBubbleOutline,
+                        contentDescription = stringResource(R.string.drawer_chat),
+                        onClick = openComposer,
+                        size = 44.dp,
+                        corner = 14.dp,
+                        modifier = Modifier.align(Alignment.BottomEnd).padding(end = 14.dp, bottom = 20.dp)
+                    )
+                }
                 EmojiRail(
                     vertical = false,
                     onEmoji = { key -> vm.sendReaction(key) },
-                    modifier = Modifier.align(Alignment.BottomStart).padding(start = 6.dp, bottom = portraitRailBottom)
+                    modifier = Modifier.align(Alignment.BottomStart).padding(start = 10.dp, bottom = if (isMusic) 20.dp else portraitRailBottom)
                 )
             }
         }
@@ -1216,237 +1246,378 @@ private fun musicReasonText(context: Context, reason: String): String = when (re
 private fun MusicStage(
     ui: WatchUiState,
     onAddMusic: () -> Unit,
-    onPickLyrics: () -> Unit,
-    onPasteLyrics: () -> Unit,
-    onClearLyrics: () -> Unit,
     onPickCopy: (MusicTrackUi) -> Unit,
     onPlayMusic: (MusicTrackUi) -> Unit,
-    onDeleteMusic: (String) -> Unit,
+    onSeekTo: (Long) -> Unit,
     onPrev: () -> Unit,
     onNext: () -> Unit,
     onTogglePlay: () -> Unit,
-    onCycleRepeat: () -> Unit,
+    onOpenPeople: () -> Unit,
+    onCopyCode: () -> Unit,
+    onOpenMenu: () -> Unit,
     modifier: Modifier = Modifier
 ) {
-    var showLyrics by remember { mutableStateOf(false) }
-    val current = ui.musicTracks.firstOrNull { it.id == ui.currentTrackId }
-    val lyricsKey = ui.currentTrackId.ifBlank { "_global" }
-    val currentLyrics = ui.musicLyrics[lyricsKey]?.takeIf { it.isNotBlank() }
-        ?: ui.musicLyrics["_global"]?.takeIf { it.isNotBlank() }
-        ?: ui.lyricsText
+    val themeColor = MaterialTheme.colorScheme.primary
+    val tracks = ui.musicTracks
+    val activeIdx = tracks.indexOfFirst { it.id == ui.currentTrackId }.let { if (it >= 0) it else 0 }
+    val current = tracks.getOrNull(activeIdx)
     val coverBitmap = remember(current?.coverB64) {
         current?.coverB64?.takeIf { it.isNotBlank() }?.let { raw ->
             runCatching { android.util.Base64.decode(raw, android.util.Base64.DEFAULT) }
                 .getOrNull()?.let { bytes -> android.graphics.BitmapFactory.decodeByteArray(bytes, 0, bytes.size) }
         }
     }
+    var dragAccum by remember { mutableStateOf(0f) }
+
     Box(
-        modifier = modifier.background(themeBackgroundBrush(1.8f)),
-        contentAlignment = Alignment.TopCenter
+        modifier = modifier.fillMaxSize().background(Color(0xFF141118)),
+        contentAlignment = Alignment.Center
     ) {
+        // Luminous full-screen blurred track cover wash (matches reference image 1).
+        if (coverBitmap != null) {
+            Image(
+                bitmap = coverBitmap.asImageBitmap(),
+                contentDescription = null,
+                contentScale = androidx.compose.ui.layout.ContentScale.Crop,
+                modifier = Modifier
+                    .fillMaxSize()
+                    .let { if (Build.VERSION.SDK_INT >= 31) it.blur(84.dp) else it }
+            )
+            // Soft translucent glass wash so album hues glow brightly behind the cards.
+            Box(
+                Modifier.fillMaxSize().background(
+                    Brush.verticalGradient(
+                        listOf(
+                            Color.Black.copy(alpha = 0.16f),
+                            Color.Black.copy(alpha = 0.08f),
+                            Color.Black.copy(alpha = 0.34f)
+                        )
+                    )
+                )
+            )
+        } else {
+            Box(Modifier.fillMaxSize().background(themeBackgroundBrush(1.3f)))
+        }
+        Box(Modifier.fillMaxSize().background(Color.White.copy(alpha = 0.05f)))
+
         Column(
             modifier = Modifier
-                .fillMaxWidth()
-                .padding(start = 18.dp, end = 18.dp, top = 82.dp, bottom = 116.dp),
+                .fillMaxSize()
+                .padding(top = 68.dp, bottom = 26.dp, start = 12.dp, end = 12.dp),
             horizontalAlignment = Alignment.CenterHorizontally,
-            verticalArrangement = Arrangement.spacedBy(10.dp)
+            verticalArrangement = Arrangement.Center
         ) {
-            // Cover tile: tap toggles this track's lyrics with a soft crossfade (no clipped buttons).
-            Box(
+            // 5-card Coverflow Carousel (2 tilted left, 1 crisp center hero card, 2 tilted right)
+            BoxWithConstraints(
                 modifier = Modifier
-                    .size(96.dp)
-                    .clip(RoundedCornerShape(28.dp))
-                    .background(themeGradient())
-                    .clickable { showLyrics = !showLyrics },
+                    .fillMaxWidth()
+                    .weight(1f)
+                    .pointerInput(tracks.size, activeIdx) {
+                        detectHorizontalDragGestures(
+                            onDragStart = { dragAccum = 0f },
+                            onHorizontalDrag = { _, dx -> dragAccum += dx },
+                            onDragEnd = {
+                                if (tracks.size > 1) {
+                                    if (dragAccum < -52f) onNext()
+                                    else if (dragAccum > 52f) onPrev()
+                                }
+                                dragAccum = 0f
+                            }
+                        )
+                    },
                 contentAlignment = Alignment.Center
             ) {
-                if (coverBitmap != null) {
-                    Image(
-                        bitmap = coverBitmap.asImageBitmap(),
-                        contentDescription = stringResource(R.string.lyrics_title),
-                        contentScale = androidx.compose.ui.layout.ContentScale.Crop,
-                        modifier = Modifier.fillMaxSize()
-                    )
-                } else {
-                    Icon(
-                        imageVector = Icons.Rounded.MusicNote,
-                        contentDescription = stringResource(R.string.lyrics_title),
-                        tint = Color.White,
-                        modifier = Modifier.size(46.dp)
-                    )
-                }
-            }
-            Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                Text(
-                    text = current?.title ?: ui.source?.title ?: stringResource(R.string.music_title),
-                    style = MaterialTheme.typography.titleMedium,
-                    color = Color.White,
-                    fontWeight = FontWeight.Bold,
-                    maxLines = 2,
-                    overflow = TextOverflow.Ellipsis,
-                    textAlign = TextAlign.Center
-                )
-                val subParts = listOfNotNull(
-                    current?.artist?.takeIf { it.isNotBlank() },
-                    current?.durMs?.takeIf { it > 0L }?.let { formatTimeMs(it) },
-                    when (current?.kind) {
-                        "both" -> stringResource(R.string.music_kind_both)
-                        "up" -> stringResource(R.string.music_kind_uploaded)
-                        null -> null
-                        else -> stringResource(R.string.music_kind_link)
+                val cardW = (maxWidth * 0.56f).coerceIn(192.dp, 256.dp)
+                val cardH = (maxHeight * 0.84f).coerceIn(220.dp, 316.dp)
+                val slots = listOf(-2, -1, 1, 2, 0) // draw center card (0) last so it floats on top
+
+                for (offset in slots) {
+                    val trackIndex = if (tracks.isEmpty()) -1 else ((activeIdx + offset) % tracks.size + tracks.size) % tracks.size
+                    val trackItem = if (offset == 0 && tracks.isEmpty()) null else tracks.getOrNull(trackIndex)
+                    if (tracks.isEmpty() && offset != 0) continue
+
+                    val isCenter = offset == 0
+                    val absOff = kotlin.math.abs(offset)
+                    val scale = when (absOff) {
+                        0 -> 1.0f
+                        1 -> 0.84f
+                        else -> 0.68f
                     }
-                )
-                if (subParts.isNotEmpty()) {
-                    Text(
-                        text = subParts.joinToString(" · "),
-                        color = Color.White.copy(alpha = 0.72f),
-                        style = MaterialTheme.typography.labelMedium,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis
+                    val alpha = when (absOff) {
+                        0 -> 1.0f
+                        1 -> 0.84f
+                        else -> 0.58f
+                    }
+                    val shiftX = when (absOff) {
+                        0 -> 0.dp
+                        1 -> (cardW.value * 0.50f * offset).dp
+                        else -> (cardW.value * 0.44f * offset).dp
+                    }
+                    val rotY = (-14f * offset).coerceIn(-26f, 26f)
+
+                    MusicCoverflowCard(
+                        track = trackItem,
+                        isCenter = isCenter,
+                        themeColor = themeColor,
+                        onClick = {
+                            if (trackItem == null) onAddMusic()
+                            else if (!isCenter) onPlayMusic(trackItem)
+                        },
+                        onAddMusic = onAddMusic,
+                        onPickCopy = { if (trackItem != null) onPickCopy(trackItem) },
+                        modifier = Modifier
+                            .size(width = cardW, height = cardH)
+                            .offset(x = shiftX)
+                            .graphicsLayer {
+                                scaleX = scale
+                                scaleY = scale
+                                this.alpha = alpha
+                                rotationY = rotY
+                                cameraDistance = 12f * density
+                            }
                     )
                 }
             }
-            // Transport controls for the shared music queue.
-            Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
-                MusicRoundButton(Icons.Rounded.SkipPrevious, stringResource(R.string.music_previous), onPrev)
-                Surface(shape = CircleShape, color = MaterialTheme.colorScheme.primary, modifier = Modifier.size(46.dp).clickable { onTogglePlay() }) {
-                    Box(contentAlignment = Alignment.Center) {
+
+            Spacer(Modifier.height(18.dp))
+
+            // Floating Horizontal Translucent Glass Control Pill (matches reference image 1)
+            Surface(
+                shape = RoundedCornerShape(999.dp),
+                color = Color.White.copy(alpha = 0.16f),
+                border = BorderStroke(1.dp, Color.White.copy(alpha = 0.34f)),
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .widthIn(max = 560.dp)
+            ) {
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = 10.dp, vertical = 7.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(4.dp)
+                ) {
+                    IconButton(onClick = onPrev, modifier = Modifier.size(34.dp)) {
+                        Icon(Icons.Rounded.SkipPrevious, contentDescription = stringResource(R.string.music_previous), tint = Color.White, modifier = Modifier.size(22.dp))
+                    }
+                    IconButton(onClick = onTogglePlay, modifier = Modifier.size(36.dp)) {
                         Icon(
                             if (ui.isPlaying) Icons.Rounded.Pause else Icons.Rounded.PlayArrow,
                             contentDescription = stringResource(R.string.music_play_pause),
                             tint = Color.White,
-                            modifier = Modifier.size(26.dp)
+                            modifier = Modifier.size(25.dp)
                         )
                     }
-                }
-                MusicRoundButton(Icons.Rounded.SkipNext, stringResource(R.string.music_next), onNext)
-                val repeatLabel = when (ui.musicRepeat) {
-                    1 -> stringResource(R.string.music_repeat_all)
-                    2 -> stringResource(R.string.music_repeat_one)
-                    else -> stringResource(R.string.music_repeat_off)
-                }
-                Surface(
-                    shape = RoundedCornerShape(999.dp),
-                    color = if (ui.musicRepeat != 0) MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.7f) else Color.White.copy(alpha = 0.10f),
-                    border = BorderStroke(1.dp, Color.White.copy(alpha = 0.20f))
-                ) {
-                    Row(Modifier.clickable { onCycleRepeat() }.padding(horizontal = 9.dp, vertical = 6.dp), verticalAlignment = Alignment.CenterVertically) {
-                        Icon(Icons.Rounded.Repeat, contentDescription = stringResource(R.string.music_repeat), tint = Color.White, modifier = Modifier.size(16.dp))
-                        Spacer(Modifier.width(4.dp))
-                        Text(repeatLabel, color = Color.White, style = MaterialTheme.typography.labelSmall)
+                    IconButton(onClick = onNext, modifier = Modifier.size(34.dp)) {
+                        Icon(Icons.Rounded.SkipNext, contentDescription = stringResource(R.string.music_next), tint = Color.White, modifier = Modifier.size(22.dp))
                     }
-                }
-            }
-            // Labelled actions (add / paste / lyrics file / clear) never clip at 320 px.
-            Row(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) {
-                Surface(shape = RoundedCornerShape(999.dp), color = Color.White.copy(alpha = 0.12f), border = BorderStroke(1.dp, Color.White.copy(alpha = 0.24f))) {
-                    Row(Modifier.clickable { onAddMusic() }.padding(horizontal = 10.dp, vertical = 7.dp), verticalAlignment = Alignment.CenterVertically) {
-                        Icon(Icons.Rounded.Add, contentDescription = null, tint = MaterialTheme.colorScheme.primary, modifier = Modifier.size(17.dp))
-                        Spacer(Modifier.width(4.dp))
-                        Text(stringResource(R.string.music_add), color = Color.White, style = MaterialTheme.typography.labelSmall)
-                    }
-                }
-                MusicTextAction(Icons.Rounded.Edit, stringResource(R.string.lyrics_paste), onPasteLyrics)
-                MusicTextAction(Icons.Rounded.Notes, stringResource(R.string.lyrics_pick), onPickLyrics)
-                if (currentLyrics.isNotBlank()) {
-                    IconButton(onClick = onClearLyrics, modifier = Modifier.size(34.dp)) {
-                        Icon(Icons.Rounded.Close, contentDescription = stringResource(R.string.lyrics_clear), tint = Color.White.copy(alpha = 0.72f), modifier = Modifier.size(18.dp))
-                    }
-                }
-            }
-            // Music playlist (up to 10 tracks shared over the room).
-            Surface(
-                shape = RoundedCornerShape(18.dp),
-                color = Color.White.copy(alpha = 0.08f),
-                border = BorderStroke(1.dp, Color.White.copy(alpha = 0.20f)),
-                modifier = Modifier.fillMaxWidth().weight(0.42f, fill = false)
-            ) {
-                if (ui.musicTracks.isEmpty()) {
-                    Box(Modifier.fillMaxWidth().padding(12.dp), contentAlignment = Alignment.Center) {
-                        Text(stringResource(R.string.music_empty_room), color = Color.White.copy(alpha = 0.75f), style = MaterialTheme.typography.bodySmall)
-                    }
-                } else {
-                    LazyColumn(Modifier.fillMaxWidth().padding(6.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                        items(ui.musicTracks, key = { it.id }) { track ->
-                            val active = ui.currentTrackId == track.id
-                            Row(
-                                Modifier.fillMaxWidth().clip(RoundedCornerShape(12.dp))
-                                    .background(if (active) MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.55f) else Color.White.copy(alpha = 0.05f))
-                                    .clickable { onPlayMusic(track) }
-                                    .padding(horizontal = 8.dp, vertical = 6.dp),
-                                verticalAlignment = Alignment.CenterVertically
+
+                    // Embedded dark rounded mini-track pill inside the glass bar
+                    Surface(
+                        shape = RoundedCornerShape(14.dp),
+                        color = Color(0xFF151218).copy(alpha = 0.72f),
+                        border = BorderStroke(0.8.dp, Color.White.copy(alpha = 0.22f)),
+                        modifier = Modifier
+                            .weight(1f)
+                            .clip(RoundedCornerShape(14.dp))
+                            .clickable {
+                                if (current == null) onAddMusic()
+                                else if (current.isBoth && !current.isReady) onPickCopy(current)
+                                else onOpenMenu()
+                            }
+                    ) {
+                        Row(
+                            modifier = Modifier.padding(horizontal = 7.dp, vertical = 5.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(7.dp)
+                        ) {
+                            Box(
+                                modifier = Modifier
+                                    .size(30.dp)
+                                    .clip(RoundedCornerShape(8.dp))
+                                    .background(themeColor.copy(alpha = 0.45f)),
+                                contentAlignment = Alignment.Center
                             ) {
-                                Icon(
-                                    if (active && ui.isPlaying) Icons.Rounded.Pause else Icons.Rounded.PlayArrow,
-                                    contentDescription = null,
-                                    tint = MaterialTheme.colorScheme.primary,
-                                    modifier = Modifier.size(20.dp)
-                                )
-                                Spacer(Modifier.width(8.dp))
-                                Column(Modifier.weight(1f)) {
-                                    Text(track.title, color = Color.White, style = MaterialTheme.typography.bodySmall, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                                    val meta = listOfNotNull(
-                                        track.artist.takeIf { it.isNotBlank() },
-                                        track.uploader.takeIf { it.isNotBlank() },
-                                        track.durMs.takeIf { it > 0L }?.let { formatTimeMs(it) },
-                                        if (track.kind == "both") stringResource(R.string.music_kind_both) else null
-                                    ).joinToString(" · ")
-                                    if (meta.isNotBlank()) {
-                                        Text(meta, color = Color.White.copy(alpha = 0.65f), style = MaterialTheme.typography.labelSmall, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                                    }
-                                }
-                                if (track.isBoth && !track.isReady) {
-                                    Surface(
-                                        shape = RoundedCornerShape(999.dp),
-                                        color = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.8f),
-                                        modifier = Modifier.clickable { onPickCopy(track) }
-                                    ) {
-                                        Text(
-                                            stringResource(R.string.music_pick_copy),
-                                            color = Color.White,
-                                            style = MaterialTheme.typography.labelSmall,
-                                            modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp)
-                                        )
-                                    }
-                                    Spacer(Modifier.width(4.dp))
-                                }
-                                IconButton(onClick = { onDeleteMusic(track.id) }, modifier = Modifier.size(30.dp)) {
-                                    Icon(Icons.Rounded.DeleteOutline, contentDescription = stringResource(R.string.music_delete), tint = MaterialTheme.colorScheme.error, modifier = Modifier.size(17.dp))
+                                if (coverBitmap != null) {
+                                    Image(bitmap = coverBitmap.asImageBitmap(), contentDescription = null, contentScale = androidx.compose.ui.layout.ContentScale.Crop, modifier = Modifier.fillMaxSize())
+                                } else {
+                                    Icon(Icons.Rounded.MusicNote, contentDescription = null, tint = Color.White, modifier = Modifier.size(16.dp))
                                 }
                             }
+                            Column(Modifier.weight(1f)) {
+                                Text(
+                                    text = current?.title ?: stringResource(R.string.music_empty_room),
+                                    color = Color.White,
+                                    style = MaterialTheme.typography.labelSmall,
+                                    fontWeight = FontWeight.Bold,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis
+                                )
+                                Text(
+                                    text = current?.artist?.takeIf { it.isNotBlank() } ?: stringResource(R.string.music_room_add_hint),
+                                    color = Color.White.copy(alpha = 0.75f),
+                                    fontSize = 10.sp,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis
+                                )
+                            }
+                            Icon(Icons.Rounded.GraphicEq, contentDescription = null, tint = Color.White.copy(alpha = 0.85f), modifier = Modifier.size(16.dp))
+                            Icon(Icons.Rounded.MoreHoriz, contentDescription = null, tint = Color.White.copy(alpha = 0.85f), modifier = Modifier.size(16.dp))
                         }
+                    }
+
+                    IconButton(onClick = onCopyCode, modifier = Modifier.size(32.dp)) {
+                        Icon(Icons.Rounded.ContentCopy, contentDescription = stringResource(R.string.watch_copy), tint = Color.White, modifier = Modifier.size(18.dp))
+                    }
+                    IconButton(onClick = onAddMusic, modifier = Modifier.size(32.dp)) {
+                        Icon(Icons.Rounded.Add, contentDescription = stringResource(R.string.music_room_add_hint), tint = Color.White, modifier = Modifier.size(20.dp))
+                    }
+                    IconButton(onClick = onOpenPeople, modifier = Modifier.size(32.dp)) {
+                        Icon(Icons.Rounded.People, contentDescription = stringResource(R.string.watch_people_label), tint = Color.White, modifier = Modifier.size(18.dp))
                     }
                 }
             }
-            if (showLyrics) {
-                Surface(
-                    shape = RoundedCornerShape(18.dp),
-                    color = Color.White.copy(alpha = 0.09f),
-                    border = BorderStroke(1.dp, Color.White.copy(alpha = 0.22f)),
-                    modifier = Modifier.fillMaxWidth().weight(0.36f, fill = false)
+
+            // Ultra-thin synced seek bar tucked cleanly below the glass control pill.
+            if (current != null) {
+                val prog = if (ui.durationMs > 0L) (ui.positionMs.toFloat() / ui.durationMs.toFloat()).coerceIn(0f, 1f) else 0f
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .widthIn(max = 520.dp)
+                        .padding(top = 6.dp, start = 12.dp, end = 12.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)
                 ) {
-                    Column(
-                        modifier = Modifier.verticalScroll(rememberScrollState()).padding(horizontal = 16.dp, vertical = 12.dp),
-                        horizontalAlignment = Alignment.CenterHorizontally
+                    Text(formatTimeMs(ui.positionMs), color = Color.White.copy(alpha = 0.82f), fontSize = 10.sp)
+                    Slider(
+                        value = prog,
+                        onValueChange = { f -> if (ui.durationMs > 0L) onSeekTo((f * ui.durationMs).toLong()) },
+                        colors = SliderDefaults.colors(
+                            thumbColor = Color.White,
+                            activeTrackColor = Color.White,
+                            inactiveTrackColor = Color.White.copy(alpha = 0.28f)
+                        ),
+                        modifier = Modifier.weight(1f).height(20.dp)
+                    )
+                    Text(formatTimeMs(ui.durationMs), color = Color.White.copy(alpha = 0.82f), fontSize = 10.sp)
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun MusicCoverflowCard(
+    track: MusicTrackUi?,
+    isCenter: Boolean,
+    themeColor: Color,
+    onClick: () -> Unit,
+    onAddMusic: () -> Unit,
+    onPickCopy: () -> Unit,
+    modifier: Modifier = Modifier
+) {
+    val shape = RoundedCornerShape(22.dp)
+    val bmp = remember(track?.coverB64) {
+        track?.coverB64?.takeIf { it.isNotBlank() }?.let { raw ->
+            runCatching { android.util.Base64.decode(raw, android.util.Base64.DEFAULT) }
+                .getOrNull()?.let { bytes -> android.graphics.BitmapFactory.decodeByteArray(bytes, 0, bytes.size) }
+        }
+    }
+    Surface(
+        modifier = modifier.clip(shape).clickable(onClick = onClick),
+        shape = shape,
+        color = Color(0xFF201D24).copy(alpha = 0.55f),
+        border = BorderStroke(
+            width = if (isCenter) 1.3.dp else 0.9.dp,
+            color = if (isCenter) Color.White.copy(alpha = 0.55f) else Color.White.copy(alpha = 0.28f)
+        )
+    ) {
+        Box(Modifier.fillMaxSize()) {
+            if (bmp != null) {
+                Image(
+                    bitmap = bmp.asImageBitmap(),
+                    contentDescription = null,
+                    contentScale = androidx.compose.ui.layout.ContentScale.Crop,
+                    modifier = Modifier.fillMaxSize()
+                )
+            } else {
+                Box(
+                    Modifier
+                        .fillMaxSize()
+                        .background(
+                            Brush.linearGradient(
+                                listOf(themeColor.copy(alpha = 0.72f), Color(0xFF1D1828))
+                            )
+                        ),
+                    contentAlignment = Alignment.Center
+                ) {
+                    Icon(Icons.Rounded.MusicNote, contentDescription = null, tint = Color.White, modifier = Modifier.size(58.dp))
+                }
+            }
+
+            if (isCenter) {
+                Box(
+                    modifier = Modifier
+                        .align(Alignment.TopEnd)
+                        .padding(10.dp)
+                        .size(30.dp)
+                        .clip(CircleShape)
+                        .background(Color.Black.copy(alpha = 0.42f))
+                        .border(1.dp, Color.White.copy(alpha = 0.45f), CircleShape)
+                        .clickable(onClick = onAddMusic),
+                    contentAlignment = Alignment.Center
+                ) {
+                    Icon(Icons.Rounded.Add, contentDescription = stringResource(R.string.music_room_add_hint), tint = Color.White, modifier = Modifier.size(18.dp))
+                }
+            }
+
+            // Frosted bottom caption strip inside card (matches reference image 1).
+            Column(
+                modifier = Modifier
+                    .align(Alignment.BottomCenter)
+                    .fillMaxWidth()
+                    .background(
+                        Brush.verticalGradient(
+                            listOf(
+                                Color(0xFF282428).copy(alpha = 0.52f),
+                                Color(0xFF161318).copy(alpha = 0.86f)
+                            )
+                        )
+                    )
+                    .padding(horizontal = 12.dp, vertical = 10.dp),
+                horizontalAlignment = Alignment.CenterHorizontally
+            ) {
+                Text(
+                    text = track?.title ?: stringResource(R.string.music_empty_room),
+                    color = Color.White,
+                    style = MaterialTheme.typography.titleSmall,
+                    fontWeight = FontWeight.Bold,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                    textAlign = TextAlign.Center
+                )
+                Text(
+                    text = track?.artist?.takeIf { it.isNotBlank() } ?: stringResource(R.string.music_room_add_hint),
+                    color = Color.White.copy(alpha = 0.78f),
+                    style = MaterialTheme.typography.labelSmall,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                    textAlign = TextAlign.Center
+                )
+                if (isCenter && track != null && track.isBoth && !track.isReady) {
+                    Spacer(Modifier.height(6.dp))
+                    Surface(
+                        shape = RoundedCornerShape(999.dp),
+                        color = themeColor.copy(alpha = 0.86f),
+                        modifier = Modifier.clickable(onClick = onPickCopy)
                     ) {
-                        if (currentLyrics.isNotBlank()) {
-                            Text(
-                                text = ui.musicLyricsTitle[lyricsKey]?.takeIf { it.isNotBlank() }
-                                    ?: ui.musicLyricsTitle["_global"] ?: ui.lyricsTitle,
-                                color = Color.White.copy(alpha = 0.7f),
-                                style = MaterialTheme.typography.labelMedium
-                            )
-                            Spacer(Modifier.height(4.dp))
-                            Text(
-                                text = currentLyrics,
-                                color = Color.White,
-                                fontFamily = VazirFamily,
-                                style = MaterialTheme.typography.bodyLarge.copy(fontFamily = VazirFamily, lineHeight = 30.sp),
-                                textAlign = TextAlign.Center
-                            )
-                        } else {
-                            Text(stringResource(R.string.lyrics_none), color = Color.White.copy(alpha = 0.65f), style = MaterialTheme.typography.bodySmall)
-                        }
+                        Text(
+                            text = stringResource(R.string.music_pick_copy),
+                            color = Color.White,
+                            style = MaterialTheme.typography.labelSmall,
+                            modifier = Modifier.padding(horizontal = 12.dp, vertical = 4.dp)
+                        )
                     }
                 }
             }
@@ -3191,121 +3362,125 @@ private fun SubtitleDialog(
                     style = MaterialTheme.typography.titleSmall,
                     fontWeight = FontWeight.Bold
                 )
+                val themeColor = MaterialTheme.colorScheme.primary
+                val sliderColors = SliderDefaults.colors(
+                    thumbColor = Color.White,
+                    activeTrackColor = themeColor,
+                    inactiveTrackColor = Color.White.copy(alpha = 0.24f)
+                )
                 Text(
                     text = stringResource(R.string.subtitle_size) + "  " + ui.subtitleSizeSp.toInt(),
-                    style = MaterialTheme.typography.labelMedium
+                    style = MaterialTheme.typography.labelMedium,
+                    color = Color.White
                 )
                 Slider(
                     value = ui.subtitleSizeSp,
                     onValueChange = { onSetSize(it) },
                     valueRange = 10f..40f,
-                    modifier = Modifier.fillMaxWidth()
+                    colors = sliderColors,
+                    modifier = Modifier.fillMaxWidth().height(26.dp)
                 )
                 Text(
                     text = stringResource(R.string.subtitle_line_spacing) + "  " + String.format("%.1f", ui.subtitleLineSpacing),
-                    style = MaterialTheme.typography.labelMedium
+                    style = MaterialTheme.typography.labelMedium,
+                    color = Color.White
                 )
                 Slider(
                     value = ui.subtitleLineSpacing,
                     onValueChange = { onSetLine(it) },
                     valueRange = 0.9f..2.5f,
-                    modifier = Modifier.fillMaxWidth()
+                    colors = sliderColors,
+                    modifier = Modifier.fillMaxWidth().height(26.dp)
                 )
                 Text(
                     text = stringResource(R.string.subtitle_bg),
-                    style = MaterialTheme.typography.labelMedium
+                    style = MaterialTheme.typography.labelMedium,
+                    color = Color.White
                 )
-                val bgOptions = listOf(
-                    0x00000000 to R.string.subtitle_bg_none,
-                    0xCC000000.toInt() to R.string.subtitle_bg_black,
-                    0xCC4C1D95.toInt() to R.string.subtitle_bg_purple,
-                    0xCCB45309.toInt() to R.string.subtitle_bg_yellow,
-                    0xCC1D4ED8.toInt() to R.string.subtitle_bg_blue,
-                    0xCCB91C1C.toInt() to R.string.subtitle_color_red,
-                    0xCC15803D.toInt() to R.string.subtitle_color_green
+                // Color circles ONLY (no text labels).
+                val bgColors = listOf(
+                    0x00000000,
+                    0xCC000000.toInt(),
+                    0xCC4C1D95.toInt(),
+                    0xCCB45309.toInt(),
+                    0xCC1D4ED8.toInt(),
+                    0xCCB91C1C.toInt(),
+                    0xCC15803D.toInt()
                 )
                 androidx.compose.foundation.layout.FlowRow(
-                    horizontalArrangement = Arrangement.spacedBy(6.dp),
-                    verticalArrangement = Arrangement.spacedBy(6.dp),
+                    horizontalArrangement = Arrangement.spacedBy(10.dp),
+                    verticalArrangement = Arrangement.spacedBy(10.dp),
                     modifier = Modifier.fillMaxWidth()
                 ) {
-                    bgOptions.forEach { (argb, labelRes) ->
+                    bgColors.forEach { argb ->
                         val selectedBg = ui.subtitleBgArgb == argb
-                        Surface(
-                            shape = RoundedCornerShape(999.dp),
-                            color = if (selectedBg) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.5f),
-                            contentColor = if (selectedBg) MaterialTheme.colorScheme.onPrimary else MaterialTheme.colorScheme.onSurface,
+                        Box(
                             modifier = Modifier
-                                .clip(RoundedCornerShape(999.dp))
-                                .clickable { onSetBg(argb) }
+                                .size(30.dp)
+                                .clip(CircleShape)
+                                .background(if (argb == 0) Color.Transparent else Color(argb))
+                                .border(
+                                    width = if (selectedBg) 2.5.dp else 1.2.dp,
+                                    color = if (selectedBg) Color.White else themeColor.copy(alpha = 0.72f),
+                                    shape = CircleShape
+                                )
+                                .clickable { onSetBg(argb) },
+                            contentAlignment = Alignment.Center
                         ) {
-                            Text(
-                                text = stringResource(labelRes),
-                                style = MaterialTheme.typography.labelSmall,
-                                fontWeight = FontWeight.SemiBold,
-                                modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp)
-                            )
+                            if (argb == 0) {
+                                Icon(Icons.Rounded.Close, contentDescription = null, tint = Color.White, modifier = Modifier.size(16.dp))
+                            }
                         }
                     }
                 }
                 Text(
                     text = stringResource(R.string.subtitle_opacity) + "  " + (ui.subtitleOpacity * 100).toInt() + "٪",
-                    style = MaterialTheme.typography.labelMedium
+                    style = MaterialTheme.typography.labelMedium,
+                    color = Color.White
                 )
                 Slider(
                     value = ui.subtitleOpacity,
                     onValueChange = { onSetOpacity(it) },
                     valueRange = 0f..1f,
-                    modifier = Modifier.fillMaxWidth()
+                    colors = sliderColors,
+                    modifier = Modifier.fillMaxWidth().height(26.dp)
                 )
                 Text(
                     text = stringResource(R.string.subtitle_text_color),
-                    style = MaterialTheme.typography.labelMedium
+                    style = MaterialTheme.typography.labelMedium,
+                    color = Color.White
                 )
-                val textOptions = listOf(
-                    0xFFFFFFFF.toInt() to R.string.subtitle_color_white,
-                    0xFFFFFF00.toInt() to R.string.subtitle_color_yellow,
-                    0xFF22D3EE.toInt() to R.string.subtitle_color_cyan,
-                    0xFF4ADE80.toInt() to R.string.subtitle_color_green,
-                    0xFFFB923C.toInt() to R.string.subtitle_color_orange,
-                    0xFFF472B6.toInt() to R.string.subtitle_color_pink,
-                    0xFFEF4444.toInt() to R.string.subtitle_color_red,
-                    0xFF60A5FA.toInt() to R.string.subtitle_color_blue,
-                    0xFFA855F7.toInt() to R.string.subtitle_color_purple
+                // Color circles ONLY (no text labels).
+                val textColors = listOf(
+                    0xFFFFFFFF.toInt(),
+                    0xFFFFFF00.toInt(),
+                    0xFF22D3EE.toInt(),
+                    0xFF4ADE80.toInt(),
+                    0xFFFB923C.toInt(),
+                    0xFFF472B6.toInt(),
+                    0xFFEF4444.toInt(),
+                    0xFF60A5FA.toInt(),
+                    0xFFA855F7.toInt()
                 )
                 androidx.compose.foundation.layout.FlowRow(
-                    horizontalArrangement = Arrangement.spacedBy(6.dp),
-                    verticalArrangement = Arrangement.spacedBy(6.dp),
+                    horizontalArrangement = Arrangement.spacedBy(10.dp),
+                    verticalArrangement = Arrangement.spacedBy(10.dp),
                     modifier = Modifier.fillMaxWidth()
                 ) {
-                    textOptions.forEach { (argb, labelRes) ->
+                    textColors.forEach { argb ->
                         val selectedColor = ui.subtitleTextArgb == argb
-                        Surface(
-                            shape = RoundedCornerShape(999.dp),
-                            color = if (selectedColor) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.5f),
-                            contentColor = if (selectedColor) MaterialTheme.colorScheme.onPrimary else MaterialTheme.colorScheme.onSurface,
+                        Box(
                             modifier = Modifier
-                                .clip(RoundedCornerShape(999.dp))
+                                .size(30.dp)
+                                .clip(CircleShape)
+                                .background(Color(argb))
+                                .border(
+                                    width = if (selectedColor) 2.5.dp else 1.2.dp,
+                                    color = if (selectedColor) Color.White else Color.Black.copy(alpha = 0.45f),
+                                    shape = CircleShape
+                                )
                                 .clickable { onSetTextColor(argb) }
-                        ) {
-                            Row(
-                                modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp),
-                                verticalAlignment = Alignment.CenterVertically
-                            ) {
-                                Box(
-                                    modifier = Modifier
-                                        .size(12.dp)
-                                        .clip(CircleShape)
-                                        .background(Color(argb))
-                                )
-                                Spacer(Modifier.width(6.dp))
-                                Text(
-                                    text = stringResource(labelRes),
-                                    style = MaterialTheme.typography.labelSmall,
-                                    fontWeight = FontWeight.SemiBold
-                                )
-                            }
-                        }
+                        )
                     }
                 }
                 Row(
@@ -3315,6 +3490,7 @@ private fun SubtitleDialog(
                     Text(
                         text = stringResource(R.string.subtitle_bold),
                         style = MaterialTheme.typography.labelMedium,
+                        color = Color.White,
                         modifier = Modifier.weight(1f)
                     )
                     Switch(checked = ui.subtitleBold, onCheckedChange = { onSetBold(it) })
@@ -3322,7 +3498,7 @@ private fun SubtitleDialog(
             }
         },
         confirmButton = {
-            TextButton(onClick = onDismiss) { Text(stringResource(R.string.watch_ok)) }
+            TextButton(onClick = onDismiss) { Text(stringResource(R.string.watch_ok), color = Color.White) }
         }
     )
 }

@@ -487,7 +487,7 @@ ipcMain.on('app:notify', (_e, { title, body }) => {
 
 ipcMain.handle('app:openTelegram', async (_e, text) => {
   try {
-    const url = 'https://t.me/famo2004' + (text ? '?text=' + encodeURIComponent(text) : '');
+    const url = 'https://t.me/faamo_bot' + (text ? '?text=' + encodeURIComponent(text) : '');
     await shell.openExternal(url);
     return true;
   } catch (_) {

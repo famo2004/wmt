@@ -20,7 +20,7 @@
     <header class="home-header">
       <div class="logo">
         <img src="assets/icon-192.png" alt="WMT" class="logo-img">
-        <div><h1>WMT</h1><p>تماشای فیلم با هم</p></div>
+        <div><h1>WMT</h1></div>
       </div>
       <select id="theme-select" class="theme-select" aria-label="انتخاب تم"></select>
     </header>
@@ -70,8 +70,8 @@
 
     <div id="tab-support" class="tab-pane hidden">
       <div class="card">
-        <div class="card-head"><div><h3>پشتیبانی</h3></div></div>
-        <button id="btn-tg-support" class="btn primary big">تلگرام @famo2004</button>
+        <div class="card-head"><div><h3>پشتیبانی</h3><p>پیام شما به ربات تلگرام @faamo_bot ارسال می‌شود و در اسرع وقت رسیدگی خواهد شد.</p></div></div>
+        <button id="btn-tg-support" class="btn primary big">تلگرام @faamo_bot</button>
       </div>
       <div class="card">
         <div class="card-head"><div><h3>دانلود نسخه‌ها</h3></div></div>
@@ -235,6 +235,12 @@
 
   <div id="dialog-subs" class="modal hidden"><div class="modal-box">
     <h3>زیرنویس</h3>
+    <div id="subs-embedded-wrap" style="margin-bottom:10px;">
+      <div class="muted small" style="margin-bottom:6px;">زیرنویس‌های داخل فیلم:</div>
+      <div id="subs-embedded-list" style="display:flex;flex-wrap:wrap;gap:6px;"></div>
+      <div id="subs-embedded-note" class="muted small" style="margin-top:6px;line-height:1.5;"></div>
+    </div>
+    <div class="divider"></div>
     <div id="subs-state" class="muted small">زیرنویسی اضافه نشده.</div>
     <input id="subs-file" class="input file-input" type="file" accept=".srt,.vtt,text/vtt">
     <button id="subs-remove" class="btn ghost small">حذف زیرنویس</button>
@@ -310,8 +316,9 @@
 
 <input id="music-copy-input" type="file" accept="audio/*" class="hidden">
 <script src="subtitles.js?v=2"></script>
+<script src="embedded-subs.js?v=1"></script>
 <script src="core.js?v=1"></script>
 <script src="room.js?v=10"></script>
-<script src="app.js?v=11"></script>
+<script src="app.js?v=12"></script>
 </body>
 </html>

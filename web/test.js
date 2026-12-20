@@ -112,16 +112,14 @@ function contrast(a, b) {
   assert.ok(Buffer.byteLength(S.normalizeLyrics(persianHuge), 'utf8') <= 50 * 1024);
   assert.ok(S.normalizeLyrics(persianHuge).length > 0);
 
-  // ---- design tokens: 3 dark + 3 light + WCAG AA ----
+  // ---- design tokens: 6 color themes + WCAG AA ----
   const tokens = JSON.parse(fs.readFileSync(path.join(__dirname, '..', 'design', 'tokens.json'), 'utf8'));
-  const darks = tokens.themes.filter(t => t.dark), lights = tokens.themes.filter(t => !t.dark);
-  assert.ok(darks.length >= 3, 'need at least 3 dark themes');
-  assert.ok(lights.length >= 3, 'need at least 3 light themes');
+  assert.ok(tokens.themes.length >= 6, 'need at least 6 themes');
   const pairs = [
     ['onSurface', 'background', 4.5], ['onSurface', 'surface', 4.5],
     ['onSurfaceVariant', 'background', 4.5], ['onSurfaceVariant', 'surface', 4.5],
     ['onPrimary', 'primary', 4.5], ['onSecondary', 'secondary', 4.5], ['onAccent', 'accent', 4.5],
-    ['primary', 'surface', 3.0], ['error', 'surface', 3.0]
+    ['accent', 'surface', 3.0], ['error', 'surface', 3.0]
   ];
   for (const t of tokens.themes) {
     for (const [fg, bg, min] of pairs) {

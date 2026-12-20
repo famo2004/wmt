@@ -50,17 +50,19 @@ fun AppRoot() {
     val prefs = remember(baseContext) {
         baseContext.applicationContext.getSharedPreferences("hampardeh_prefs", Context.MODE_PRIVATE)
     }
-    var lang by remember { mutableStateOf(prefs.getString("lang", "fa") ?: "fa") }
+    val lang = remember { mutableStateOf(prefs.getString("lang", "fa") ?: "fa") }
+    var currentLang by lang
     // Track the live system configuration so rotation / resize updates Compose layouts.
     val systemConfig = LocalConfiguration.current
-    val config = remember(lang, systemConfig) {
+    val config = remember(currentLang, systemConfig) {
+        val locale = Locale.forLanguageTag(currentLang)
+        Locale.setDefault(locale)
         Configuration(systemConfig).apply {
-            val locale = Locale.forLanguageTag(lang)
             setLocale(locale)
             setLayoutDirection(locale)
         }
     }
-    val localizedContext = remember(lang, baseContext, config) {
+    val localizedContext = remember(currentLang, baseContext, config) {
         baseContext.createConfigurationContext(config)
     }
 
@@ -77,22 +79,36 @@ fun AppRoot() {
         }
     }
 
-    var themeId by remember { mutableStateOf(normalizeThemeId(prefs.getInt("theme_id", 0))) }
+    // Clear legacy theme setting once so the new 6 color themes start cleanly.
+    var themeId by remember {
+        if (prefs.contains("theme_id")) {
+            prefs.edit().remove("theme_id").putInt("theme_id_v2", 0).apply()
+        }
+        mutableStateOf(normalizeThemeId(prefs.getInt("theme_id_v2", 0)))
+    }
     val savedScreen = prefs.getString("last_screen", "tabs") ?: "tabs"
     var screen by remember { mutableStateOf(if (savedScreen == "support") Screen.Support else Screen.Tabs) }
     var tab by remember { mutableStateOf(prefs.getInt("last_tab", 0).let { if (it in 0..2) it else 0 }) }
     var tabHistory by remember { mutableStateOf(listOf<Int>()) }
     var roomVm by remember { mutableStateOf<WatchViewModel?>(null) }
-    val direction = if (AppLanguages.isRtl(lang)) LayoutDirection.Rtl else LayoutDirection.Ltr
+    val direction = if (AppLanguages.isRtl(currentLang)) LayoutDirection.Rtl else LayoutDirection.Ltr
+    val mainActivity = baseContext as? com.famo2004.hampardeh.MainActivity
+
+    // Ensure PiP auto-enter is strictly disabled whenever outside a room.
+    LaunchedEffect(roomVm) {
+        if (roomVm == null) {
+            mainActivity?.disablePipAutoEnter()
+        }
+    }
 
     val closeRoom: () -> Unit = {
+        mainActivity?.disablePipAutoEnter()
         runCatching { roomVm?.close() }
         roomVm = null
         screen = Screen.Tabs
         tab = 0
         tabHistory = emptyList()
     }
-    val mainActivity = baseContext as? com.famo2004.hampardeh.MainActivity
     val musicRequest = mainActivity?.openMusicSignal?.intValue ?: 0
     LaunchedEffect(musicRequest) {
         if (musicRequest > 0) {
@@ -122,8 +138,10 @@ fun AppRoot() {
         if (tabHistory.isNotEmpty()) {
             tab = tabHistory.last()
             tabHistory = tabHistory.dropLast(1)
+            prefs.edit().putInt("last_tab", tab).apply()
         } else if (tab != 0) {
             tab = 0
+            prefs.edit().putInt("last_tab", 0).apply()
         }
     }
 
@@ -137,7 +155,8 @@ fun AppRoot() {
                     if (vm == null && !code.isNullOrBlank()) {
                         act.alarmRoomCode = null
                         val name = prefs.getString("display_name", "") ?: ""
-                        openWatch(WatchConfig(mode = com.famo2004.hampardeh.ui.watch.WatchMode.ONLINE_GUEST, roomCode = code, displayName = name.ifBlank { "کاربر" }))
+                        val fallback = localizedContext.getString(com.famo2004.hampardeh.R.string.member_guest)
+                        openWatch(WatchConfig(mode = com.famo2004.hampardeh.ui.watch.WatchMode.ONLINE_GUEST, roomCode = code, displayName = name.ifBlank { fallback }))
                     }
                 }
                 if (vm != null) {
@@ -145,25 +164,32 @@ fun AppRoot() {
                 } else {
                     when (screen) {
                         Screen.Tabs -> MainTabs(
-                            lang = lang,
+                            lang = currentLang,
                             tab = tab,
                             onTabSelected = selectTab,
                             onBack = backInTabs,
                             onSetLang = { next ->
                                 prefs.edit().putString("lang", next).apply()
-                                lang = next
+                                currentLang = next
                             },
                             onToggleLang = {
-                                val next = if (lang == "fa") "en" else "fa"
+                                val next = if (currentLang == "fa") "en" else "fa"
                                 prefs.edit().putString("lang", next).apply()
-                                lang = next
+                                currentLang = next
                             },
                             onOpenWatch = openWatch,
                             onOpenSupport = { screen = Screen.Support; prefs.edit().putString("last_screen", "support").apply() },
                             themeId = themeId,
-                            onSetTheme = { id -> prefs.edit().putInt("theme_id", id).apply(); themeId = id }
+                            onSetTheme = { id ->
+                                val clean = normalizeThemeId(id)
+                                prefs.edit().putInt("theme_id_v2", clean).apply()
+                                themeId = clean
+                            }
                         )
-                        Screen.Support -> SupportScreen(onBack = { screen = Screen.Tabs; prefs.edit().putString("last_screen", "tabs").apply() })
+                        Screen.Support -> SupportScreen(onBack = {
+                            screen = Screen.Tabs
+                            prefs.edit().putString("last_screen", "tabs").apply()
+                        })
                     }
                 }
             }

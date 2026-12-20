@@ -29,7 +29,21 @@ class MainActivity : ComponentActivity() {
         readAlarmIntent(intent)
         readMusicIntent(intent)
         handlePipIntent(intent)
+        disablePipAutoEnter()
         setContent { AppRoot() }
+    }
+
+    fun disablePipAutoEnter() {
+        onUserLeave = null
+        if (android.os.Build.VERSION.SDK_INT >= 31) {
+            runCatching {
+                setPictureInPictureParams(
+                    android.app.PictureInPictureParams.Builder()
+                        .setAutoEnterEnabled(false)
+                        .build()
+                )
+            }
+        }
     }
 
     override fun onNewIntent(intent: Intent) {

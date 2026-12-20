@@ -2,22 +2,37 @@
 (function () {
   'use strict';
 
-  // Final web theme set: Logo Dark (default), Logo Light + Auto (system). Old theme ids migrate to logo-dark.
+  // Web themes: 6 color themes + renamed Dark/Light (تیره/روشن) + Auto.
   const WMT_THEMES = [
-    { id: 'logo-dark', name: 'لوگو تیره' },
-    { id: 'logo-light', name: 'لوگو روشن' },
+    { id: 'purple', name: 'بنفش' },
+    { id: 'green', name: 'سبز' },
+    { id: 'orange', name: 'نارنجی' },
+    { id: 'pink', name: 'صورتی' },
+    { id: 'blue', name: 'آبی' },
+    { id: 'yellow', name: 'زرد' },
+    { id: 'dark', name: 'تیره' },
+    { id: 'light', name: 'روشن' },
     { id: 'auto', name: 'خودکار (هماهنگ با سیستم)' }
   ];
-  const WEB_THEME_IDS = ['logo-dark', 'logo-light', 'auto'];
+  const WEB_THEME_IDS = WMT_THEMES.map(t => t.id);
+  const WEB_THEME_COLORS = {
+    purple: '#140C22', green: '#0C160D', orange: '#1A0F04', pink: '#1A0B14',
+    blue: '#0A1224', yellow: '#1A1604', dark: '#0B0B14', light: '#F3F2FF'
+  };
+  function migrateThemeId(id) {
+    if (id === 'logo-dark') return 'dark';
+    if (id === 'logo-light') return 'light';
+    return WEB_THEME_IDS.indexOf(id) >= 0 ? id : 'purple';
+  }
   function applyTheme(id) {
-    if (WEB_THEME_IDS.indexOf(id) < 0) id = 'logo-dark';
+    id = migrateThemeId(id);
     const resolved = id === 'auto'
-      ? ((window.matchMedia && window.matchMedia('(prefers-color-scheme: light)').matches) ? 'logo-light' : 'logo-dark')
+      ? ((window.matchMedia && window.matchMedia('(prefers-color-scheme: light)').matches) ? 'light' : 'dark')
       : id;
     document.documentElement.setAttribute('data-theme', resolved);
-    document.documentElement.setAttribute('data-mode', resolved === 'logo-light' ? 'light' : 'dark');
+    document.documentElement.setAttribute('data-mode', resolved === 'light' ? 'light' : 'dark');
     const themeColor = document.querySelector('meta[name="theme-color"]');
-    if (themeColor) themeColor.setAttribute('content', resolved === 'logo-light' ? '#F3F2FF' : '#0B0B24');
+    if (themeColor) themeColor.setAttribute('content', WEB_THEME_COLORS[resolved] || '#140C22');
     const sel = $('theme-select');
     if (sel) sel.value = id;
     try { localStorage.setItem('wmt_theme', id); } catch (_) {}
@@ -32,12 +47,13 @@
       }
       sel.addEventListener('change', () => applyTheme(sel.value));
     }
-    let saved = 'logo-dark';
-    try { saved = localStorage.getItem('wmt_theme') || 'logo-dark'; } catch (_) {}
-    if (WEB_THEME_IDS.indexOf(saved) < 0) saved = 'logo-dark';
+    let saved = 'purple';
+    try { saved = localStorage.getItem('wmt_theme_v2') || migrateThemeId(localStorage.getItem('wmt_theme') || 'purple'); } catch (_) {}
+    saved = migrateThemeId(saved);
+    try { localStorage.setItem('wmt_theme_v2', saved); localStorage.removeItem('wmt_theme'); } catch (_) {}
     applyTheme(saved);
     if (window.matchMedia) {
-      try { window.matchMedia('(prefers-color-scheme: light)').addEventListener('change', () => { if ((localStorage.getItem('wmt_theme') || 'logo-dark') === 'auto') applyTheme('auto'); }); } catch (_) {}
+      try { window.matchMedia('(prefers-color-scheme: light)').addEventListener('change', () => { if ((localStorage.getItem('wmt_theme_v2') || 'purple') === 'auto') applyTheme('auto'); }); } catch (_) {}
     }
   }
   const $ = (id) => document.getElementById(id);
@@ -88,6 +104,11 @@
     lastTickAt: 0,
     externalSub: null,
     subtitlesOff: false,
+    selectedEmbeddedTrack: -1,
+    extractedSubs: null,
+    selectedExtractedTrack: -1,
+    extractAbort: null,
+    localCopyFile: null,
     controlsVisible: true,
     controlsTimer: null,
     subSize: Number(localStorage.getItem('wmt_sub_size') || 20),
@@ -239,6 +260,133 @@
     else { renderMusicPanel(); updateControls(); }
   });
 
+  function embeddedSubtitleTracks() {
+    const out = [];
+    try {
+      const tracks = video.textTracks;
+      if (tracks) {
+        for (let i = 0; i < tracks.length; i++) {
+          const t = tracks[i];
+          if (t.kind === 'subtitles' || t.kind === 'captions') out.push({ index: i, track: t });
+        }
+      }
+    } catch (_) {}
+    return out;
+  }
+  function pickPreferredExtractedTrack(tracks) {
+    const textOnly = (tracks || []).filter(t => t && t.isText);
+    if (!textOnly.length) return -1;
+    if (state.selectedExtractedTrack > 0 && textOnly.some(t => t.trackNumber === state.selectedExtractedTrack)) {
+      return state.selectedExtractedTrack;
+    }
+    const fa = textOnly.find(t => {
+      const lang = String(t.language || '').toLowerCase();
+      const name = String(t.name || '').toLowerCase();
+      return /^(fa|per|fas)$/.test(lang) || /farsi|persian|فارسی/.test(name);
+    });
+    if (fa) return fa.trackNumber;
+    const en = textOnly.find(t => {
+      const lang = String(t.language || '').toLowerCase();
+      const name = String(t.name || '').toLowerCase();
+      return /^(en|eng)$/.test(lang) || /english|انگلیسی/.test(name);
+    });
+    if (en) return en.trackNumber;
+    return textOnly[0].trackNumber;
+  }
+  function stopEmbeddedSubExtraction() {
+    if (state.extractAbort) {
+      try { state.extractAbort.abort(); } catch (_) {}
+      state.extractAbort = null;
+    }
+  }
+  function startEmbeddedSubExtraction(file, url) {
+    stopEmbeddedSubExtraction();
+    state.extractedSubs = null;
+    state.selectedExtractedTrack = -1;
+    if (isMusicRoom() || !window.WMEmbeddedSubs) return;
+    const isHls = url && /\.m3u8(\?|$)/i.test(url);
+    if (!file && (!url || isHls || !/^https?:\/\//i.test(url))) return;
+    const ctrl = typeof AbortController === 'function' ? new AbortController() : null;
+    state.extractAbort = ctrl;
+    state.extractedSubs = { format: '', tracks: [], cuesByTrack: {}, scanning: true, done: false, progress: 0, count: 0 };
+    if (document.getElementById('dialog-subs') && !document.getElementById('dialog-subs').classList.contains('hidden')) {
+      renderSubsDialog();
+    }
+    const refreshDialog = () => {
+      if (document.getElementById('dialog-subs') && !document.getElementById('dialog-subs').classList.contains('hidden')) {
+        renderSubsDialog();
+      }
+    };
+    const opts = {
+      signal: ctrl ? ctrl.signal : undefined,
+      onTracks: (info) => {
+        if (state.extractAbort !== ctrl) return;
+        state.extractedSubs = {
+          format: info.format,
+          tracks: info.tracks || [],
+          cuesByTrack: info.cuesByTrack || {},
+          scanning: true,
+          done: false,
+          progress: 0,
+          count: 0
+        };
+        refreshDialog();
+      },
+      onProgress: (info) => {
+        if (state.extractAbort !== ctrl) return;
+        state.extractedSubs = {
+          format: info.format,
+          tracks: info.tracks || [],
+          cuesByTrack: info.cuesByTrack || {},
+          scanning: true,
+          done: false,
+          progress: info.progress || 0,
+          count: info.count || 0
+        };
+        updateSubtitleOverlay();
+        refreshDialog();
+      }
+    };
+    const promise = file
+      ? window.WMEmbeddedSubs.extractFromFile(file, opts)
+      : window.WMEmbeddedSubs.extractFromUrl(url, opts);
+    Promise.resolve(promise).then((res) => {
+      if (state.extractAbort !== ctrl) return;
+      if (res && !res.cancelled) {
+        state.extractedSubs = {
+          format: res.format || '',
+          tracks: res.tracks || [],
+          cuesByTrack: res.cuesByTrack || {},
+          scanning: false,
+          done: !!res.done,
+          partial: !!res.partial,
+          progress: 1,
+          count: res.count || 0
+        };
+      } else {
+        state.extractedSubs = { format: '', tracks: [], cuesByTrack: {}, scanning: false, done: true, progress: 1, count: 0 };
+      }
+      state.extractAbort = null;
+      updateSubtitleOverlay();
+      refreshDialog();
+    }).catch(() => {
+      if (state.extractAbort !== ctrl) return;
+      state.extractedSubs = { format: '', tracks: [], cuesByTrack: {}, scanning: false, done: true, progress: 1, count: 0 };
+      state.extractAbort = null;
+      refreshDialog();
+    });
+  }
+  function pickPreferredEmbeddedTrack(list) {
+    if (!list.length) return -1;
+    if (state.selectedEmbeddedTrack >= 0 && list.some(x => x.index === state.selectedEmbeddedTrack)) {
+      return state.selectedEmbeddedTrack;
+    }
+    const fa = list.find(x => /^(fa|per|fas)$/i.test(String(x.track.language || '').trim()));
+    if (fa) return fa.index;
+    const en = list.find(x => /^(en|eng)$/i.test(String(x.track.language || '').trim()));
+    if (en) return en.index;
+    return list[0].index;
+  }
   function resetSubtitleTrack() {
     try {
       const tracks = video.textTracks;
@@ -246,23 +394,39 @@
         if (tracks[i].kind === 'subtitles' || tracks[i].kind === 'captions') tracks[i].mode = 'disabled';
       }
     } catch (_) {}
+    if (hls) { try { hls.subtitleTrack = -1; } catch (_) {} }
   }
   function applyActiveSubtitle() {
     // External subtitles are rendered by our own overlay (not native <track>).
     try {
-      const tracks = video.textTracks;
-      if (tracks) {
-        for (let i = 0; i < tracks.length; i++) {
-          const t = tracks[i];
-          if (t.kind === 'subtitles' || t.kind === 'captions') {
-            const showEmbedded = !state.externalSub && !state.subtitlesOff;
-            t.mode = showEmbedded ? 'showing' : 'disabled';
-          }
+      const list = embeddedSubtitleTracks();
+      const target = (!state.externalSub && !state.subtitlesOff) ? pickPreferredEmbeddedTrack(list) : -1;
+      for (const item of list) {
+        item.track.mode = (item.index === target) ? 'showing' : 'disabled';
+      }
+      if (hls && Array.isArray(hls.subtitleTracks) && hls.subtitleTracks.length > 0) {
+        if (!state.externalSub && !state.subtitlesOff) {
+          let hIdx = hls.subtitleTracks.findIndex(t => /^(fa|per|fas)$/i.test(String(t.lang || '').trim()));
+          if (hIdx < 0) hIdx = hls.subtitleTracks.findIndex(t => /^(en|eng)$/i.test(String(t.lang || '').trim()));
+          if (hIdx < 0) hIdx = 0;
+          if (hls.subtitleTrack !== hIdx) hls.subtitleTrack = hIdx;
+        } else {
+          hls.subtitleTrack = -1;
         }
       }
     } catch (_) {}
     updateSubtitleOverlay();
+    if (document.getElementById('dialog-subs') && !document.getElementById('dialog-subs').classList.contains('hidden')) {
+      renderSubsDialog();
+    }
   }
+  try {
+    if (video.textTracks && typeof video.textTracks.addEventListener === 'function') {
+      video.textTracks.addEventListener('addtrack', () => applyActiveSubtitle());
+      video.textTracks.addEventListener('removetrack', () => applyActiveSubtitle());
+      video.textTracks.addEventListener('change', () => updateSubtitleOverlay());
+    }
+  } catch (_) {}
   function loadHlsIfNeeded(url) {
     return new Promise((resolve) => {
       if (!/\.m3u8(\?|$)/i.test(url)) return resolve(false);
@@ -316,12 +480,17 @@
     if (!url) return;
     state.source = { kind: src.kind || 'url', url: (src.kind === 'both' && isMusicRoom()) ? (src.url || '') : (src.url || url), title: dispTitle, trackId: src.trackId || '', fp: src.fp || null };
     state.loaded = true;
+    state.selectedEmbeddedTrack = -1;
+    state.selectedExtractedTrack = -1;
+    stopEmbeddedSubExtraction();
     destroyHls();
     pauseVideo();
     if (/\.m3u8(\?|$)/i.test(url)) {
       const ok = await loadHlsIfNeeded(url);
       if (ok) {
-        hls = new window.Hls();
+        hls = new window.Hls({ enableWebVTT: true, renderTextTracksNatively: true });
+        hls.on(window.Hls.Events.SUBTITLE_TRACKS_UPDATED, () => applyActiveSubtitle());
+        hls.on(window.Hls.Events.MANIFEST_PARSED, () => applyActiveSubtitle());
         hls.loadSource(url);
         hls.attachMedia(video);
       } else {
@@ -330,6 +499,10 @@
     } else {
       video.src = url;
       video.load();
+      if (!isMusicRoom()) {
+        const useFile = (localUrl || /^blob:/i.test(url)) ? state.localCopyFile : null;
+        startEmbeddedSubExtraction(useFile, useFile ? '' : url);
+      }
     }
     seekVideo(0);
     applyActiveSubtitle();
@@ -342,6 +515,9 @@
     else $('empty-room').classList.remove('hidden');
   }
   function destroyVideo() {
+    stopEmbeddedSubExtraction();
+    state.extractedSubs = null;
+    state.localCopyFile = null;
     destroyHls();
     pauseVideo();
     try { video.removeAttribute('src'); video.load(); } catch (_) {}
@@ -1256,6 +1432,7 @@
     state.lyricsText = '';
     state.lyricsTitle = '';
     state.lyricsVisible = false;
+    if ($('screen-room')) $('screen-room').classList.toggle('music-room-active', !!music);
     if ($('music-panel')) $('music-panel').classList.toggle('hidden', !music);
     if ($('btn-source')) $('btn-source').classList.toggle('hidden', !!music);
     if ($('btn-subs')) $('btn-subs').classList.toggle('hidden', !!music);
@@ -1333,6 +1510,7 @@
     state.blocked = new Set();
     updateWaitingUi();
     showModal('pending-dialog', false);
+    if ($('screen-room')) $('screen-room').classList.remove('music-room-active');
     showScreen('home');
     renderRecent();
     setTimeout(() => { state.closed = false; }, 50);
@@ -1397,6 +1575,7 @@
   function useLocalFile(file) {
     if (!file) return;
     const url = URL.createObjectURL(file);
+    state.localCopyFile = file;
     state.localCopyName = file.name;
     if (state.bothLocal) {
       state.localCopyUrl = url;
@@ -1459,6 +1638,15 @@
       const t = (Number(video.currentTime) || 0) * 1000 + (Number(state.subOffset) || 0);
       const cue = window.WMSubtitles.findCue(state.externalSub.cues, t);
       if (cue) merged = cue.text;
+    }
+    if (!merged && !state.externalSub && state.extractedSubs && window.WMSubtitles) {
+      const tn = pickPreferredExtractedTrack(state.extractedSubs.tracks);
+      const cues = tn > 0 ? state.extractedSubs.cuesByTrack[tn] : null;
+      if (Array.isArray(cues) && cues.length) {
+        const t = (Number(video.currentTime) || 0) * 1000 + (Number(state.subOffset) || 0);
+        const cue = window.WMSubtitles.findCue(cues, t);
+        if (cue) merged = cue.text;
+      }
     }
     if (!merged) {
       const texts = [];
@@ -1687,7 +1875,76 @@
     }
   }
   function renderSubsDialog() {
-    $('subs-state').textContent = state.externalSub ? ('فایل فعلی: ' + state.externalSub.name + (state.subtitlesOff ? ' (خاموش)' : '')) : 'زیرنویسی اضافه نشده.';
+    const listEl = $('subs-embedded-list');
+    const noteEl = $('subs-embedded-note');
+    if (listEl) {
+      listEl.innerHTML = '';
+      const mkBtn = (label, active, onClick) => {
+        const b = document.createElement('button');
+        b.type = 'button';
+        b.className = 'btn small ' + (active ? 'primary' : 'ghost');
+        b.textContent = label;
+        b.addEventListener('click', onClick);
+        listEl.appendChild(b);
+      };
+      const embedded = embeddedSubtitleTracks();
+      const ex = state.extractedSubs;
+      const exTracks = (ex && Array.isArray(ex.tracks)) ? ex.tracks.filter(t => t.isText) : [];
+      const exBitmap = (ex && Array.isArray(ex.tracks)) ? ex.tracks.filter(t => t.isBitmap) : [];
+      const activeExTn = (!state.subtitlesOff && !state.externalSub) ? pickPreferredExtractedTrack(exTracks) : -1;
+      mkBtn('خاموش', !!state.subtitlesOff, () => {
+        state.subtitlesOff = true;
+        applyActiveSubtitle();
+        renderSubsDialog();
+      });
+      mkBtn('خودکار', !state.subtitlesOff && !state.externalSub && state.selectedEmbeddedTrack < 0 && state.selectedExtractedTrack < 0, () => {
+        state.externalSub = null;
+        state.subtitlesOff = false;
+        state.selectedEmbeddedTrack = -1;
+        state.selectedExtractedTrack = -1;
+        applyActiveSubtitle();
+        renderSubsDialog();
+      });
+      exTracks.forEach((t, n) => {
+        const cnt = (ex.cuesByTrack && ex.cuesByTrack[t.trackNumber]) ? ex.cuesByTrack[t.trackNumber].length : 0;
+        const baseLabel = t.label || ('ترک ' + (n + 1));
+        const label = baseLabel + (cnt ? (' (' + cnt + ')') : '');
+        mkBtn(label, !state.subtitlesOff && !state.externalSub && t.trackNumber === activeExTn, () => {
+          state.externalSub = null;
+          state.subtitlesOff = false;
+          state.selectedExtractedTrack = t.trackNumber;
+          applyActiveSubtitle();
+          renderSubsDialog();
+        });
+      });
+      embedded.forEach((item, n) => {
+        const t = item.track;
+        const label = (t.label && String(t.label).trim()) || (t.language && String(t.language).trim()) || ('زیرنویس ' + (n + 1));
+        mkBtn(label, !state.subtitlesOff && !state.externalSub && exTracks.length === 0 && t.mode === 'showing', () => {
+          state.externalSub = null;
+          state.subtitlesOff = false;
+          state.selectedEmbeddedTrack = item.index;
+          applyActiveSubtitle();
+          renderSubsDialog();
+        });
+      });
+      if (noteEl) {
+        if (!state.loaded) noteEl.textContent = 'اول یک فیلم یا سریال انتخاب کن.';
+        else if (ex && ex.scanning) {
+          const pct = Math.round((ex.progress || 0) * 100);
+          noteEl.textContent = 'در حال استخراج مستقیم زیرنویس از داخل فایل...' + (pct > 0 ? (' ' + pct + '٪') : '') + (ex.count ? (' (' + ex.count + ' خط)') : '');
+        } else if (exTracks.length > 0) {
+          noteEl.textContent = exTracks.length + ' زیرنویس متنی از داخل فایل ' + String(ex.format || '').toUpperCase() + ' استخراج شد و خودکار نمایش داده می‌شود.' + (ex.partial ? ' (بخشی از لینک خوانده شد)' : '');
+        } else if (embedded.length > 0) {
+          noteEl.textContent = embedded.length + ' زیرنویس داخل ویدیو شناسایی شد.';
+        } else if (exBitmap.length > 0) {
+          noteEl.textContent = 'زیرنویس داخل این فایل از نوع تصویری (PGS/VobSub) است و فقط در نسخه اندروید پشتیبانی می‌شود.';
+        } else {
+          noteEl.textContent = 'در داخل این فایل زیرنویس متنی پیدا نشد (یا سرور لینک مستقیم اجازه خواندن Range/CORS نداد). اگر زیرنویس جداگانه دارید از پایین اضافه کنید.';
+        }
+      }
+    }
+    $('subs-state').textContent = state.externalSub ? ('فایل فعلی: ' + state.externalSub.name + (state.subtitlesOff ? ' (خاموش)' : '')) : 'زیرنویس جداگانه‌ای اضافه نشده.';
     $('subs-remove').classList.toggle('hidden', !state.externalSub);
   }
   function cueBackground() {
@@ -1987,8 +2244,10 @@
   });
   $('subs-remove').addEventListener('click', () => {
     state.externalSub = null;
-    state.subtitlesOff = true;
-    resetSubtitleTrack();
+    state.subtitlesOff = false;
+    state.selectedEmbeddedTrack = -1;
+    state.selectedExtractedTrack = -1;
+    applyActiveSubtitle();
     renderSubsDialog();
   });
   $('sub-size').addEventListener('input', (e) => {
@@ -2084,7 +2343,7 @@
   $('main-tab-watch').addEventListener('click', () => switchMainTab('watch'));
   if ($('main-tab-ai')) $('main-tab-ai').addEventListener('click', () => switchMainTab('ai'));
   $('main-tab-support').addEventListener('click', () => switchMainTab('support'));
-  $('btn-tg-support').addEventListener('click', () => window.open('https://t.me/famo2004', '_blank', 'noopener'));
+  $('btn-tg-support').addEventListener('click', () => window.open('https://t.me/faamo_bot', '_blank', 'noopener'));
 
   // AI film picker (offline recommender + local DeepSeek-like chat)
   const aiMy = new Set(JSON.parse(localStorage.getItem('wmt_ai_my') || '[]'));

@@ -28,8 +28,8 @@ def main():
     errors = []
     darks = [t for t in themes if t.get('dark')]
     lights = [t for t in themes if not t.get('dark')]
-    if len(darks) < 3 or len(lights) < 3:
-        errors.append('need at least 3 dark and 3 light themes')
+    if len(themes) < 6:
+        errors.append('need at least 6 themes')
     # (fg, bg, minimum ratio, kind)
     pairs = [
         ('onSurface', 'background', 4.5, 'body'),
@@ -39,7 +39,7 @@ def main():
         ('onPrimary', 'primary', 4.5, 'button'),
         ('onSecondary', 'secondary', 4.5, 'button'),
         ('onAccent', 'accent', 4.5, 'button'),
-        ('primary', 'surface', 3.0, 'large/icon'),
+        ('accent', 'surface', 3.0, 'large/icon'),
         ('error', 'surface', 3.0, 'large/icon'),
     ]
     for t in themes:
