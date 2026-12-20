@@ -43,6 +43,7 @@ import com.famo2004.hampardeh.screenshare.RemoteScreenDecoder
 import com.famo2004.hampardeh.screenshare.ScreenShareHub
 import com.famo2004.hampardeh.screenshare.ScreenShareService
 import com.famo2004.hampardeh.util.SyncPolicy
+import com.famo2004.hampardeh.util.normalizeLyrics
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
