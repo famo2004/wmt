@@ -758,7 +758,8 @@ class WatchViewModel(private val app: Application, val config: WatchConfig) {
                 if (isMasterNow()) {
                     val arr = json.optJSONArray("tracks")
                     val models = ArrayList<MusicTrackModel>()
-                    if (arr != null) for (i in 0 until arr.length() && models.size < MusicQueue.MAX_TRACKS) {
+                    if (arr != null) for (i in 0 until arr.length()) {
+                        if (models.size >= MusicQueue.MAX_TRACKS) break
                         val o = arr.optJSONObject(i) ?: continue
                         val id = o.optString("id").trim(); val url = o.optString("url").trim()
                         if (id.isNotEmpty() && url.isNotEmpty()) models.add(MusicTrackModel(id, "url", o.optString("title").ifBlank { url }, "", url, o.optString("uploader")))
@@ -828,7 +829,8 @@ class WatchViewModel(private val app: Application, val config: WatchConfig) {
                 val mArr = json.optJSONArray("musicTracks")
                 if (mArr != null && mq == null && mArr.length() > 0 && musicQueueState.rev == 0) {
                     val models = ArrayList<MusicTrackModel>()
-                    for (i in 0 until mArr.length() && models.size < 10) {
+                    for (i in 0 until mArr.length()) {
+                        if (models.size >= MusicQueue.MAX_TRACKS) break
                         val o = mArr.optJSONObject(i) ?: continue
                         parseTrackJson(o)?.let { models.add(it) }
                     }
@@ -1234,7 +1236,8 @@ class WatchViewModel(private val app: Application, val config: WatchConfig) {
     private fun parseMusicQueue(o: JSONObject): MusicQueueState {
         val arr = o.optJSONArray("tracks")
         val list = ArrayList<MusicTrackModel>()
-        if (arr != null) for (i in 0 until arr.length() && list.size < MusicQueue.MAX_TRACKS) {
+        if (arr != null) for (i in 0 until arr.length()) {
+            if (list.size >= MusicQueue.MAX_TRACKS) break
             val t = arr.optJSONObject(i)?.let { parseTrackJson(it) } ?: continue
             if (list.none { it.id == t.id }) list.add(t)
         }
@@ -1368,12 +1371,16 @@ class WatchViewModel(private val app: Application, val config: WatchConfig) {
         val op = json.optString("op", "")
         val arr = json.optJSONArray("tracks")
         val tracks = ArrayList<MusicTrackModel>()
-        if (arr != null) for (i in 0 until arr.length() && tracks.size < MusicQueue.MAX_TRACKS) {
+        if (arr != null) for (i in 0 until arr.length()) {
+            if (tracks.size >= MusicQueue.MAX_TRACKS) break
             arr.optJSONObject(i)?.let { parseTrackJson(it) }?.let { tracks.add(it) }
         }
         val ids = ArrayList<String>()
         val ia = json.optJSONArray("ids")
-        if (ia != null) for (i in 0 until ia.length() && ids.size < MusicQueue.MAX_TRACKS) ids.add(ia.optString(i))
+        if (ia != null) for (i in 0 until ia.length()) {
+            if (ids.size >= MusicQueue.MAX_TRACKS) break
+            ia.optString(i).takeIf { it.isNotBlank() }?.let { ids.add(it) }
+        }
         val baseRev = if (json.has("baseRev")) json.optInt("baseRev", -1).takeIf { it >= 0 } else null
         val res = MusicQueue.reduce(
             musicQueueState, op, reqId, baseRev = baseRev, tracks = tracks, ids = ids,
