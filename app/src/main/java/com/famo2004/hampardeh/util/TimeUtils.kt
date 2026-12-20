@@ -72,6 +72,54 @@ object SyncPolicy {
             260L
         }
 
+
+    /** Estimate remoteClock - localClock from a hello/time ping-pong. */
+    fun estimateClockOffset(sentLocalMs: Long, remoteTs: Long, echoTs: Long, recvLocalMs: Long): Long {
+        val rtt = (recvLocalMs - sentLocalMs).coerceAtLeast(0L)
+        val localAtRemote = echoTs + rtt / 2
+        return remoteTs - localAtRemote
+    }
+
+    /** Timestamped tick: elapsed is measured from the master's event time converted to local clock. */
+    fun tickTargetAt(pos: Long, playing: Boolean, at: Long, now: Long, clockOffsetMs: Long, latencyMs: Long = 0L): Long {
+        val base = pos.coerceAtLeast(0L)
+        if (!playing) return base
+        var elapsed = now - (at - clockOffsetMs)
+        if (elapsed < 0L) elapsed = 0L
+        if (elapsed > 10_000L) elapsed = 10_000L
+        return base + elapsed + latencyMs.coerceAtLeast(0L)
+    }
+
+    data class SyncDecision(val action: String, val target: Long, val rate: Float, val reason: String)
+
+    /** Shared decision table (mirrors shared/wmt-core.js decideSync and docs/sync-vectors.json). */
+    fun decideSync(
+        playing: Boolean,
+        target: Long,
+        current: Long,
+        ready: Boolean,
+        playWhenReady: Boolean,
+        sinceRemoteSeek: Long,
+        lan: Boolean
+    ): SyncDecision {
+        val t = target.coerceAtLeast(0L)
+        if (playWhenReady != playing) return SyncDecision("seek", t, 1f, "state")
+        if (!playing || !ready) return SyncDecision("none", t, 1f, if (ready) "paused" else "buffering")
+        val diff = t - current.coerceAtLeast(0L)
+        val absDiff = abs(diff)
+        val seekThreshold = if (lan) 700L else 1400L
+        val rateStart = if (lan) 80L else 160L
+        if (absDiff > seekThreshold) {
+            return if (sinceRemoteSeek > 1800L) SyncDecision("seek", t, 1f, "drift")
+            else SyncDecision("none", t, 1f, "cooldown")
+        }
+        if (absDiff > rateStart) {
+            val rate = (1f + diff / 4500f).coerceIn(0.92f, 1.08f)
+            return SyncDecision("rate", t, rate, "smooth")
+        }
+        return SyncDecision("none", t, 1f, "close")
+    }
+
     fun shouldCorrectDrift(
         currentPos: Long,
         target: Long,

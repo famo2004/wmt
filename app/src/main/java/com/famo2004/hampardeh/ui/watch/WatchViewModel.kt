@@ -4,7 +4,9 @@ import android.app.Application
 import android.content.Context
 import android.graphics.Bitmap
 import android.graphics.BitmapFactory
+import android.media.MediaMetadataRetriever
 import android.net.Uri
+import android.provider.OpenableColumns
 import android.os.Handler
 import android.os.Looper
 import android.os.SystemClock
@@ -24,6 +26,7 @@ import androidx.media3.exoplayer.DefaultLoadControl
 import androidx.media3.exoplayer.ExoPlayer
 import androidx.media3.exoplayer.SeekParameters
 import com.famo2004.hampardeh.R
+import com.famo2004.hampardeh.data.DeviceMediaStore
 import com.famo2004.hampardeh.data.FilmLibrary
 import com.famo2004.hampardeh.data.LibraryFilm
 import com.famo2004.hampardeh.data.RoomHistory
@@ -42,6 +45,9 @@ import com.famo2004.hampardeh.notify.ChatNotifier
 import com.famo2004.hampardeh.screenshare.RemoteScreenDecoder
 import com.famo2004.hampardeh.screenshare.ScreenShareHub
 import com.famo2004.hampardeh.screenshare.ScreenShareService
+import com.famo2004.hampardeh.util.MusicQueue
+import com.famo2004.hampardeh.util.MusicQueueState
+import com.famo2004.hampardeh.util.MusicTrackModel
 import com.famo2004.hampardeh.util.SyncPolicy
 import com.famo2004.hampardeh.util.normalizeLyrics
 import kotlinx.coroutines.CoroutineScope
@@ -138,8 +144,19 @@ data class MusicTrackUi(
     val id: String,
     val title: String,
     val url: String,
-    val uploader: String = ""
-)
+    val uploader: String = "",
+    val kind: String = "url",
+    val artist: String = "",
+    val durMs: Long = 0L,
+    val fpName: String = "",
+    val fpSize: Long = 0L,
+    val fpDurMs: Long = 0L,
+    val coverB64: String = "",
+    val localUri: String? = null
+) {
+    val isBoth: Boolean get() = kind == "both"
+    val isReady: Boolean get() = kind != "both" || !localUri.isNullOrBlank()
+}
 
 data class WatchUiState(
     val conn: ConnState = ConnState.CONNECTING,
@@ -188,7 +205,11 @@ data class WatchUiState(
     val lyricsText: String = "",
     val lyricsTitle: String = "",
     val musicTracks: List<MusicTrackUi> = emptyList(),
-    val currentTrackId: String = ""
+    val currentTrackId: String = "",
+    val musicRev: Int = 0,
+    val musicRepeat: Int = 0,
+    val musicLyrics: Map<String, String> = emptyMap(),
+    val musicLyricsTitle: Map<String, String> = emptyMap()
 )
 
 class WatchViewModel(private val app: Application, val config: WatchConfig) {
@@ -258,6 +279,15 @@ class WatchViewModel(private val app: Application, val config: WatchConfig) {
     private var lastTickAt = 0L
     private var lastTypingPresenceAt = 0L
 
+    // Music room sequencer (single writer = masterId) + per-track lyrics + clock sync
+    private var musicQueueState = MusicQueueState()
+    private var musicReqCounter = 0
+    private val musicSeenReqIds = LinkedHashSet<String>()
+    private val musicLocalUris = HashMap<String, String>()
+    private val musicLyricsVersion = HashMap<String, Int>()
+    private val helloSentTs = LinkedHashSet<Long>()
+    private var clockOffsetMs = 0L // remote master clock - local clock
+
     // Source selection
     private var currentKind: String? = null // "url" or "lan"
     private var currentUrl: String? = null
@@ -293,6 +323,19 @@ class WatchViewModel(private val app: Application, val config: WatchConfig) {
     private val playerListener = object : Player.Listener {
         override fun onPlaybackStateChanged(playbackState: Int) {
             updateSnapshot()
+            if (playbackState == Player.STATE_ENDED && config.mediaKind == MediaKind.MUSIC && isMasterNow() && !closed) {
+                val (action, tid) = MusicQueue.onTrackEnded(musicQueueState)
+                if (action == "play" || action == "replay") {
+                    val next = _ui.value.musicTracks.firstOrNull { it.id == tid }
+                    if (next != null) {
+                        if (config.mediaKind == MediaKind.MUSIC && next.isBoth && !next.isReady) {
+                            Toast.makeText(app, R.string.music_pick_copy, Toast.LENGTH_SHORT).show()
+                        } else {
+                            playMusicTrack(next)
+                        }
+                    }
+                }
+            }
         }
 
         override fun onIsPlayingChanged(isPlaying: Boolean) {
@@ -377,13 +420,21 @@ class WatchViewModel(private val app: Application, val config: WatchConfig) {
     private fun isLan(): Boolean =
         config.mode == WatchMode.LAN_HOST || config.mode == WatchMode.LAN_GUEST
 
-    private fun buildHello(): JSONObject = JSONObject()
-        .put("t", "hello")
-        .put("from", clientId)
-        .put("name", myName)
-        .put("role", if (isHost) "host" else "guest")
-        .put("typing", typingLocal)
-        .put("pending", !approvedLocal)
+    private fun buildHello(): JSONObject {
+        val ts = System.currentTimeMillis()
+        synchronized(helloSentTs) {
+            helloSentTs.add(ts)
+            while (helloSentTs.size > 16) helloSentTs.remove(helloSentTs.first())
+        }
+        return JSONObject()
+            .put("t", "hello")
+            .put("from", clientId)
+            .put("name", myName)
+            .put("role", if (isHost) "host" else "guest")
+            .put("typing", typingLocal)
+            .put("pending", !approvedLocal)
+            .put("ts", ts)
+    }
 
     private fun send(json: JSONObject) {
         if (closed) return
@@ -635,7 +686,54 @@ class WatchViewModel(private val app: Application, val config: WatchConfig) {
             dirty = true
         }
         when (type) {
-            "hello", "presence" -> Unit
+            "hello" -> {
+                val ts = json.optLong("ts", 0L)
+                if (ts > 0L) send(JSONObject().put("t", "time").put("to", from).put("echoTs", ts).put("ts", System.currentTimeMillis()))
+            }
+            "presence" -> Unit
+            "time" -> {
+                val echo = json.optLong("echoTs", 0L)
+                val remoteTs = json.optLong("ts", 0L)
+                val known = synchronized(helloSentTs) { helloSentTs.remove(echo) }
+                if (known && echo > 0L && remoteTs > 0L) {
+                    clockOffsetMs = SyncPolicy.estimateClockOffset(echo, remoteTs, echo, System.currentTimeMillis())
+                }
+            }
+            "music_req" -> handleMusicRequest(from, json)
+            "music_q" -> handleMusicBroadcast(json)
+            "music_nack" -> {
+                if (to == clientId) Toast.makeText(app, musicNackText(json.optString("reason")), Toast.LENGTH_SHORT).show()
+            }
+            "music_ready" -> {
+                val tid = json.optString("trackId")
+                if (tid.isNotEmpty() && json.optBoolean("ready", true)) {
+                    val fp = json.optJSONObject("fp")
+                    if (fp != null) {
+                        val list = _ui.value.musicTracks.map { t ->
+                            if (t.id == tid && t.kind == "both" && !t.isReady) t.copy(fpName = fp.optString("name", t.fpName), fpSize = fp.optLong("size", t.fpSize), fpDurMs = fp.optLong("durMs", t.fpDurMs)) else t
+                        }
+                        _ui.update { it.copy(musicTracks = list) }
+                    }
+                }
+            }
+            "music_lyrics" -> {
+                val tid = json.optString("trackId", "_global").ifBlank { "_global" }
+                val text = MusicQueue.sanitizeLyrics(json.optString("text", ""))
+                val title = json.optString("title", "").trim().take(80)
+                val v = json.optInt("v", 0)
+                val old = musicLyricsVersion[tid] ?: 0
+                if (v <= 0 || v > old || (v == old && text != (_ui.value.musicLyrics[tid] ?: ""))) {
+                    if (v > 0) musicLyricsVersion[tid] = v
+                    _ui.update {
+                        it.copy(
+                            musicLyrics = it.musicLyrics + (tid to text),
+                            musicLyricsTitle = it.musicLyricsTitle + (tid to title),
+                            lyricsText = if (!isMusicRoom() || tid == it.currentTrackId || tid == "_global") text else it.lyricsText,
+                            lyricsTitle = if (!isMusicRoom() || tid == it.currentTrackId || tid == "_global") title else it.lyricsTitle
+                        )
+                    }
+                }
+            }
             "chat" -> {
                 val text = json.optString("text").trim()
                 if (text.isNotEmpty()) {
@@ -647,22 +745,30 @@ class WatchViewModel(private val app: Application, val config: WatchConfig) {
             "lyrics" -> {
                 val text = normalizeLyrics(json.optString("text"))
                 val title = json.optString("title").trim().take(80)
-                _ui.update { it.copy(lyricsText = text, lyricsTitle = title) }
+                _ui.update {
+                    it.copy(
+                        lyricsText = text, lyricsTitle = title,
+                        musicLyrics = if (isMusicRoom()) it.musicLyrics + ("_global" to text) else it.musicLyrics,
+                        musicLyricsTitle = if (isMusicRoom()) it.musicLyricsTitle + ("_global" to title) else it.musicLyricsTitle
+                    )
+                }
             }
             "music_list" -> {
-                val arr = json.optJSONArray("tracks")
-                val list = ArrayList<MusicTrackUi>()
-                if (arr != null) {
-                    for (i in 0 until arr.length()) {
-                        if (list.size >= 10) break
+                // Legacy bridge: old clients send a full list; only the master applies it and re-broadcasts v2.
+                if (isMasterNow()) {
+                    val arr = json.optJSONArray("tracks")
+                    val models = ArrayList<MusicTrackModel>()
+                    if (arr != null) for (i in 0 until arr.length() && models.size < MusicQueue.MAX_TRACKS) {
                         val o = arr.optJSONObject(i) ?: continue
-                        val id = o.optString("id").trim()
-                        val title = o.optString("title").trim()
-                        val url = o.optString("url").trim()
-                        if (id.isNotEmpty() && url.isNotEmpty()) list.add(MusicTrackUi(id, title.ifBlank { url }, url, o.optString("uploader")))
+                        val id = o.optString("id").trim(); val url = o.optString("url").trim()
+                        if (id.isNotEmpty() && url.isNotEmpty()) models.add(MusicTrackModel(id, "url", o.optString("title").ifBlank { url }, "", url, o.optString("uploader")))
+                    }
+                    val res = MusicQueue.reduce(musicQueueState, "replace_all", "legacy-${from.take(8)}", tracks = models, by = p.name, isMaster = true, web = false)
+                    if (res.ok) {
+                        applyMusicQueueState(res.state, pause = res.pause, reason = res.reason)
+                        broadcastMusicQueue(res.reason)
                     }
                 }
-                _ui.update { it.copy(musicTracks = list) }
             }
             "reaction" -> {
                 val key = json.optString("emoji").trim()
@@ -671,7 +777,7 @@ class WatchViewModel(private val app: Application, val config: WatchConfig) {
                 else if (txt in WMT_QUICK_TEXT_SET) addReaction("", txt, mine = false, senderName = p.name)
             }
             "sync" -> applyRemoteSync(json.optLong("pos", 0L), json.optBoolean("playing", false), json.optBoolean("seek", false))
-            "tick" -> if (!isMasterNow()) applyTick(json.optLong("pos", 0L), json.optBoolean("playing", false))
+            "tick" -> if (!isMasterNow()) applyTick(json.optLong("pos", 0L), json.optBoolean("playing", false), json.optLong("at", 0L))
             "source" -> {
                 val src = json.optJSONObject("source")
                 if (src != null) {
@@ -679,31 +785,61 @@ class WatchViewModel(private val app: Application, val config: WatchConfig) {
                         // LAN host is the source authority.
                     } else {
                         currentSourceJson = src
+                        val tid = src.optString("trackId", "")
+                        if (tid.isNotEmpty() && config.mediaKind == MediaKind.MUSIC) {
+                            musicQueueState = musicQueueState.copy(cur = tid)
+                            _ui.update { it.copy(currentTrackId = tid) }
+                        }
                         applySourceInternal(src)
                     }
                 }
             }
             "state" -> {
+                val mq = json.optJSONObject("musicQ")
+                if (mq != null && config.mediaKind == MediaKind.MUSIC) {
+                    val parsed = parseMusicQueue(mq)
+                    if (parsed.rev > musicQueueState.rev) applyMusicQueueState(parsed, pause = mq.optString("reason") in setOf("current_removed", "replaced"), reason = mq.optString("reason"))
+                }
+                val ml = json.optJSONObject("musicLyrics")
+                if (ml != null) {
+                    val keys = ml.keys()
+                    while (keys.hasNext()) {
+                        val tid = keys.next()
+                        val o = ml.optJSONObject(tid) ?: continue
+                        val text = MusicQueue.sanitizeLyrics(o.optString("text", ""))
+                        val title = o.optString("title", "").trim().take(80)
+                        val v = o.optInt("v", 0)
+                        if (v >= (musicLyricsVersion[tid] ?: 0)) {
+                            if (v > 0) musicLyricsVersion[tid] = v
+                            _ui.update {
+                                it.copy(
+                                    musicLyrics = it.musicLyrics + (tid to text),
+                                    musicLyricsTitle = it.musicLyricsTitle + (tid to title)
+                                )
+                            }
+                        }
+                    }
+                }
                 if (json.has("lyricsText")) {
                     val lt = json.optString("lyricsText").take(60000)
                     val ltitle = json.optString("lyricsTitle").trim().take(80)
                     _ui.update { it.copy(lyricsText = lt, lyricsTitle = ltitle) }
                 }
                 val mArr = json.optJSONArray("musicTracks")
-                if (mArr != null) {
-                    val list = ArrayList<MusicTrackUi>()
-                    for (i in 0 until mArr.length()) {
-                        if (list.size >= 10) break
+                if (mArr != null && mq == null && mArr.length() > 0 && musicQueueState.rev == 0) {
+                    val models = ArrayList<MusicTrackModel>()
+                    for (i in 0 until mArr.length() && models.size < 10) {
                         val o = mArr.optJSONObject(i) ?: continue
-                        val id = o.optString("id").trim()
-                        val url = o.optString("url").trim()
-                        if (id.isNotEmpty() && url.isNotEmpty()) list.add(MusicTrackUi(id, o.optString("title").ifBlank { url }, url, o.optString("uploader")))
+                        parseTrackJson(o)?.let { models.add(it) }
                     }
-                    _ui.update { it.copy(musicTracks = list) }
+                    val parsed = MusicQueueState(rev = 1, tracks = models, cur = models.firstOrNull()?.id ?: "", repeat = 0)
+                    applyMusicQueueState(parsed, pause = false, reason = "state")
                 }
                 val src = json.optJSONObject("source")
                 if (src != null) {
                     currentSourceJson = src
+                    val tid = src.optString("trackId", "")
+                    if (tid.isNotEmpty() && config.mediaKind == MediaKind.MUSIC) _ui.update { it.copy(currentTrackId = tid) }
                     applySourceInternal(src)
                 }
                 if (hasLoaded) {
@@ -784,11 +920,21 @@ class WatchViewModel(private val app: Application, val config: WatchConfig) {
         if (_ui.value.musicTracks.isNotEmpty()) {
             msg.put("musicTracks", musicTracksJson(_ui.value.musicTracks))
         }
+        if (config.mediaKind == MediaKind.MUSIC) {
+            msg.put("musicQ", musicQueueJson(musicQueueState))
+            val ml = JSONObject()
+            val u = _ui.value
+            val ids = (u.musicLyrics.keys + u.musicLyricsTitle.keys).distinct()
+            ids.forEach { tid ->
+                ml.put(tid, JSONObject().put("text", u.musicLyrics[tid] ?: "").put("title", u.musicLyricsTitle[tid] ?: "").put("v", musicLyricsVersion[tid] ?: 0))
+            }
+            msg.put("musicLyrics", ml)
+        }
         send(msg)
     }
 
     private fun onSomeoneStartedTalking() {
-        if (!hasLoaded) return
+        if (!hasLoaded || isMusicRoom()) return
         if (player.playWhenReady && player.playbackState != Player.STATE_ENDED) {
             player.pause()
             updateSnapshot()
@@ -796,7 +942,7 @@ class WatchViewModel(private val app: Application, val config: WatchConfig) {
     }
 
     private fun pauseForTalk() {
-        if (!hasLoaded) return
+        if (!hasLoaded || isMusicRoom()) return
         if (player.playWhenReady && player.playbackState != Player.STATE_ENDED) {
             val pos = player.currentPosition.coerceAtLeast(0L)
             player.pause()
@@ -837,6 +983,7 @@ class WatchViewModel(private val app: Application, val config: WatchConfig) {
                 JSONObject().put("t", "tick")
                     .put("pos", player.currentPosition.coerceAtLeast(0L))
                     .put("playing", wantsToPlay())
+                    .put("at", System.currentTimeMillis())
             )
         }
         if (pending.isNotEmpty()) {
@@ -1021,8 +1168,359 @@ class WatchViewModel(private val app: Application, val config: WatchConfig) {
         }
     }
 
+    private fun isMusicRoom(): Boolean = config.mediaKind == MediaKind.MUSIC
+
+    private fun musicNackText(reason: String): String = when (reason) {
+        "full" -> app.getString(R.string.music_limit)
+        "duplicate" -> app.getString(R.string.music_duplicate)
+        "invalid", "https", "scheme", "too_large" -> app.getString(R.string.music_link_invalid)
+        "stale" -> app.getString(R.string.music_queue_conflict)
+        "missing" -> app.getString(R.string.music_track_missing)
+        else -> app.getString(R.string.music_queue_failed)
+    }
+
+    private fun trackToModel(t: MusicTrackUi): MusicTrackModel = MusicTrackModel(
+        id = t.id, kind = t.kind, title = t.title, artist = t.artist, url = t.url,
+        uploader = t.uploader, durMs = t.durMs, fpName = t.fpName, fpSize = t.fpSize,
+        fpDurMs = t.fpDurMs, coverB64 = t.coverB64
+    )
+
+    private fun modelToUi(m: MusicTrackModel): MusicTrackUi = MusicTrackUi(
+        id = m.id, title = m.title, url = m.url, uploader = m.uploader, kind = m.kind,
+        artist = m.artist, durMs = m.durMs, fpName = m.fpName, fpSize = m.fpSize,
+        fpDurMs = m.fpDurMs, coverB64 = m.coverB64, localUri = musicLocalUris[m.id]
+    )
+
+    private fun parseTrackJson(o: JSONObject): MusicTrackModel? {
+        val id = o.optString("id", "").trim().take(40)
+        if (id.isEmpty()) return null
+        val fp = o.optJSONObject("fp")
+        val raw = MusicTrackModel(
+            id = id,
+            kind = o.optString("kind", "url").let { if (it in MusicQueue.KINDS) it else "url" },
+            title = o.optString("title", ""),
+            artist = o.optString("artist", ""),
+            url = o.optString("url", ""),
+            uploader = o.optString("uploader", o.optString("by", "")),
+            durMs = o.optLong("durMs", 0L),
+            fpName = fp?.optString("name", "") ?: o.optString("fpName", ""),
+            fpSize = fp?.optLong("size", 0L) ?: o.optLong("fpSize", 0L),
+            fpDurMs = fp?.optLong("durMs", 0L) ?: o.optLong("fpDurMs", 0L),
+            coverB64 = o.optString("coverB64", "")
+        )
+        return MusicQueue.sanitizeTrack(raw, web = false)
+    }
+
+    private fun trackJson(t: MusicTrackModel): JSONObject {
+        val o = JSONObject()
+            .put("id", t.id).put("kind", t.kind).put("title", t.title).put("artist", t.artist)
+            .put("url", t.url).put("uploader", t.uploader).put("durMs", t.durMs)
+        if (t.kind == "both") {
+            o.put("fp", JSONObject().put("name", t.fpName).put("size", t.fpSize).put("durMs", t.fpDurMs))
+                .put("fpName", t.fpName).put("fpSize", t.fpSize).put("fpDurMs", t.fpDurMs)
+        }
+        if (t.coverB64.isNotEmpty()) o.put("coverB64", t.coverB64)
+        return o
+    }
+
+    private fun musicQueueJson(state: MusicQueueState): JSONObject {
+        val arr = JSONArray()
+        state.tracks.forEach { arr.put(trackJson(it)) }
+        return JSONObject()
+            .put("rev", state.rev).put("tracks", arr).put("cur", state.cur)
+            .put("repeat", state.repeat).put("reason", "state")
+    }
+
+    private fun parseMusicQueue(o: JSONObject): MusicQueueState {
+        val arr = o.optJSONArray("tracks")
+        val list = ArrayList<MusicTrackModel>()
+        if (arr != null) for (i in 0 until arr.length() && list.size < MusicQueue.MAX_TRACKS) {
+            val t = arr.optJSONObject(i)?.let { parseTrackJson(it) } ?: continue
+            if (list.none { it.id == t.id }) list.add(t)
+        }
+        val curRaw = o.optString("cur", "")
+        val cur = if (list.any { it.id == curRaw }) curRaw else (list.firstOrNull()?.id ?: "")
+        return MusicQueueState(
+            rev = o.optInt("rev", 0).coerceAtLeast(0),
+            tracks = list,
+            cur = cur,
+            repeat = o.optInt("repeat", 0).coerceIn(0, 2)
+        )
+    }
+
+    private fun refreshMusicUi() {
+        val state = musicQueueState
+        val mapped = state.tracks.map { modelToUi(it) }
+        _ui.update {
+            it.copy(
+                musicTracks = mapped,
+                currentTrackId = if (isMusicRoom()) state.cur else it.currentTrackId,
+                musicRev = state.rev,
+                musicRepeat = state.repeat
+            )
+        }
+    }
+
+    /** Apply a validated queue state. Removing/replacing the current track stops every player. */
+    private fun applyMusicQueueState(newState: MusicQueueState, pause: Boolean, reason: String) {
+        musicQueueState = newState
+        val ids = newState.tracks.map { it.id }.toSet()
+        musicLocalUris.keys.retainAll(ids)
+        if (pause) stopMusicSourceForQueue()
+        refreshMusicUi()
+        // Both-have-file tracks: auto-match against this device's MediaStore audio.
+        newState.tracks.filter { it.kind == "both" && it.id !in musicLocalUris }.forEach { t ->
+            scope.launch {
+                val found = withContext(Dispatchers.IO) {
+                    runCatching {
+                        DeviceMediaStore.listAudio(app, 1000).firstOrNull { m ->
+                            MusicQueue.sameFingerprint(MusicQueue.normalizeFpName(m.name), m.size, m.durationMs, t.fpName, t.fpSize, t.fpDurMs)
+                        }
+                    }.getOrNull()
+                }
+                if (!closed && found != null && musicQueueState.tracks.any { it.id == t.id }) {
+                    musicLocalUris[t.id] = found.uri.toString()
+                    refreshMusicUi()
+                }
+            }
+        }
+    }
+
+    private fun stopMusicSourceForQueue() {
+        if (!isMusicRoom()) return
+        val wasLoaded = hasLoaded
+        if (wasLoaded) runCatching { player.pause(); player.clearMediaItems() }
+        hasLoaded = false
+        loadedKey = null
+        currentSourceJson = null
+        currentKind = null
+        currentUrl = null
+        currentTitle = null
+        _ui.update {
+            it.copy(
+                hasSource = false, source = null, isPlaying = false, isBuffering = false,
+                isEnded = false, positionMs = 0L, durationMs = 0L
+            )
+        }
+    }
+
+    private fun broadcastMusicQueue(reason: String, reqId: String = "") {
+        val state = musicQueueState
+        val msg = JSONObject()
+            .put("t", "music_q")
+            .put("rev", state.rev)
+            .put("cur", state.cur)
+            .put("repeat", state.repeat)
+            .put("reqId", reqId)
+            .put("by", myName)
+            .put("reason", reason)
+            .put("tracks", JSONArray().also { arr -> state.tracks.forEach { arr.put(trackJson(it)) } })
+        send(msg)
+        // Legacy clients still receive music_list (url tracks only).
+        send(JSONObject().put("t", "music_list").put("tracks", musicTracksJson(_ui.value.musicTracks)))
+    }
+
+    private fun newMusicReqId(): String = "q-${clientId.take(6)}-${++musicReqCounter}"
+
+    private fun sendMusicRequest(op: String, reqId: String, tracks: List<MusicTrackModel> = emptyList(), ids: List<String> = emptyList(), cur: String = "", repeat: Int = 0, includeBaseRev: Boolean = true) {
+        val msg = JSONObject().put("t", "music_req").put("to", masterId()).put("reqId", reqId).put("op", op)
+        if (includeBaseRev) msg.put("baseRev", musicQueueState.rev)
+        if (tracks.isNotEmpty()) msg.put("tracks", JSONArray().also { arr -> tracks.forEach { arr.put(trackJson(it)) } })
+        if (ids.isNotEmpty()) msg.put("ids", JSONArray().also { arr -> ids.forEach { arr.put(it) } })
+        if (op == "set_current") msg.put("cur", cur)
+        if (op == "set_repeat") msg.put("repeat", repeat)
+        send(msg)
+    }
+
+    /** Send a queue request. Master applies via the pure reducer; guests wait for the single-writer broadcast. */
+    fun requestMusic(
+        op: String,
+        tracks: List<MusicTrackModel> = emptyList(),
+        ids: List<String> = emptyList(),
+        cur: String = "",
+        repeat: Int = 0,
+        onError: ((String) -> Unit)? = null
+    ) {
+        if (closed) return
+        val reqId = newMusicReqId()
+        if (isMasterNow()) {
+            val res = MusicQueue.reduce(
+                musicQueueState, op, reqId, baseRev = null, tracks = tracks, ids = ids, cur = cur, repeat = repeat,
+                by = myName, seenReqIds = musicSeenReqIds, isMaster = true, web = false
+            )
+            if (!res.ok) {
+                onError?.invoke(res.nackReason ?: "invalid")
+                return
+            }
+            musicSeenReqIds.add(reqId)
+            while (musicSeenReqIds.size > 100) musicSeenReqIds.remove(musicSeenReqIds.first())
+            applyMusicQueueState(res.state, res.pause, res.reason)
+            broadcastMusicQueue(res.reason, reqId)
+        } else {
+            // Optimistic failure only for obvious local validation; authoritative check is on master.
+            sendMusicRequest(op, reqId, tracks, ids, cur, repeat)
+        }
+    }
+
+    private fun handleMusicRequest(from: String, json: JSONObject) {
+        if (!isMasterNow()) return
+        val reqId = json.optString("reqId", "").take(48)
+        val op = json.optString("op", "")
+        val arr = json.optJSONArray("tracks")
+        val tracks = ArrayList<MusicTrackModel>()
+        if (arr != null) for (i in 0 until arr.length() && tracks.size < MusicQueue.MAX_TRACKS) {
+            arr.optJSONObject(i)?.let { parseTrackJson(it) }?.let { tracks.add(it) }
+        }
+        val ids = ArrayList<String>()
+        val ia = json.optJSONArray("ids")
+        if (ia != null) for (i in 0 until ia.length() && ids.size < MusicQueue.MAX_TRACKS) ids.add(ia.optString(i))
+        val baseRev = if (json.has("baseRev")) json.optInt("baseRev", -1).takeIf { it >= 0 } else null
+        val res = MusicQueue.reduce(
+            musicQueueState, op, reqId, baseRev = baseRev, tracks = tracks, ids = ids,
+            cur = json.optString("cur", ""), repeat = json.optInt("repeat", 0),
+            by = peers[from]?.name ?: json.optString("name", ""), seenReqIds = musicSeenReqIds,
+            isMaster = true, web = false
+        )
+        if (!res.ok) {
+            send(JSONObject().put("t", "music_nack").put("to", from).put("reqId", reqId).put("reason", res.nackReason ?: "invalid"))
+            return
+        }
+        if (reqId.isNotEmpty()) {
+            musicSeenReqIds.add(reqId)
+            while (musicSeenReqIds.size > 100) musicSeenReqIds.remove(musicSeenReqIds.first())
+        }
+        applyMusicQueueState(res.state, res.pause, res.reason)
+        broadcastMusicQueue(res.reason, reqId)
+    }
+
+    private fun handleMusicBroadcast(json: JSONObject) {
+        if (isMasterNow()) return
+        val parsed = parseMusicQueue(json)
+        if (parsed.rev <= musicQueueState.rev) return
+        val reason = json.optString("reason", "")
+        applyMusicQueueState(parsed, pause = reason == "current_removed" || reason == "replaced", reason = reason)
+    }
+
+    private fun parseFpFromArray(json: JSONObject): List<String> {
+        val arr = json.optJSONArray("links") ?: return emptyList()
+        val out = ArrayList<String>()
+        for (i in 0 until arr.length()) { val v = arr.optString(i).trim(); if (v.isNotEmpty()) out.add(v) }
+        return out
+    }
+
+    fun addMusicLinks(rawText: String, onResult: (String) -> Unit = {}) {
+        if (closed || !isMusicRoom()) return
+        val tokens = rawText.split(Regex("[\\r\\n]+")).map { it.trim() }.filter { it.isNotEmpty() }
+        if (tokens.isEmpty()) { onResult("empty"); return }
+        if (musicQueueState.tracks.size + tokens.size > MusicQueue.MAX_TRACKS) { onResult("full"); return }
+        val models = ArrayList<MusicTrackModel>()
+        for (line in tokens) {
+            val url = MusicQueue.validateLink(line, web = false)
+            if (url == null) { onResult("invalid"); return }
+            val title = url.substringBefore('?').trimEnd('/').substringAfterLast('/').ifBlank { url }
+            val id = "m" + UUID.randomUUID().toString().replace("-", "").take(12)
+            models.add(MusicTrackModel(id, "url", title, "", url, myName))
+        }
+        requestMusic("add", tracks = models, onError = { reason -> onResult(reason) })
+    }
+
+    private fun queryAudioMeta(uri: Uri, fallbackName: String? = null): Tuple4<String, Long, Long, String>? {
+        return runCatching {
+            var name = fallbackName
+            var size = 0L
+            app.contentResolver.query(uri, arrayOf(OpenableColumns.DISPLAY_NAME, OpenableColumns.SIZE), null, null, null)?.use { c ->
+                if (c.moveToFirst()) {
+                    val ni = c.getColumnIndex(OpenableColumns.DISPLAY_NAME)
+                    val si = c.getColumnIndex(OpenableColumns.SIZE)
+                    if (ni >= 0 && !c.isNull(ni)) name = c.getString(ni)
+                    if (si >= 0 && !c.isNull(si)) size = c.getLong(si)
+                }
+            }
+            val mmr = MediaMetadataRetriever()
+            var dur = 0L
+            var artist = ""
+            try {
+                mmr.setDataSource(app, uri)
+                dur = mmr.extractMetadata(MediaMetadataRetriever.METADATA_KEY_DURATION)?.toLongOrNull() ?: 0L
+                artist = mmr.extractMetadata(MediaMetadataRetriever.METADATA_KEY_ARTIST) ?: ""
+            } finally { runCatching { mmr.release() } }
+            val finalName = (name ?: uri.lastPathSegment ?: "music.mp3").trim().ifEmpty { "music.mp3" }
+            if (size <= 0L && dur <= 0L) null else Tuple4(finalName, size, dur, artist)
+        }.getOrNull()
+    }
+
+    private data class Tuple4<A, B, C, D>(val a: A, val b: B, val c: C, val d: D)
+
+    /** Add "we both have this file" tracks. No upload, no copy; persistable URI permission only. */
+    fun addBothMusic(uris: List<Uri>, onResult: (String) -> Unit = {}) {
+        if (closed || !isMusicRoom() || uris.isEmpty()) return
+        val remaining = MusicQueue.MAX_TRACKS - musicQueueState.tracks.size
+        if (remaining <= 0) { onResult("full"); return }
+        scope.launch {
+            val models = withContext(Dispatchers.IO) {
+                val out = ArrayList<MusicTrackModel>()
+                for (uri in uris.take(remaining)) {
+                    runCatching { app.contentResolver.takePersistableUriPermission(uri, android.content.Intent.FLAG_GRANT_READ_URI_PERMISSION) }
+                    val meta = queryAudioMeta(uri) ?: continue
+                    val name = meta.a
+                    val size = meta.b
+                    val dur = meta.c
+                    if (size <= 0L || dur <= 0L) continue
+                    val fpName = MusicQueue.normalizeFpName(name)
+                    val id = "b" + UUID.randomUUID().toString().replace("-", "").take(12)
+                    val title = name.substringBeforeLast('.').ifBlank { name }.take(MusicQueue.MAX_TITLE)
+                    val m = MusicTrackModel(id, "both", title, meta.d.take(80), "", myName, dur, fpName, size, dur)
+                    musicLocalUris[id] = uri.toString()
+                    out.add(m)
+                }
+                out
+            }
+            if (closed) return@launch
+            if (models.isEmpty()) { onResult("invalid"); return@launch }
+            requestMusic("add", tracks = models, onError = { r -> onResult(r) })
+            refreshMusicUi()
+        }
+    }
+
+    /** User picked their copy for an incoming "both" track: verify name + size + duration. */
+    fun bindMusicLocal(trackId: String, uri: Uri, onResult: (String) -> Unit = {}) {
+        val track = musicQueueState.tracks.firstOrNull { it.id == trackId } ?: return
+        scope.launch {
+            val meta = withContext(Dispatchers.IO) { queryAudioMeta(uri) }
+            if (meta == null) { onResult("invalid"); return@launch }
+            val ok = MusicQueue.sameFingerprint(MusicQueue.normalizeFpName(meta.a), meta.b, meta.c, track.fpName, track.fpSize, track.fpDurMs)
+            if (!ok) { onResult("mismatch"); return@launch }
+            runCatching { app.contentResolver.takePersistableUriPermission(uri, android.content.Intent.FLAG_GRANT_READ_URI_PERMISSION) }
+            musicLocalUris[trackId] = uri.toString()
+            refreshMusicUi()
+            send(JSONObject().put("t", "music_ready").put("trackId", trackId).put("fp", JSONObject().put("name", track.fpName).put("size", track.fpSize).put("durMs", track.fpDurMs)))
+            onResult("ok")
+        }
+    }
+
+    fun setTrackLyrics(raw: String, title: String = "") {
+        if (closed) return
+        val trackId = _ui.value.currentTrackId.ifBlank { "_global" }
+        val text = MusicQueue.sanitizeLyrics(raw)
+        val cleanTitle = title.trim().take(80)
+        val v = (musicLyricsVersion[trackId] ?: 0) + 1
+        musicLyricsVersion[trackId] = v
+        _ui.update {
+            it.copy(
+                musicLyrics = it.musicLyrics + (trackId to text),
+                musicLyricsTitle = it.musicLyricsTitle + (trackId to cleanTitle),
+                lyricsText = if (trackId != "_global") it.lyricsText else text,
+                lyricsTitle = if (trackId != "_global") it.lyricsTitle else cleanTitle
+            )
+        }
+        send(JSONObject().put("t", "music_lyrics").put("trackId", trackId).put("text", text).put("title", cleanTitle).put("v", v))
+    }
+
+    fun clearTrackLyrics() = setTrackLyrics("", "")
+
     fun setLyrics(raw: String, title: String = "") {
         if (closed) return
+        if (isMusicRoom()) { setTrackLyrics(raw, title); return }
         val text = normalizeLyrics(raw)
         val cleanTitle = title.trim().take(80)
         _ui.update { it.copy(lyricsText = text, lyricsTitle = cleanTitle) }
@@ -1031,61 +1529,88 @@ class WatchViewModel(private val app: Application, val config: WatchConfig) {
 
     fun clearLyrics() {
         if (closed) return
+        if (isMusicRoom()) { clearTrackLyrics(); return }
         _ui.update { it.copy(lyricsText = "", lyricsTitle = "") }
         send(JSONObject().put("t", "lyrics").put("text", "").put("title", ""))
     }
 
     private fun musicTracksJson(tracks: List<MusicTrackUi>): JSONArray {
         val arr = JSONArray()
-        tracks.forEach { t ->
-            arr.put(JSONObject().put("id", t.id).put("title", t.title).put("url", t.url).put("uploader", t.uploader))
-        }
+        tracks.forEach { t -> arr.put(trackJson(trackToModel(t))) }
         return arr
-    }
-
-    private fun broadcastMusicList(tracks: List<MusicTrackUi>) {
-        send(JSONObject().put("t", "music_list").put("tracks", musicTracksJson(tracks)))
     }
 
     fun addMusicTracks(newTracks: List<MusicTrackUi>) {
         if (closed || newTracks.isEmpty()) return
-        val merged = (_ui.value.musicTracks + newTracks).take(10)
-        _ui.update { it.copy(musicTracks = merged) }
-        broadcastMusicList(merged)
+        val models = newTracks.map { t ->
+            val fpName = if (t.kind == "both") MusicQueue.normalizeFpName(t.fpName.ifBlank { t.title }) else ""
+            trackToModel(t).copy(uploader = t.uploader.ifBlank { myName }, fpName = fpName)
+        }
+        requestMusic("add", tracks = models)
     }
 
     fun removeMusicTrack(id: String) {
         if (closed) return
-        val next = _ui.value.musicTracks.filterNot { it.id == id }
-        _ui.update { it.copy(musicTracks = next) }
-        broadcastMusicList(next)
+        requestMusic("remove", ids = listOf(id))
+    }
+
+    fun cycleMusicRepeat() {
+        if (closed) return
+        requestMusic("set_repeat", repeat = (musicQueueState.repeat + 1) % 3)
+    }
+
+    fun skipMusic(delta: Int) {
+        if (closed || !isMusicRoom()) return
+        val id = MusicQueue.step(musicQueueState, delta) ?: return
+        val track = _ui.value.musicTracks.firstOrNull { it.id == id } ?: return
+        playMusicTrack(track)
     }
 
     fun playMusicTrack(track: MusicTrackUi) {
         if (closed) return
-        val url = track.url.trim()
-        if (!url.startsWith("http://") && !url.startsWith("https://")) return
+        if (track.isBoth) {
+            if (!track.isReady) {
+                Toast.makeText(app, R.string.music_pick_copy, Toast.LENGTH_SHORT).show()
+                return
+            }
+            requestMusic("set_current", cur = track.id)
+            val src = JSONObject().put("kind", "both").put("trackId", track.id).put("title", track.title)
+                .put("fp", JSONObject().put("name", track.fpName).put("size", track.fpSize).put("durMs", track.fpDurMs))
+            currentSourceJson = src
+            applySourceInternal(src)
+            send(JSONObject().put("t", "source").put("source", src))
+            player.play()
+            lastLocalActionAt = SystemClock.elapsedRealtime()
+            broadcastSync(0L, true, true)
+            updateSnapshot()
+            refreshMusicUi()
+            return
+        }
+        val url = MusicQueue.validateLink(track.url, web = false) ?: return
         val src = JSONObject().put("kind", "url").put("url", url).put("title", track.title)
+            .put("trackId", track.id).put("trackKind", if (track.kind == "up") "up" else "url")
         currentKind = "url"
         currentUrl = url
         currentTitle = track.title
         currentSourceJson = src
-        loadedKey = "url|$url|${track.title}|$url"
+        loadedKey = "music|${track.id}|$url"
         hasLoaded = true
         player.pause()
         setMedia(url)
         _ui.update {
             it.copy(
-                source = SourceUi(track.title, false, false),
-                hasSource = true,
-                playbackError = false,
-                isEnded = false,
-                positionMs = 0L,
-                durationMs = 0L,
+                source = SourceUi(track.title, false, false), hasSource = true,
+                playbackError = false, isEnded = false, positionMs = 0L, durationMs = 0L,
                 currentTrackId = track.id
             )
         }
+        requestMusic("set_current", cur = track.id)
         send(JSONObject().put("t", "source").put("source", src))
+        player.play()
+        lastLocalActionAt = SystemClock.elapsedRealtime()
+        broadcastSync(0L, true, true)
+        updateSnapshot()
+        refreshMusicUi()
     }
 
     fun useLibraryFilm(film: LibraryFilm) {
@@ -1245,10 +1770,11 @@ class WatchViewModel(private val app: Application, val config: WatchConfig) {
                 streamed = true
             }
         } else if (kind == "both") {
-            val localUri = guestLocalUri
+            val tid = src.optString("trackId", "")
+            val localUri = if (config.mediaKind == MediaKind.MUSIC) musicLocalUris[tid] else guestLocalUri
             if (localUri != null) {
                 playUri = localUri
-                displayTitle = guestLocalName ?: titleRaw
+                displayTitle = if (config.mediaKind == MediaKind.MUSIC) titleRaw else (guestLocalName ?: titleRaw)
                 isLocalFile = true
             } else {
                 currentKind = "both"
@@ -1292,6 +1818,7 @@ class WatchViewModel(private val app: Application, val config: WatchConfig) {
                 .put("pos", pos.coerceAtLeast(0L))
                 .put("playing", playing)
                 .put("seek", seek)
+                .put("at", System.currentTimeMillis())
         )
     }
 
@@ -1355,43 +1882,30 @@ class WatchViewModel(private val app: Application, val config: WatchConfig) {
         updateSnapshot()
     }
 
-    private fun applyTick(pos: Long, playing: Boolean) {
+    private fun applyTick(pos: Long, playing: Boolean, at: Long = 0L) {
         if (!hasLoaded) return
         val now = SystemClock.elapsedRealtime()
         if (now - lastLocalActionAt < 900) return
         val safePos = pos.coerceAtLeast(0L)
         val lan = isLan()
-        val latency = if (lan) 25L else 120L
-        val target = SyncPolicy.tickTarget(safePos, playing, latency)
+        val target = if (at > 0L) {
+            SyncPolicy.tickTargetAt(safePos, playing, at, System.currentTimeMillis(), clockOffsetMs, 0L)
+        } else {
+            SyncPolicy.tickTarget(safePos, playing, if (lan) 25L else 120L)
+        }
         val state = player.playbackState
         val ready = state == Player.STATE_READY || state == Player.STATE_ENDED
-        if (player.playWhenReady != playing) {
-            setSpeed(1f)
-            player.seekTo(target)
-            if (playing) player.play() else player.pause()
-            lastRemoteSeekAt = now
-            updateSnapshot()
-            return
-        }
-        if (!playing || !ready) {
-            setSpeed(1f)
-            return
-        }
-        val diff = target - player.currentPosition
-        val absDiff = kotlin.math.abs(diff)
-        val seekThreshold = if (lan) 700L else 1400L
-        if (absDiff > seekThreshold) {
-            if (now - lastRemoteSeekAt > 1800L) {
+        val decision = SyncPolicy.decideSync(playing, target, player.currentPosition, ready, player.playWhenReady, now - lastRemoteSeekAt, lan)
+        when (decision.action) {
+            "seek" -> {
                 setSpeed(1f)
-                player.seekTo(target)
+                player.seekTo(decision.target)
+                if (playing) player.play() else player.pause()
                 lastRemoteSeekAt = now
+                updateSnapshot()
             }
-        } else if (absDiff > (if (lan) 80L else 160L)) {
-            // Smooth drift correction without resetting the buffer: gently speed up or slow down.
-            val speed = (1f + (diff / 4500f)).coerceIn(0.92f, 1.08f)
-            setSpeed(speed)
-        } else {
-            setSpeed(1f)
+            "rate" -> setSpeed(decision.rate)
+            else -> if (!playing || !ready) setSpeed(1f)
         }
     }
 
@@ -1460,7 +1974,7 @@ class WatchViewModel(private val app: Application, val config: WatchConfig) {
 
     /** Pause film the moment the inline message composer opens; remember whether to resume on send. */
     fun beginChatComposer() {
-        if (!hasLoaded) return
+        if (!hasLoaded || isMusicRoom()) { composerPausedPlayback = false; return }
         if (player.playWhenReady && player.playbackState != Player.STATE_ENDED) {
             composerPausedPlayback = true
             val pos = player.currentPosition.coerceAtLeast(0L)
@@ -1475,6 +1989,7 @@ class WatchViewModel(private val app: Application, val config: WatchConfig) {
 
     /** Close the inline composer and resume playback if opening it paused the film. */
     fun endChatComposer() {
+        if (isMusicRoom()) { composerPausedPlayback = false; return }
         val wasPaused = composerPausedPlayback
         composerPausedPlayback = false
         if (!wasPaused || !hasLoaded || closed) return

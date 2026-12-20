@@ -26,3 +26,19 @@
 - **Web subtitles:** custom overlay renderer chosen over native `<track>` to guarantee RTL/Persian and SRT/CP1256 support; native embedded tracks remain a fallback.
 - **Removed features:** alarm/friends and film picker were removed at the owner's explicit request (overrides older spec items that assumed they exist).
 - **Pinterest references:** images were not added to the repo and the model cannot see images; palette extracted programmatically, behavior built from metadata and written spec.
+
+---
+
+# Round 3 Decisions (2026-12-20)
+
+- **Master spec supersedes Round 2 UX specs** where they conflict (track sources, theme set, typing rule, TV mirror). Existing package, version `1.0.0`, signing identity and encrypted room protocol remain unchanged.
+- **No mandatory server upload for music:** music rooms use direct HTTP(S) audio links or local "both have file" copies matched by metadata; the pomf2 film upload path is not used by room music. A future signed object-store worker remains deferred.
+- **Shared JS core:** queue, fingerprint, link and sync rules live in `shared/wmt-core.js`, copied byte-identically to `web/core.js` and `desktop/renderer/core.js`; Android mirrors them in `MusicQueue.kt` / `SyncPolicy`. `scripts/check_shared.py` and `scripts/check_parity.py` guard copies and surfaces.
+- **Single-writer queue:** the current playback master is the only writer of `music_q`; everyone else sends `music_req` and the master validates/broadcasts with monotonic `rev`. Legacy `music_list` is bridged as `replace_all`.
+- **Typing rule:** music rooms never pause for typing; video rooms retain existing behavior.
+- **Both-have-file matching:** normalized filename, size and duration fingerprint; Android auto-matches MediaStore audio and verifies user picks; Web/Windows verify picked files. Clients without a copy stay silent until they pick one (no upload/copy).
+- **Links:** Web rejects `http://` with an HTTPS suggestion (PWA is HTTPS); Android/Windows allow HTTP(S) direct audio links.
+- **Themes:** final six tokens are Logo Dark (default), Ember, Amber Dusk, Logo Light, Peach Blush, Mint Aqua. Android and Windows expose the six; Windows also exposes Auto; Web exposes only Logo Dark, Logo Light and Auto. Old saved theme IDs map to Logo Dark. Android has no Auto option per the final consolidated set.
+- **Header fix:** Web and Windows move room header/status/connection-lost banner into normal flow above the stage so the banner appears below the header and never overlays the video.
+- **TV cast affordance:** Android launches system cast/wireless display settings and tracks external displays; Web/Windows use Chromium remote playback when present, otherwise show guidance. No proprietary TV protocol is added.
+- **Documented gaps:** readiness barrier, shuffle, background MediaSessionService, rich cover tint, LRC timed highlight and full DS-10 polish remain deferred and are listed in `AUDIT_R4.md`.

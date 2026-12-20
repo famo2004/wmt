@@ -36,6 +36,9 @@ jobs:
           node --check room.js
           node --check preload.js
           node --check renderer/app.js
+          node --check renderer/core.js
+          node --check renderer/subtitles.js
+          node ../shared/test-core.js
           node test.js
 
       - name: Build Windows portable exe

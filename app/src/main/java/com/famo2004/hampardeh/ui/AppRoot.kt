@@ -30,6 +30,7 @@ import androidx.core.content.ContextCompat
 import com.famo2004.hampardeh.ui.home.HomeScreen
 import com.famo2004.hampardeh.ui.support.SupportScreen
 import com.famo2004.hampardeh.ui.theme.AppTheme
+import com.famo2004.hampardeh.ui.theme.normalizeThemeId
 import com.famo2004.hampardeh.ui.watch.WatchConfig
 import com.famo2004.hampardeh.ui.watch.WatchScreen
 import com.famo2004.hampardeh.ui.watch.WatchViewModel
@@ -76,7 +77,7 @@ fun AppRoot() {
         }
     }
 
-    var themeId by remember { mutableStateOf(prefs.getInt("theme_id", -1)) }
+    var themeId by remember { mutableStateOf(normalizeThemeId(prefs.getInt("theme_id", 0))) }
     val savedScreen = prefs.getString("last_screen", "tabs") ?: "tabs"
     var screen by remember { mutableStateOf(if (savedScreen == "support") Screen.Support else Screen.Tabs) }
     var tab by remember { mutableStateOf(prefs.getInt("last_tab", 0).let { if (it in 0..2) it else 0 }) }

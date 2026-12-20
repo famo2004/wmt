@@ -36,6 +36,9 @@ const expectedTopic = 'hampardeh/v1/' + crypto.createHash('sha256').update('topi
 assert.strictEqual(cipher.topic, expectedTopic);
 assert.ok(/^hampardeh\/v1\/[0-9a-f]{16}$/.test(cipher.topic));
 
+// Shared queue/sync/parity vectors (also verifies desktop/renderer/core.js == shared/wmt-core.js).
+require('../shared/test-core.js');
+
 // AI recommender catalogue module
 require('./renderer/ai.js');
 assert.strictEqual(globalThis.WMTWebAI.MOVIES.length, 60);

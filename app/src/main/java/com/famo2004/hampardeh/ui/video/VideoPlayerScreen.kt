@@ -51,6 +51,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.ArrowBack
+import androidx.compose.material.icons.rounded.Cast
 import androidx.compose.material.icons.rounded.CheckCircle
 import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.CreateNewFolder
@@ -98,6 +99,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
@@ -127,6 +129,8 @@ import androidx.media3.exoplayer.ExoPlayer
 import androidx.media3.ui.AspectRatioFrameLayout
 import androidx.media3.ui.PlayerView
 import com.famo2004.hampardeh.R
+import com.famo2004.hampardeh.ui.components.KeepScreenOnWhile
+import com.famo2004.hampardeh.ui.components.rememberTvMirror
 import com.famo2004.hampardeh.data.DeviceMedia
 import com.famo2004.hampardeh.data.DeviceMediaStore
 import com.famo2004.hampardeh.data.FilmLibrary
@@ -913,11 +917,26 @@ private fun LocalVideoPlayer(
     var locked by remember { mutableStateOf(false) }
     var speedIdx by remember { mutableStateOf(0) }
     val speeds = listOf(1f, 1.5f, 2f, 3f, 0.5f)
-    var brightness by remember { mutableFloatStateOf(1f) }
+    val initialBrightness = remember {
+        activity?.window?.attributes?.screenBrightness?.takeIf { it in 0.01f..1f } ?: 1f
+    }
+    var brightness by remember { mutableFloatStateOf(initialBrightness) }
+    val mirror = rememberTvMirror()
+    DisposableEffect(activity) {
+        onDispose {
+            val w = activity?.window
+            if (w != null) runCatching {
+                val lp = w.attributes
+                lp.screenBrightness = android.view.WindowManager.LayoutParams.BRIGHTNESS_OVERRIDE_NONE
+                w.attributes = lp
+            }
+        }
+    }
     var dragZone by remember { mutableIntStateOf(0) }
     val audio = remember(context) { context.getSystemService(AudioManager::class.java) }
     val player = remember { ExoPlayer.Builder(context.applicationContext).build() }
     var playing by remember { mutableStateOf(false) }
+    KeepScreenOnWhile(playing || mirror.mirroring)
     var position by remember { mutableLongStateOf(0L) }
     var duration by remember { mutableLongStateOf(0L) }
     var cueText by remember { mutableStateOf("") }
@@ -1048,7 +1067,8 @@ private fun LocalVideoPlayer(
     var controlsVisible by remember { mutableStateOf(true) }
     var hudText by remember { mutableStateOf<String?>(null) }
     var seekTarget by remember { mutableStateOf<Long?>(null) }
-    val subBottom by animateDpAsState(if (controlsVisible) 132.dp else 22.dp, label = "subBottom")
+    var controlsHeightDp by remember { mutableStateOf(132.dp) }
+    val subBottom by animateDpAsState(if (controlsVisible) controlsHeightDp + 8.dp else 22.dp, label = "subBottom")
     val density = LocalDensity.current
     val edgePx = with(density) { 24.dp.toPx() }
     val slopPx = with(density) { 8.dp.toPx() }
@@ -1253,6 +1273,9 @@ private fun LocalVideoPlayer(
                     Icon(Icons.AutoMirrored.Rounded.ArrowBack, contentDescription = stringResource(R.string.back), tint = Color.White)
                 }
                 Text(item.name, color = Color.White, style = MaterialTheme.typography.titleSmall, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f))
+                IconButton(onClick = mirror.open, modifier = Modifier.size(40.dp)) {
+                    Icon(Icons.Rounded.Cast, contentDescription = stringResource(if (mirror.mirroring) R.string.tv_mirroring else R.string.tv_mirror), tint = if (mirror.mirroring) MaterialTheme.colorScheme.primary else Color.White)
+                }
                 IconButton(onClick = { showSubtitleDialog = true }, modifier = Modifier.size(40.dp)) {
                     Icon(Icons.Rounded.Subtitles, contentDescription = stringResource(R.string.subtitle_title), tint = if (subUri != null) MaterialTheme.colorScheme.primary else Color.White)
                 }
@@ -1269,6 +1292,7 @@ private fun LocalVideoPlayer(
             }
             Column(
                 modifier = Modifier.align(Alignment.BottomCenter).fillMaxWidth()
+                    .onGloballyPositioned { coords -> controlsHeightDp = with(density) { coords.size.height.toDp() } }
                     .background(Brush.verticalGradient(listOf(Color.Transparent, Color.Black.copy(alpha = 0.82f))))
                     .padding(horizontal = 12.dp, vertical = 8.dp),
                 horizontalAlignment = Alignment.CenterHorizontally

@@ -7,6 +7,8 @@ require('./room.js');
 require('./subtitles.js');
 const { generateCode, normalizeCode, prettyCode, RoomCipher } = global.WMTWebRoom;
 const S = global.WMSubtitles;
+// Shared queue/sync/parity vectors (also verifies web/core.js == shared/wmt-core.js).
+require('../shared/test-core.js');
 
 function hexToRgb(h) {
   h = h.replace('#', '');
@@ -137,3 +139,4 @@ function contrast(a, b) {
 
   console.log('web heavy tests passed (' + bigCues.length + ' cues parsed in ' + parseMs + 'ms)');
 })().catch((e) => { console.error(e); process.exit(1); });
+// Shared core queue/sync tests are loaded below.

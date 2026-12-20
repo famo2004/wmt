@@ -81,6 +81,20 @@
 <section id="screen-room" class="screen">
   <div class="room-wrap">
     <div class="film-area" id="film-area">
+  <div class="room-top" id="room-top">
+    <button id="btn-leave" class="btn ghost small" title="خروج از اتاق">خروج</button>
+    <button id="code-chip" class="glass-chip" title="کپی کد اتاق">—</button>
+    <span class="flex1"></span>
+    <button id="people-chip" class="glass-chip" title="اعضا">اعضا <span id="people-count">1/8</span></button>
+    <button id="btn-share" class="btn ghost small" title="اشتراک صفحه">اشتراک صفحه</button>
+    <button id="btn-chat" class="btn ghost small" title="چت">چت<span id="unread-badge" class="badge-dot hidden">0</span></button>
+    <button id="btn-close-room" class="btn ghost small hidden" title="بستن اتاق برای همه">بستن اتاق</button>
+    <button id="btn-source" class="btn ghost small" title="تغییر فیلم">فیلم</button>
+    <button id="btn-lyrics" class="btn ghost small" title="متن آهنگ">متن آهنگ</button>
+    <button id="btn-subs" class="btn ghost small" title="زیرنویس">زیرنویس</button>
+    <button id="btn-cast" class="btn ghost small" title="آینه‌کردن روی تلویزیون">آینه</button>
+  </div>
+  <div id="status-row" class="status-row" role="status" aria-live="polite"></div>
       <div class="stage" id="stage">
         <video id="video" playsinline></video>
         <div id="subtitle-overlay" class="subtitle-overlay hidden"></div>
@@ -89,16 +103,23 @@
         <div id="lyrics-overlay" class="lyrics-overlay hidden"></div>
         <div id="music-panel" class="music-panel hidden">
           <div class="music-panel-head">
-            <div id="music-cover" class="music-cover" title="متن آهنگ">🎵</div>
+            <div id="music-cover" class="music-cover" title="نمایش یا پنهان‌کردن متن آهنگ">♪</div>
             <div class="music-panel-info">
               <div id="music-now-title" class="music-now-title">اتاق موزیک</div>
               <div id="music-now-sub" class="music-now-sub">موزیکی انتخاب نشده</div>
             </div>
           </div>
           <div class="music-panel-actions">
-            <input id="music-files" type="file" accept="audio/*" multiple class="hidden">
-            <button id="btn-music-add" class="glass-chip">موزیک</button>
-            <button id="btn-lyrics-paste" class="glass-chip">📝 متن آهنگ</button>
+            <button id="music-prev" class="glass-chip" title="آهنگ قبلی">قبلی</button>
+            <button id="music-play" class="glass-chip" title="پخش یا توقف">پخش</button>
+            <button id="music-next" class="glass-chip" title="آهنگ بعدی">بعدی</button>
+            <button id="music-repeat" class="glass-chip" title="تکرار صف">بدون تکرار</button>
+          </div>
+          <div class="music-panel-actions">
+            <button id="btn-music-add" class="glass-chip" title="افزودن موزیک">افزودن موزیک</button>
+            <button id="btn-lyrics-paste" class="glass-chip" title="چسباندن متن آهنگ">متن آهنگ</button>
+            <button id="btn-music-lyrics-file" class="glass-chip" title="بارگذاری فایل متن آهنگ">فایل متن</button>
+            <button id="btn-music-lyrics-clear" class="glass-chip" title="پاک‌کردن متن آهنگ">پاک‌کردن متن</button>
           </div>
           <div id="music-list" class="music-list"></div>
         </div>
@@ -136,34 +157,21 @@
               <button class="word-chip" data-word="Wtf">Wtf</button>
               <button class="word-chip" data-word="Oh, shit">Oh, shit</button>
             </div>
-            <button id="rail-chat" class="rail-chat" title="چت">💬</button>
+            <button id="rail-chat" class="rail-chat" title="چت">چت</button>
           </div>
         </div>
         <div id="mini-bar" class="mini-bar hidden">
           <button id="mini-restore" class="mini-btn" title="بازگشت به برنامه">⤢</button>
-          <button id="mini-back10" class="mini-btn" title="۱۰ ثانیه عقب">⏪</button>
-          <button id="mini-play" class="mini-btn" title="پخش / توقف">▶</button>
-          <button id="mini-fwd10" class="mini-btn" title="۱۰ ثانیه جلو">⏩</button>
+          <button id="mini-back10" class="mini-btn" title="۱۰ ثانیه عقب">−۱۰</button>
+          <button id="mini-play" class="mini-btn" title="پخش / توقف">پخش</button>
+          <button id="mini-fwd10" class="mini-btn" title="۱۰ ثانیه جلو">+۱۰</button>
         </div>
         <input id="lyrics-input" class="hidden" type="file" accept=".txt,.lrc,text/plain">
         <div id="controls-layer" class="controls-layer">
-          <div class="room-top">
-            <button id="btn-leave" class="icon-btn" title="خروج از اتاق">→</button>
-            <button id="code-chip" class="glass-chip" title="کپی کد اتاق">—</button>
-            <span class="flex1"></span>
-            <button id="people-chip" class="glass-chip" title="اعضا">👥 <span id="people-count">1/8</span></button>
-            <button id="btn-share" class="icon-btn" title="اشتراک صفحه">🖥️</button>
-            <button id="btn-chat" class="icon-btn" title="چت">💬<span id="unread-badge" class="badge-dot hidden">0</span></button>
-            <button id="btn-close-room" class="icon-btn hidden" title="بستن اتاق برای همه">⛔</button>
-            <button id="btn-source" class="icon-btn" title="تغییر فیلم">🎞️</button>
-            <button id="btn-lyrics" class="icon-btn" title="لیریک">📜</button>
-            <button id="btn-subs" class="icon-btn" title="زیرنویس">CC</button>
-          </div>
           <div class="room-share-row">
             <button id="btn-copy-link" class="glass-chip" title="کپی لینک اتاق">کپی لینک</button>
             <button id="btn-share-link" class="glass-chip" title="اشتراک‌گذاری اتاق">اشتراک‌گذاری</button>
           </div>
-          <div id="status-row" class="status-row"></div>
           <div class="room-bottom">
             <div class="progress-row">
               <span id="time-cur" class="time">00:00</span>
@@ -171,20 +179,20 @@
               <span id="time-dur" class="time">00:00</span>
             </div>
             <div class="transport-row">
-              <button id="btn-back10" class="icon-btn big" title="۱۰ ثانیه عقب">⏪</button>
-              <button id="btn-play" class="play-btn" title="پخش / توقف">▶</button>
-              <button id="btn-fwd10" class="icon-btn big" title="۱۰ ثانیه جلو">⏩</button>
+              <button id="btn-back10" class="btn ghost small" title="۱۰ ثانیه عقب">−۱۰ ثانیه</button>
+              <button id="btn-play" class="play-btn" title="پخش / توقف">پخش</button>
+              <button id="btn-fwd10" class="btn ghost small" title="۱۰ ثانیه جلو">+۱۰ ثانیه</button>
               <span class="flex1"></span>
-              <button id="btn-jump" class="icon-btn" title="رفتن به زمان">⏱️</button>
-              <button id="btn-pip" class="icon-btn" title="پنجره‌ی شناور">⧉</button>
-              <button id="btn-fullscreen" class="icon-btn" title="تمام‌صفحه">⛶</button>
+              <button id="btn-jump" class="btn ghost small" title="رفتن به زمان">زمان</button>
+              <button id="btn-pip" class="btn ghost small" title="پنجره‌ی شناور">شناور</button>
+              <button id="btn-fullscreen" class="btn ghost small" title="تمام‌صفحه">تمام‌صفحه</button>
             </div>
           </div>
         </div>
       </div>
     </div>
     <aside id="panel" class="panel">
-      <div class="panel-head"><h3>پنل اتاق</h3><button id="panel-close" class="icon-btn">✕</button></div>
+      <div class="panel-head"><h3>پنل اتاق</h3><button id="panel-close" class="btn ghost small">بستن</button></div>
       <div class="tabs">
         <button id="tab-chat" class="tab active">چت</button>
         <button id="tab-people" class="tab">اعضا</button>
@@ -263,6 +271,25 @@
     <div class="modal-actions"><button id="subs-close" class="btn ghost">بستن</button></div>
   </div></div>
 
+  <div id="dialog-music" class="modal hidden"><div class="modal-box wide">
+    <h3>افزودن موزیک</h3>
+    <div class="muted small">لینک مستقیم فایل صوتی (هر خط یک لینک):</div>
+    <textarea id="music-links-input" class="input lyrics-textarea" dir="ltr" placeholder="https://example.com/song.mp3"></textarea>
+    <div id="music-links-error" class="error hidden"></div>
+    <button id="music-links-add" class="btn primary">افزودن لینک</button>
+    <div class="divider"></div>
+    <div class="muted small">یا اگر هر دو نفر فایل را دارید، هر دستگاه نسخه‌ی خودش را پخش می‌کند؛ بدون آپلود و بدون کپی:</div>
+    <input id="music-both-files" class="input file-input" type="file" accept="audio/*" multiple>
+    <div id="music-both-status" class="muted small"></div>
+    <div class="divider"></div>
+    <div class="muted small">متن آهنگ برای آهنگ انتخاب‌شده ذخیره می‌شود:</div>
+    <input id="music-lyrics-file" class="input file-input" type="file" accept=".txt,.lrc,text/plain">
+    <div class="modal-actions">
+      <button id="music-dialog-paste" class="btn ghost">چسباندن متن آهنگ</button>
+      <button id="music-dialog-close" class="btn ghost">بستن</button>
+    </div>
+  </div></div>
+
   <div id="dialog-paste-lyrics" class="modal hidden"><div class="modal-box">
     <h3>متن آهنگ</h3>
     <textarea id="lyrics-paste-input" class="input lyrics-textarea" placeholder="متن آهنگ را اینجا بچسبان یا بنویس"></textarea>
@@ -286,7 +313,9 @@
 </section>
 
 <script src="../node_modules/hls.js/dist/hls.min.js"></script>
+<input id="music-copy-input" type="file" accept="audio/*" class="hidden">
 <script src="subtitles.js"></script>
+<script src="core.js"></script>
 <script src="app.js"></script>
 </body>
 </html>

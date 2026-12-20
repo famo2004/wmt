@@ -83,6 +83,7 @@ import androidx.compose.material.icons.automirrored.rounded.Logout
 import androidx.compose.material.icons.automirrored.rounded.Send
 import androidx.compose.material.icons.rounded.Add
 import androidx.compose.material.icons.rounded.Brightness6
+import androidx.compose.material.icons.rounded.Cast
 import androidx.compose.material.icons.rounded.Check
 import androidx.compose.material.icons.rounded.ChatBubbleOutline
 import androidx.compose.material.icons.rounded.Close
@@ -102,6 +103,10 @@ import androidx.compose.material.icons.rounded.LockOpen
 import androidx.compose.material.icons.rounded.MoreVert
 import androidx.compose.material.icons.rounded.Movie
 import androidx.compose.material.icons.rounded.MusicNote
+import androidx.compose.material.icons.rounded.Notes
+import androidx.compose.material.icons.rounded.Repeat
+import androidx.compose.material.icons.rounded.SkipNext
+import androidx.compose.material.icons.rounded.SkipPrevious
 import androidx.compose.material.icons.rounded.VideoLibrary
 import androidx.compose.material.icons.rounded.Pause
 import androidx.compose.material.icons.rounded.People
@@ -201,6 +206,8 @@ import com.famo2004.hampardeh.net.FileUploader
 import com.famo2004.hampardeh.net.RoomCodes
 import com.famo2004.hampardeh.screenshare.ScreenShareService
 import com.famo2004.hampardeh.ui.components.GradientButton
+import com.famo2004.hampardeh.ui.components.KeepScreenOnWhile
+import com.famo2004.hampardeh.ui.components.rememberTvMirror
 import com.famo2004.hampardeh.ui.components.IconBadge
 import com.famo2004.hampardeh.ui.components.wmtFieldColors
 import com.famo2004.hampardeh.ui.theme.brandGradient
@@ -339,7 +346,6 @@ fun WatchScreen(vm: WatchViewModel, onLeave: () -> Unit) {
     var showUploadDialog by remember { mutableStateOf(false) }
     var showPasteLyrics by remember { mutableStateOf(false) }
     var lyricsDraft by remember { mutableStateOf("") }
-    var musicUploading by remember { mutableStateOf(false) }
     val scope = rememberCoroutineScope()
     var pendingPickForLibrary by remember { mutableStateOf(false) }
     var pendingPickForUpload by remember { mutableStateOf(false) }
@@ -435,42 +441,22 @@ fun WatchScreen(vm: WatchViewModel, onLeave: () -> Unit) {
         }
     }
 
-    val musicPicker = rememberLauncherForActivityResult(ActivityResultContracts.OpenMultipleDocuments()) { uris ->
+    val musicBothPicker = rememberLauncherForActivityResult(ActivityResultContracts.OpenMultipleDocuments()) { uris ->
         if (uris.isNotEmpty()) {
-            val remaining = (10 - ui.musicTracks.size).coerceAtLeast(0)
-            if (remaining <= 0) {
-                toast(context.getString(R.string.music_limit))
-            } else {
-                val picked = uris.take(remaining)
-                scope.launch {
-                    musicUploading = true
-                    var ok = 0
-                    picked.forEach { uri ->
-                        val name = queryDisplayName(context, uri) ?: (uri.lastPathSegment ?: "music.mp3")
-                        val fileSize = runCatching {
-                            context.contentResolver.query(uri, arrayOf(android.provider.OpenableColumns.SIZE), null, null, null)?.use { c ->
-                                if (c.moveToFirst() && !c.isNull(0)) c.getLong(0) else -1L
-                            } ?: -1L
-                        }.getOrDefault(-1L)
-                        if (fileSize > 30L * 1024 * 1024) {
-                            toast(context.getString(R.string.music_too_large))
-                            return@forEach
-                        }
-                        val res = kotlinx.coroutines.suspendCancellableCoroutine<Result<com.famo2004.hampardeh.net.FileUploader.UploadResult>> { cont ->
-                            com.famo2004.hampardeh.net.FileUploader.upload(context.applicationContext, uri, name) { r ->
-                                if (cont.isActive) cont.resume(r)
-                            }
-                        }
-                        res.onSuccess { r ->
-                            vm.addMusicTracks(listOf(MusicTrackUi(java.util.UUID.randomUUID().toString().take(10), name, r.url, vm.myName)))
-                            ok++
-                        }.onFailure {
-                            toast(context.getString(R.string.music_upload_failed))
-                        }
-                    }
-                    musicUploading = false
-                    if (ok > 0) toast(context.getString(R.string.music_uploaded))
-                }
+            vm.addBothMusic(uris) { reason ->
+                if (reason == "ok") toast(context.getString(R.string.music_added))
+                else toast(musicReasonText(context, reason))
+            }
+        }
+    }
+    var bindTrackId by remember { mutableStateOf<String?>(null) }
+    val musicBindPicker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
+        val tid = bindTrackId
+        bindTrackId = null
+        if (uri != null && tid != null) {
+            vm.bindMusicLocal(tid, uri) { reason ->
+                if (reason == "ok") toast(context.getString(R.string.music_copy_ready))
+                else toast(context.getString(if (reason == "mismatch") R.string.music_copy_mismatch else R.string.music_pick_copy))
             }
         }
     }
@@ -675,13 +661,17 @@ fun WatchScreen(vm: WatchViewModel, onLeave: () -> Unit) {
         when {
             isMusic -> MusicStage(
                 ui = ui,
-                uploading = musicUploading,
+                onAddMusic = { showSourceDialog = true },
                 onPickLyrics = { lyricsPicker.launch(arrayOf("*/*")) },
-                onPasteLyrics = { lyricsDraft = ui.lyricsText; showPasteLyrics = true },
-                onClearLyrics = { vm.clearLyrics() },
-                onPickMusic = { runCatching { musicPicker.launch(arrayOf("audio/*")) } },
+                onPasteLyrics = { lyricsDraft = ""; showPasteLyrics = true },
+                onClearLyrics = { vm.clearTrackLyrics() },
+                onPickCopy = { track -> bindTrackId = track.id; runCatching { musicBindPicker.launch(arrayOf("audio/*")) } },
                 onPlayMusic = { vm.playMusicTrack(it) },
                 onDeleteMusic = { vm.removeMusicTrack(it) },
+                onPrev = { vm.skipMusic(-1) },
+                onNext = { vm.skipMusic(1) },
+                onTogglePlay = { vm.togglePlay() },
+                onCycleRepeat = { vm.cycleMusicRepeat() },
                 modifier = Modifier.fillMaxSize()
             )
             activeShare != null && ui.jpegShare != null -> Box(Modifier.fillMaxSize().background(Color.Black), contentAlignment = Alignment.Center) {
@@ -1029,41 +1019,61 @@ fun WatchScreen(vm: WatchViewModel, onLeave: () -> Unit) {
     }
 
     if (showSourceDialog) {
-        SourceDialog(
-            ui = ui,
-            mode = mode,
-            onDismiss = { showSourceDialog = false },
-            onPickUrl = {
-                showSourceDialog = false
-                showUrlDialog = true
-            },
-            onAddToLibrary = {
-                showSourceDialog = false
-                pendingPickForLibrary = true
-                picker.launch(pickerMime)
-            },
-            onUseLibrary = { film ->
-                showSourceDialog = false
-                vm.useLibraryFilm(film)
-            },
-            onDeleteLibrary = { film -> vm.deleteLibraryFilm(film) },
-            onRenameLibrary = { film ->
-                renameTarget = film
-                renameDraft = film.name
-            },
-            onPickDeviceMedia = {
-                showSourceDialog = false
-                showDevicePicker = true
-            },
-            isMusic = isMusic,
-            onUpload = {
-                showSourceDialog = false
-                vm.clearUploadResult()
-                showUploadDialog = true
-            }
-        )
+        if (isMusic) {
+            MusicSourceDialog(
+                vm = vm,
+                onDismiss = { showSourceDialog = false },
+                onPickBoth = {
+                    showSourceDialog = false
+                    runCatching { musicBothPicker.launch(arrayOf("audio/*")) }
+                },
+                onPasteLyrics = {
+                    showSourceDialog = false
+                    lyricsDraft = ""
+                    showPasteLyrics = true
+                },
+                onPickLyrics = {
+                    showSourceDialog = false
+                    runCatching { lyricsPicker.launch(arrayOf("*/*")) }
+                }
+            )
+        } else {
+            SourceDialog(
+                ui = ui,
+                mode = mode,
+                onDismiss = { showSourceDialog = false },
+                onPickUrl = {
+                    showSourceDialog = false
+                    showUrlDialog = true
+                },
+                onAddToLibrary = {
+                    showSourceDialog = false
+                    pendingPickForLibrary = true
+                    picker.launch(pickerMime)
+                },
+                onUseLibrary = { film ->
+                    showSourceDialog = false
+                    vm.useLibraryFilm(film)
+                },
+                onDeleteLibrary = { film -> vm.deleteLibraryFilm(film) },
+                onRenameLibrary = { film ->
+                    renameTarget = film
+                    renameDraft = film.name
+                },
+                onPickDeviceMedia = {
+                    showSourceDialog = false
+                    showDevicePicker = true
+                },
+                isMusic = false,
+                onUpload = {
+                    showSourceDialog = false
+                    vm.clearUploadResult()
+                    showUploadDialog = true
+                }
+            )
+        }
     }
-    if (showUploadDialog) {
+    if (showUploadDialog && !isMusic) {
         UploadDialog(
             ui = ui,
             fileName = if (uploadUri != null) uploadName else null,
@@ -1193,80 +1203,158 @@ fun WatchScreen(vm: WatchViewModel, onLeave: () -> Unit) {
     }
 }
 
+private fun musicReasonText(context: Context, reason: String): String = when (reason) {
+    "full" -> context.getString(R.string.music_limit)
+    "duplicate" -> context.getString(R.string.music_duplicate)
+    "invalid", "https", "scheme", "too_large" -> context.getString(R.string.music_link_invalid)
+    "stale" -> context.getString(R.string.music_queue_conflict)
+    "mismatch" -> context.getString(R.string.music_copy_mismatch)
+    else -> context.getString(R.string.music_queue_failed)
+}
+
 @Composable
 private fun MusicStage(
     ui: WatchUiState,
-    uploading: Boolean,
+    onAddMusic: () -> Unit,
     onPickLyrics: () -> Unit,
     onPasteLyrics: () -> Unit,
     onClearLyrics: () -> Unit,
-    onPickMusic: () -> Unit,
+    onPickCopy: (MusicTrackUi) -> Unit,
     onPlayMusic: (MusicTrackUi) -> Unit,
     onDeleteMusic: (String) -> Unit,
+    onPrev: () -> Unit,
+    onNext: () -> Unit,
+    onTogglePlay: () -> Unit,
+    onCycleRepeat: () -> Unit,
     modifier: Modifier = Modifier
 ) {
     var showLyrics by remember { mutableStateOf(false) }
+    val current = ui.musicTracks.firstOrNull { it.id == ui.currentTrackId }
+    val lyricsKey = ui.currentTrackId.ifBlank { "_global" }
+    val currentLyrics = ui.musicLyrics[lyricsKey]?.takeIf { it.isNotBlank() }
+        ?: ui.musicLyrics["_global"]?.takeIf { it.isNotBlank() }
+        ?: ui.lyricsText
+    val coverBitmap = remember(current?.coverB64) {
+        current?.coverB64?.takeIf { it.isNotBlank() }?.let { raw ->
+            runCatching { android.util.Base64.decode(raw, android.util.Base64.DEFAULT) }
+                .getOrNull()?.let { bytes -> android.graphics.BitmapFactory.decodeByteArray(bytes, 0, bytes.size) }
+        }
+    }
     Box(
-        modifier = modifier
-            .background(themeBackgroundBrush(1.8f)),
+        modifier = modifier.background(themeBackgroundBrush(1.8f)),
         contentAlignment = Alignment.TopCenter
     ) {
         Column(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(start = 18.dp, end = 18.dp, top = 72.dp, bottom = 132.dp),
+                .padding(start = 18.dp, end = 18.dp, top = 82.dp, bottom = 116.dp),
             horizontalAlignment = Alignment.CenterHorizontally,
             verticalArrangement = Arrangement.spacedBy(10.dp)
         ) {
-            // Cover art: tap to show/hide lyrics (Vazirmatn, scrollable).
+            // Cover tile: tap toggles this track's lyrics with a soft crossfade (no clipped buttons).
             Box(
                 modifier = Modifier
-                    .size(92.dp)
-                    .clip(RoundedCornerShape(26.dp))
+                    .size(96.dp)
+                    .clip(RoundedCornerShape(28.dp))
                     .background(themeGradient())
                     .clickable { showLyrics = !showLyrics },
                 contentAlignment = Alignment.Center
             ) {
-                Icon(
-                    imageVector = Icons.Rounded.MusicNote,
-                    contentDescription = stringResource(R.string.lyrics_pick),
-                    tint = Color.White,
-                    modifier = Modifier.size(46.dp)
+                if (coverBitmap != null) {
+                    Image(
+                        bitmap = coverBitmap.asImageBitmap(),
+                        contentDescription = stringResource(R.string.lyrics_title),
+                        contentScale = androidx.compose.ui.layout.ContentScale.Crop,
+                        modifier = Modifier.fillMaxSize()
+                    )
+                } else {
+                    Icon(
+                        imageVector = Icons.Rounded.MusicNote,
+                        contentDescription = stringResource(R.string.lyrics_title),
+                        tint = Color.White,
+                        modifier = Modifier.size(46.dp)
+                    )
+                }
+            }
+            Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                Text(
+                    text = current?.title ?: ui.source?.title ?: stringResource(R.string.music_title),
+                    style = MaterialTheme.typography.titleMedium,
+                    color = Color.White,
+                    fontWeight = FontWeight.Bold,
+                    maxLines = 2,
+                    overflow = TextOverflow.Ellipsis,
+                    textAlign = TextAlign.Center
                 )
+                val subParts = listOfNotNull(
+                    current?.artist?.takeIf { it.isNotBlank() },
+                    current?.durMs?.takeIf { it > 0L }?.let { formatTimeMs(it) },
+                    when (current?.kind) {
+                        "both" -> stringResource(R.string.music_kind_both)
+                        "up" -> stringResource(R.string.music_kind_uploaded)
+                        null -> null
+                        else -> stringResource(R.string.music_kind_link)
+                    }
+                )
+                if (subParts.isNotEmpty()) {
+                    Text(
+                        text = subParts.joinToString(" · "),
+                        color = Color.White.copy(alpha = 0.72f),
+                        style = MaterialTheme.typography.labelMedium,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
+                    )
+                }
             }
-            Text(
-                text = ui.source?.title ?: stringResource(R.string.music_title),
-                style = MaterialTheme.typography.titleLarge,
-                color = Color.White,
-                fontWeight = FontWeight.Bold,
-                maxLines = 2,
-                overflow = TextOverflow.Ellipsis,
-                textAlign = TextAlign.Center
-            )
-            if (uploading) {
-                Text(stringResource(R.string.music_uploading), color = MaterialTheme.colorScheme.primary, style = MaterialTheme.typography.labelMedium)
+            // Transport controls for the shared music queue.
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
+                MusicRoundButton(Icons.Rounded.SkipPrevious, stringResource(R.string.music_previous), onPrev)
+                Surface(shape = CircleShape, color = MaterialTheme.colorScheme.primary, modifier = Modifier.size(46.dp).clickable { onTogglePlay() }) {
+                    Box(contentAlignment = Alignment.Center) {
+                        Icon(
+                            if (ui.isPlaying) Icons.Rounded.Pause else Icons.Rounded.PlayArrow,
+                            contentDescription = stringResource(R.string.music_play_pause),
+                            tint = Color.White,
+                            modifier = Modifier.size(26.dp)
+                        )
+                    }
+                }
+                MusicRoundButton(Icons.Rounded.SkipNext, stringResource(R.string.music_next), onNext)
+                val repeatLabel = when (ui.musicRepeat) {
+                    1 -> stringResource(R.string.music_repeat_all)
+                    2 -> stringResource(R.string.music_repeat_one)
+                    else -> stringResource(R.string.music_repeat_off)
+                }
+                Surface(
+                    shape = RoundedCornerShape(999.dp),
+                    color = if (ui.musicRepeat != 0) MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.7f) else Color.White.copy(alpha = 0.10f),
+                    border = BorderStroke(1.dp, Color.White.copy(alpha = 0.20f))
+                ) {
+                    Row(Modifier.clickable { onCycleRepeat() }.padding(horizontal = 9.dp, vertical = 6.dp), verticalAlignment = Alignment.CenterVertically) {
+                        Icon(Icons.Rounded.Repeat, contentDescription = stringResource(R.string.music_repeat), tint = Color.White, modifier = Modifier.size(16.dp))
+                        Spacer(Modifier.width(4.dp))
+                        Text(repeatLabel, color = Color.White, style = MaterialTheme.typography.labelSmall)
+                    }
+                }
             }
+            // Labelled actions (add / paste / lyrics file / clear) never clip at 320 px.
             Row(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) {
-                Surface(shape = RoundedCornerShape(999.dp), color = Color.White.copy(alpha = 0.10f), border = BorderStroke(1.dp, Color.White.copy(alpha = 0.22f))) {
-                    Row(Modifier.clickable { onPickMusic() }.padding(horizontal = 10.dp, vertical = 6.dp), verticalAlignment = Alignment.CenterVertically) {
+                Surface(shape = RoundedCornerShape(999.dp), color = Color.White.copy(alpha = 0.12f), border = BorderStroke(1.dp, Color.White.copy(alpha = 0.24f))) {
+                    Row(Modifier.clickable { onAddMusic() }.padding(horizontal = 10.dp, vertical = 7.dp), verticalAlignment = Alignment.CenterVertically) {
                         Icon(Icons.Rounded.Add, contentDescription = null, tint = MaterialTheme.colorScheme.primary, modifier = Modifier.size(17.dp))
                         Spacer(Modifier.width(4.dp))
-                        Text(stringResource(R.string.music_choose), color = Color.White, style = MaterialTheme.typography.labelSmall)
+                        Text(stringResource(R.string.music_add), color = Color.White, style = MaterialTheme.typography.labelSmall)
                     }
                 }
-                IconButton(onClick = onPasteLyrics, modifier = Modifier.size(36.dp)) {
-                    Icon(Icons.Rounded.Edit, contentDescription = stringResource(R.string.lyrics_paste), tint = MaterialTheme.colorScheme.primary)
-                }
-                IconButton(onClick = onPickLyrics, modifier = Modifier.size(36.dp)) {
-                    Icon(Icons.Rounded.Subtitles, contentDescription = stringResource(R.string.lyrics_pick), tint = MaterialTheme.colorScheme.primary)
-                }
-                if (ui.lyricsText.isNotBlank()) {
-                    IconButton(onClick = onClearLyrics, modifier = Modifier.size(36.dp)) {
-                        Icon(Icons.Rounded.Close, contentDescription = stringResource(R.string.lyrics_clear), tint = Color.White.copy(alpha = 0.75f))
+                MusicTextAction(Icons.Rounded.Edit, stringResource(R.string.lyrics_paste), onPasteLyrics)
+                MusicTextAction(Icons.Rounded.Notes, stringResource(R.string.lyrics_pick), onPickLyrics)
+                if (currentLyrics.isNotBlank()) {
+                    IconButton(onClick = onClearLyrics, modifier = Modifier.size(34.dp)) {
+                        Icon(Icons.Rounded.Close, contentDescription = stringResource(R.string.lyrics_clear), tint = Color.White.copy(alpha = 0.72f), modifier = Modifier.size(18.dp))
                     }
                 }
             }
-            // Music playlist (up to 10 songs shared over the room).
+            // Music playlist (up to 10 tracks shared over the room).
             Surface(
                 shape = RoundedCornerShape(18.dp),
                 color = Color.White.copy(alpha = 0.08f),
@@ -1297,9 +1385,30 @@ private fun MusicStage(
                                 Spacer(Modifier.width(8.dp))
                                 Column(Modifier.weight(1f)) {
                                     Text(track.title, color = Color.White, style = MaterialTheme.typography.bodySmall, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                                    if (track.uploader.isNotBlank()) {
-                                        Text(track.uploader, color = Color.White.copy(alpha = 0.65f), style = MaterialTheme.typography.labelSmall, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                                    val meta = listOfNotNull(
+                                        track.artist.takeIf { it.isNotBlank() },
+                                        track.uploader.takeIf { it.isNotBlank() },
+                                        track.durMs.takeIf { it > 0L }?.let { formatTimeMs(it) },
+                                        if (track.kind == "both") stringResource(R.string.music_kind_both) else null
+                                    ).joinToString(" · ")
+                                    if (meta.isNotBlank()) {
+                                        Text(meta, color = Color.White.copy(alpha = 0.65f), style = MaterialTheme.typography.labelSmall, maxLines = 1, overflow = TextOverflow.Ellipsis)
                                     }
+                                }
+                                if (track.isBoth && !track.isReady) {
+                                    Surface(
+                                        shape = RoundedCornerShape(999.dp),
+                                        color = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.8f),
+                                        modifier = Modifier.clickable { onPickCopy(track) }
+                                    ) {
+                                        Text(
+                                            stringResource(R.string.music_pick_copy),
+                                            color = Color.White,
+                                            style = MaterialTheme.typography.labelSmall,
+                                            modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp)
+                                        )
+                                    }
+                                    Spacer(Modifier.width(4.dp))
                                 }
                                 IconButton(onClick = { onDeleteMusic(track.id) }, modifier = Modifier.size(30.dp)) {
                                     Icon(Icons.Rounded.DeleteOutline, contentDescription = stringResource(R.string.music_delete), tint = MaterialTheme.colorScheme.error, modifier = Modifier.size(17.dp))
@@ -1309,7 +1418,7 @@ private fun MusicStage(
                     }
                 }
             }
-            if (showLyrics && ui.lyricsText.isNotBlank()) {
+            if (showLyrics) {
                 Surface(
                     shape = RoundedCornerShape(18.dp),
                     color = Color.White.copy(alpha = 0.09f),
@@ -1320,18 +1429,107 @@ private fun MusicStage(
                         modifier = Modifier.verticalScroll(rememberScrollState()).padding(horizontal = 16.dp, vertical = 12.dp),
                         horizontalAlignment = Alignment.CenterHorizontally
                     ) {
-                        Text(
-                            text = ui.lyricsText,
-                            color = Color.White,
-                            fontFamily = VazirFamily,
-                            style = MaterialTheme.typography.bodyLarge.copy(fontFamily = VazirFamily, lineHeight = 30.sp),
-                            textAlign = TextAlign.Center
-                        )
+                        if (currentLyrics.isNotBlank()) {
+                            Text(
+                                text = ui.musicLyricsTitle[lyricsKey]?.takeIf { it.isNotBlank() }
+                                    ?: ui.musicLyricsTitle["_global"] ?: ui.lyricsTitle,
+                                color = Color.White.copy(alpha = 0.7f),
+                                style = MaterialTheme.typography.labelMedium
+                            )
+                            Spacer(Modifier.height(4.dp))
+                            Text(
+                                text = currentLyrics,
+                                color = Color.White,
+                                fontFamily = VazirFamily,
+                                style = MaterialTheme.typography.bodyLarge.copy(fontFamily = VazirFamily, lineHeight = 30.sp),
+                                textAlign = TextAlign.Center
+                            )
+                        } else {
+                            Text(stringResource(R.string.lyrics_none), color = Color.White.copy(alpha = 0.65f), style = MaterialTheme.typography.bodySmall)
+                        }
                     }
                 }
             }
         }
     }
+}
+
+@Composable
+private fun MusicRoundButton(icon: androidx.compose.ui.graphics.vector.ImageVector, label: String, onClick: () -> Unit) {
+    Surface(shape = CircleShape, color = Color.White.copy(alpha = 0.10f), border = BorderStroke(1.dp, Color.White.copy(alpha = 0.22f)), modifier = Modifier.size(38.dp)) {
+        IconButton(onClick = onClick, modifier = Modifier.size(38.dp)) {
+            Icon(icon, contentDescription = label, tint = Color.White, modifier = Modifier.size(22.dp))
+        }
+    }
+}
+
+@Composable
+private fun MusicTextAction(icon: androidx.compose.ui.graphics.vector.ImageVector, label: String, onClick: () -> Unit) {
+    Surface(shape = RoundedCornerShape(999.dp), color = Color.White.copy(alpha = 0.08f), border = BorderStroke(1.dp, Color.White.copy(alpha = 0.18f))) {
+        Row(Modifier.clickable { onClick() }.padding(horizontal = 9.dp, vertical = 7.dp), verticalAlignment = Alignment.CenterVertically) {
+            Icon(icon, contentDescription = null, tint = MaterialTheme.colorScheme.primary, modifier = Modifier.size(16.dp))
+            Spacer(Modifier.width(4.dp))
+            Text(label, color = Color.White, style = MaterialTheme.typography.labelSmall)
+        }
+    }
+}
+
+@Composable
+private fun MusicSourceDialog(
+    vm: WatchViewModel,
+    onDismiss: () -> Unit,
+    onPickBoth: () -> Unit,
+    onPasteLyrics: () -> Unit,
+    onPickLyrics: () -> Unit
+) {
+    var linksDraft by remember { mutableStateOf("") }
+    val context = LocalContext.current
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        shape = MaterialTheme.shapes.large,
+        title = { Text(stringResource(R.string.music_add), color = Color.White) },
+        text = {
+            Column(verticalArrangement = Arrangement.spacedBy(10.dp), modifier = Modifier.verticalScroll(rememberScrollState())) {
+                Text(stringResource(R.string.music_add_link_hint), style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                OutlinedTextField(
+                    value = linksDraft,
+                    onValueChange = { linksDraft = it.take(8000) },
+                    placeholder = { Text(stringResource(R.string.music_link_placeholder)) },
+                    shape = RoundedCornerShape(14.dp),
+                    colors = wmtFieldColors(),
+                    modifier = Modifier.fillMaxWidth().heightIn(min = 96.dp)
+                )
+                GradientButton(
+                    text = stringResource(R.string.music_add_link_button),
+                    onClick = {
+                        vm.addMusicLinks(linksDraft) { reason ->
+                            if (reason == "ok") {
+                                linksDraft = ""
+                                onDismiss()
+                            } else Toast.makeText(context, musicReasonText(context, reason), Toast.LENGTH_SHORT).show()
+                        }
+                    },
+                    height = 44.dp
+                )
+                Text(stringResource(R.string.music_add_both_hint), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                OutlinedButton(onClick = onPickBoth, shape = RoundedCornerShape(999.dp), modifier = Modifier.fillMaxWidth().height(44.dp)) {
+                    Text(stringResource(R.string.music_pick_device_copies), color = MaterialTheme.colorScheme.primary)
+                }
+                Text(stringResource(R.string.music_lyrics_per_track_hint), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    OutlinedButton(onClick = onPasteLyrics, shape = RoundedCornerShape(999.dp)) {
+                        Text(stringResource(R.string.lyrics_paste), color = MaterialTheme.colorScheme.primary)
+                    }
+                    OutlinedButton(onClick = onPickLyrics, shape = RoundedCornerShape(999.dp)) {
+                        Text(stringResource(R.string.lyrics_pick), color = MaterialTheme.colorScheme.primary)
+                    }
+                }
+            }
+        },
+        confirmButton = {
+            TextButton(onClick = onDismiss) { Text(stringResource(R.string.watch_cancel), color = Color.White) }
+        }
+    )
 }
 
 @Composable
@@ -2039,6 +2237,8 @@ private fun TopOverlay(
 ) {
     val mode = vm.config.mode
     val online = mode == WatchMode.ONLINE_HOST || mode == WatchMode.ONLINE_GUEST
+    val mirror = rememberTvMirror()
+    KeepScreenOnWhile(ui.isPlaying || mirror.mirroring)
     Column(
         modifier = Modifier
             .fillMaxWidth()
@@ -2051,6 +2251,9 @@ private fun TopOverlay(
             .padding(horizontal = 2.dp, vertical = 2.dp)
     ) {
         Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.fillMaxWidth()) {
+            IconButton(onClick = mirror.open, modifier = Modifier.size(40.dp)) {
+                Icon(Icons.Rounded.Cast, contentDescription = stringResource(if (mirror.mirroring) R.string.tv_mirroring else R.string.tv_mirror), tint = if (mirror.mirroring) MaterialTheme.colorScheme.primary else Color.White, modifier = Modifier.size(21.dp))
+            }
             IconButton(onClick = onBack, modifier = Modifier.size(40.dp).testTag(TestTags.WATCH_BACK)) {
                 Icon(
                     imageVector = Icons.AutoMirrored.Rounded.ArrowBack,

@@ -7,6 +7,7 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxScope
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.ColorScheme
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Shapes
 import androidx.compose.material3.darkColorScheme
@@ -17,31 +18,32 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.unit.dp
+import com.famo2004.hampardeh.R
 
-// Liquid Glass + Y2K pastel palette, kept in sync with design/tokens.json.
-val BrandBlue = Color(0xFF7C8CF5)
-val BrandIndigo = Color(0xFF4F5ECB)
-val BrandPurple = Color(0xFFD76BA8)
-val BrandViolet = Color(0xFFB58CF0)
-val BrandCyan = Color(0xFF4FC7D4)
+// Brand logo palette (blue -> indigo -> violet with a magenta highlight), kept in sync with design/tokens.json.
+val BrandBlue = Color(0xFF3B82F6)
+val BrandIndigo = Color(0xFF4F46E5)
+val BrandPurple = Color(0xFF7C3AED)
+val BrandViolet = Color(0xFF9333EA)
+val BrandMagenta = Color(0xFFE879F9)
 
 fun brandGradient(start: Color = BrandBlue, end: Color = BrandPurple): Brush =
-    Brush.linearGradient(listOf(start, BrandIndigo, end))
+    Brush.linearGradient(listOf(start, BrandIndigo, end, BrandMagenta))
 
-/** Gradient that follows the theme the user picked in Settings. */
+/** Gradient follows the active token set (no hard-coded theme colors). */
 @Composable
 fun themeGradient(start: Color? = null, end: Color? = null): Brush {
     val c = MaterialTheme.colorScheme
     return Brush.linearGradient(
         listOf(
             start ?: c.primary,
-            Color(0xFFD76BA8),
+            c.secondary,
             end ?: c.tertiary
         )
     )
 }
 
-/** Colourful app background derived from the active theme. */
+/** Colourful app background derived from the active theme tokens. */
 @Composable
 fun themeBackgroundBrush(strength: Float = 1f): Brush {
     val c = MaterialTheme.colorScheme
@@ -49,94 +51,108 @@ fun themeBackgroundBrush(strength: Float = 1f): Brush {
     return Brush.verticalGradient(
         listOf(
             c.background,
-            c.primary.copy(alpha = (if (dark) 0.22f else 0.10f) * strength),
-            c.secondary.copy(alpha = (if (dark) 0.18f else 0.08f) * strength),
-            c.tertiary.copy(alpha = (if (dark) 0.12f else 0.06f) * strength),
+            c.backgroundEnd(),
             c.background
         )
     )
 }
 
+private fun ColorScheme.backgroundEnd(): Color =
+    if (background.simpleLuminance() < 0.4f) {
+        listOf(primary, secondary, tertiary).fold(background) { acc, col -> blend(acc, col, 0.16f) }
+    } else {
+        listOf(primary, secondary, tertiary).fold(background) { acc, col -> blend(acc, col, 0.12f) }
+    }
+
+private fun blend(a: Color, b: Color, t: Float): Color = Color(
+    red = a.red + (b.red - a.red) * t,
+    green = a.green + (b.green - a.green) * t,
+    blue = a.blue + (b.blue - a.blue) * t,
+    alpha = 1f
+)
+
 fun Color.simpleLuminance(): Float = 0.2126f * red + 0.7152f * green + 0.0722f * blue
 
 data class WmtTheme(
     val id: Int,
+    val nameRes: Int,
     val name: String,
     val dark: Boolean,
-    val colors: androidx.compose.material3.ColorScheme
+    val colors: ColorScheme
 )
 
-private fun scheme(
-    dark: Boolean,
+private fun darkScheme(
     primary: Color, onPrimary: Color, primaryContainer: Color, onPrimaryContainer: Color,
     secondary: Color, onSecondary: Color, secondaryContainer: Color, onSecondaryContainer: Color,
     tertiary: Color, onTertiary: Color, background: Color, surface: Color, surfaceVariant: Color,
-    onSurfaceVariant: Color, outline: Color, outlineVariant: Color, error: Color
-): androidx.compose.material3.ColorScheme {
-    val onBg = if (dark) Color.White else Color(0xFF171A35)
-    return if (dark) darkColorScheme(
-        primary = primary, onPrimary = onPrimary, primaryContainer = primaryContainer, onPrimaryContainer = onPrimaryContainer,
-        secondary = secondary, onSecondary = onSecondary, secondaryContainer = secondaryContainer, onSecondaryContainer = onSecondaryContainer,
-        tertiary = tertiary, onTertiary = onTertiary, tertiaryContainer = background, onTertiaryContainer = Color.White,
-        background = background, onBackground = onBg, surface = surface, onSurface = onBg,
-        surfaceVariant = surfaceVariant, onSurfaceVariant = onSurfaceVariant, outline = outline, outlineVariant = outlineVariant,
-        error = error, onError = Color(0xFF3A0808), errorContainer = Color(0xFF5C1616), onErrorContainer = Color(0xFFFFD9D9)
-    ) else lightColorScheme(
-        primary = primary, onPrimary = onPrimary, primaryContainer = primaryContainer, onPrimaryContainer = onPrimaryContainer,
-        secondary = secondary, onSecondary = onSecondary, secondaryContainer = secondaryContainer, onSecondaryContainer = onSecondaryContainer,
-        tertiary = tertiary, onTertiary = onTertiary, tertiaryContainer = surfaceVariant, onTertiaryContainer = onBg,
-        background = background, onBackground = onBg, surface = surface, onSurface = onBg,
-        surfaceVariant = surfaceVariant, onSurfaceVariant = onSurfaceVariant, outline = outline, outlineVariant = outlineVariant,
-        error = error, onError = Color.White, errorContainer = Color(0xFFFFDAD6), onErrorContainer = Color(0xFF410002)
-    )
-}
+    onSurface: Color, onSurfaceVariant: Color, outline: Color, outlineVariant: Color, error: Color
+): ColorScheme = darkColorScheme(
+    primary = primary, onPrimary = onPrimary, primaryContainer = primaryContainer, onPrimaryContainer = onPrimaryContainer,
+    secondary = secondary, onSecondary = onSecondary, secondaryContainer = secondaryContainer, onSecondaryContainer = onSecondaryContainer,
+    tertiary = tertiary, onTertiary = onTertiary, tertiaryContainer = background, onTertiaryContainer = onSurface,
+    background = background, onBackground = onSurface, surface = surface, onSurface = onSurface,
+    surfaceVariant = surfaceVariant, onSurfaceVariant = onSurfaceVariant, outline = outline, outlineVariant = outlineVariant,
+    error = error, onError = Color(0xFF3A0808), errorContainer = Color(0xFF5C1616), onErrorContainer = Color(0xFFFFD9D9)
+)
 
+private fun lightScheme(
+    primary: Color, onPrimary: Color, primaryContainer: Color, onPrimaryContainer: Color,
+    secondary: Color, onSecondary: Color, secondaryContainer: Color, onSecondaryContainer: Color,
+    tertiary: Color, onTertiary: Color, background: Color, surface: Color, surfaceVariant: Color,
+    onSurface: Color, onSurfaceVariant: Color, outline: Color, outlineVariant: Color, error: Color
+): ColorScheme = lightColorScheme(
+    primary = primary, onPrimary = onPrimary, primaryContainer = primaryContainer, onPrimaryContainer = onPrimaryContainer,
+    secondary = secondary, onSecondary = onSecondary, secondaryContainer = secondaryContainer, onSecondaryContainer = onSecondaryContainer,
+    tertiary = tertiary, onTertiary = onTertiary, tertiaryContainer = surfaceVariant, onTertiaryContainer = onSurface,
+    background = background, onBackground = onSurface, surface = surface, onSurface = onSurface,
+    surfaceVariant = surfaceVariant, onSurfaceVariant = onSurfaceVariant, outline = outline, outlineVariant = outlineVariant,
+    error = error, onError = Color.White, errorContainer = Color(0xFFFFDAD6), onErrorContainer = Color(0xFF410002)
+)
+
+/** Final 6-theme set (3 dark + 3 light) matching design/tokens.json. Only tokens differ between themes. */
 val WmtThemes: List<WmtTheme> = listOf(
-    WmtTheme(0, "لیکویید گلس تیره", true, scheme(
-        true,
-        Color(0xFF4F5ECB), Color.White, Color(0xFF3B47A8), Color.White,
-        Color(0xFFB83F84), Color.White, Color(0xFF7A2F58), Color.White,
-        Color(0xFF1F7A84), Color.White, Color(0xFF0A0D2A), Color(0xFF141944), Color(0xFF262C63),
-        Color(0xFFD5D9FF), Color(0xFF8D94D8), Color(0xFF454B8C), Color(0xFFFF8A9B)
+    WmtTheme(0, R.string.theme_logo_dark, "Logo Dark", true, darkScheme(
+        Color(0xFF7C8CF5), Color(0xFF0B0B24), Color(0xFF2B2F79), Color(0xFFF3F1FF),
+        Color(0xFFE879F9), Color(0xFF2A0B36), Color(0xFF5B2A6B), Color(0xFFF3F1FF),
+        Color(0xFF7C3AED), Color.White, Color(0xFF0B0B24), Color(0xFF141438), Color(0xFF242451),
+        Color(0xFFF3F1FF), Color(0xFFD5D9FF), Color(0xFF8D94D8), Color(0xFF4A4D8F), Color(0xFFFF8A9B)
     )),
-    WmtTheme(1, "نئون شب", true, scheme(
-        true,
-        Color(0xFF2369B3), Color.White, Color(0xFF174A80), Color.White,
-        Color(0xFF1F7F96), Color.White, Color(0xFF155A6B), Color.White,
-        Color(0xFF6446DC), Color.White, Color(0xFF050B16), Color(0xFF0C1728), Color(0xFF14243B),
-        Color(0xFFCFE6FF), Color(0xFF2B4A75), Color(0xFF223A5A), Color(0xFFFF8A9B)
+    WmtTheme(1, R.string.theme_ember, "Ember", true, darkScheme(
+        Color(0xFFFF7A45), Color(0xFF1A0B08), Color(0xFF5A2A18), Color(0xFF1A0B08),
+        Color(0xFFE5484D), Color(0xFF1A0B08), Color(0xFF5B1D20), Color(0xFFF3F1FF),
+        Color(0xFFE5484D), Color(0xFF1A0B08), Color(0xFF0A0706), Color(0xFF1B0D0A), Color(0xFF2F1A15),
+        Color(0xFFF3F1FF), Color(0xFFF5D5CB), Color(0xFFFF7A45), Color(0xFF6B3A2E), Color(0xFFFF8A9B)
     )),
-    WmtTheme(2, "مشکی خالص", true, scheme(
-        true,
-        Color(0xFF68758F), Color.White, Color(0xFF3A4358), Color.White,
-        Color(0xFF7A5A8A), Color.White, Color(0xFF4A3555), Color.White,
-        Color(0xFF4A7A7A), Color.White, Color(0xFF000000), Color(0xFF101114), Color(0xFF1A1C21),
-        Color(0xFFD9DBE3), Color(0xFF4A4D57), Color(0xFF2E3138), Color(0xFFFF8A9B)
+    WmtTheme(2, R.string.theme_amber_dusk, "Amber Dusk", true, darkScheme(
+        Color(0xFFFBBF24), Color(0xFF1A0B08), Color(0xFF5A3D0C), Color(0xFF1A0B08),
+        Color(0xFFF97316), Color(0xFF1A0B08), Color(0xFF5A2B0C), Color(0xFFF3F1FF),
+        Color(0xFFF97316), Color(0xFF1A0B08), Color(0xFF140C04), Color(0xFF241609), Color(0xFF3A2510),
+        Color(0xFFF3F1FF), Color(0xFFF1DFC2), Color(0xFFFBBF24), Color(0xFF6B4D1E), Color(0xFFFF8A9B)
     )),
-    WmtTheme(3, "پاستلی روشن", false, scheme(
-        false,
-        Color(0xFF4D5BC4), Color.White, Color(0xFFDDE0FF), Color(0xFF141A55),
-        Color(0xFFA8327A), Color.White, Color(0xFFFFD9EC), Color(0xFF4A0F34),
-        Color(0xFF1F7F87), Color.White, Color(0xFFF4F2FB), Color(0xFFFFFFFF), Color(0xFFE6E4F5),
-        Color(0xFF3F4468), Color(0xFF4D5BC4), Color(0xFFCFD2EA), Color(0xFFB3263A)
+    WmtTheme(3, R.string.theme_logo_light, "Logo Light", false, lightScheme(
+        Color(0xFF4F46E5), Color.White, Color(0xFFDDE0FF), Color(0xFF141A55),
+        Color(0xFFC026D3), Color.White, Color(0xFFF8D6FA), Color(0xFF4A0F52),
+        Color(0xFF7C3AED), Color.White, Color(0xFFF3F2FF), Color.White, Color(0xFFE4E2FA),
+        Color(0xFF17153B), Color(0xFF3F4468), Color(0xFF4F46E5), Color(0xFFC7C5F0), Color(0xFFB3263A)
     )),
-    WmtTheme(4, "نعنایی روشن", false, scheme(
-        false,
-        Color(0xFF1C6F64), Color.White, Color(0xFFCDEFE8), Color(0xFF08332D),
-        Color(0xFF4655B8), Color.White, Color(0xFFDDE0FF), Color(0xFF141A55),
-        Color(0xFF9C2F6A), Color.White, Color(0xFFEEFAF6), Color(0xFFFFFFFF), Color(0xFFDDF2EC),
-        Color(0xFF31564F), Color(0xFF1C6F64), Color(0xFFBFE3D8), Color(0xFFA82436)
+    WmtTheme(4, R.string.theme_peach_blush, "Peach Blush", false, lightScheme(
+        Color(0xFFC2410C), Color.White, Color(0xFFFFE0D0), Color(0xFF3B1400),
+        Color(0xFFBE185D), Color.White, Color(0xFFFFD9E8), Color(0xFF4A0A28),
+        Color(0xFFBE185D), Color.White, Color(0xFFFFF4EF), Color.White, Color(0xFFFCE3DA),
+        Color(0xFF2E1A16), Color(0xFF5D4038), Color(0xFFC2410C), Color(0xFFEBC9BE), Color(0xFFB3263A)
     )),
-    WmtTheme(5, "کرم روشن", false, scheme(
-        false,
-        Color(0xFF8A4F16), Color.White, Color(0xFFFFE0BF), Color(0xFF3B1E00),
-        Color(0xFF5A43B0), Color.White, Color(0xFFE4DDFF), Color(0xFF1E1455),
-        Color(0xFFA12B5B), Color.White, Color(0xFFFFF8EF), Color(0xFFFFFFFF), Color(0xFFF4E8DA),
-        Color(0xFF5B4A38), Color(0xFF8A4F16), Color(0xFFECD9C2), Color(0xFFA82436)
+    WmtTheme(5, R.string.theme_mint_aqua, "Mint Aqua", false, lightScheme(
+        Color(0xFF0F766E), Color.White, Color(0xFFCDEFE8), Color(0xFF08332D),
+        Color(0xFF0E7490), Color.White, Color(0xFFD5EEF5), Color(0xFF0A2A36),
+        Color(0xFF0E7490), Color.White, Color(0xFFEDFCF7), Color.White, Color(0xFFD7F2EB),
+        Color(0xFF102B26), Color(0xFF31564F), Color(0xFF0F766E), Color(0xFFA7DED2), Color(0xFFA82436)
     ))
 )
 
-/** Liquid-glass background: soft gradient with glowing Y2K orbs (pink, sky, mint, lilac). */
+/** Old numeric ids (-1..5 used by previous builds) all migrate to Logo Dark. */
+fun normalizeThemeId(raw: Int): Int = if (raw in 0..5) raw else 0
+
+/** Liquid-glass backdrop: one shared recipe (soft theme blobs), parameterized only by tokens. */
 @Composable
 fun LiquidBackdrop(
     modifier: Modifier = Modifier,
@@ -159,10 +175,11 @@ fun LiquidBackdrop(
                     center = Offset(cx * w, cy * h)
                 )
             }
-            orb(0.12f, 0.08f, 0.55f, Color(0xFFE58BB8), 0.42f)
-            orb(0.92f, 0.12f, 0.55f, Color(0xFF9DB0FF), 0.45f)
-            orb(0.80f, 0.82f, 0.60f, Color(0xFF8FE3EA), 0.32f)
-            orb(0.10f, 0.92f, 0.55f, Color(0xFFC9A7F5), 0.30f)
+            val a = 0.42f
+            orb(0.12f, 0.08f, 0.55f, c.primary, a)
+            orb(0.92f, 0.12f, 0.55f, c.secondary, a)
+            orb(0.80f, 0.82f, 0.60f, c.tertiary, a * 0.8f)
+            orb(0.10f, 0.92f, 0.55f, c.primary, a * 0.75f)
         }
         content()
     }
@@ -174,16 +191,14 @@ private val AppShapes = Shapes(
     large = RoundedCornerShape(26.dp)
 )
 
-/** themeId = -1 means Auto (follow system dark/light). */
+/** Default 0 = Logo Dark. Android has no Auto theme; old auto ids migrate to Logo Dark. */
 @Composable
 fun AppTheme(
-    themeId: Int = -1,
+    themeId: Int = 0,
     @Suppress("UNUSED_PARAMETER") darkTheme: Boolean = true,
     content: @Composable () -> Unit
 ) {
-    val resolvedId = if (themeId < 0) {
-        if (isSystemInDarkTheme()) 0 else 3
-    } else themeId
+    val resolvedId = normalizeThemeId(themeId)
     val colors = WmtThemes.firstOrNull { it.id == resolvedId }?.colors ?: WmtThemes[0].colors
     MaterialTheme(
         colorScheme = colors,

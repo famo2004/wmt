@@ -36,9 +36,22 @@ jobs:
           distribution: temurin
           java-version: "17"
 
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "20"
+
       - uses: gradle/actions/setup-gradle@v4
         with:
           gradle-version: ${{ env.GRADLE_VERSION }}
+
+      - name: Shared core, parity and web/desktop JS tests
+        run: |
+          python3 scripts/check_shared.py
+          python3 scripts/check_parity.py
+          node --check web/app.js
+          node --check desktop/renderer/app.js
+          node shared/test-core.js
+          node web/test.js
 
       - name: Check translations
         run: python3 scripts/check_translations.py

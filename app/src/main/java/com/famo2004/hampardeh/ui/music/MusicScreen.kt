@@ -62,7 +62,8 @@ import androidx.compose.material.icons.rounded.SkipPrevious
 import androidx.compose.material.icons.rounded.Sort
 import androidx.compose.material.icons.rounded.Subtitles
 import androidx.compose.material.icons.rounded.Timer
-import androidx.compose.material.icons.rounded.Upload
+import androidx.compose.material.icons.rounded.Add
+import androidx.compose.material.icons.rounded.Cast
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -108,6 +109,9 @@ import androidx.media3.common.MediaItem
 import androidx.media3.common.Player
 import androidx.media3.exoplayer.ExoPlayer
 import com.famo2004.hampardeh.R
+import com.famo2004.hampardeh.ui.components.KeepScreenOnWhile
+import com.famo2004.hampardeh.ui.components.rememberTvMirror
+import com.famo2004.hampardeh.data.AddedAudioStore
 import com.famo2004.hampardeh.data.CoverLoader
 import com.famo2004.hampardeh.data.DeviceMediaStore
 import com.famo2004.hampardeh.data.FilmLibrary
@@ -155,6 +159,8 @@ fun MusicScreen(@Suppress("UNUSED_PARAMETER") onOpenWatch: (WatchConfig) -> Unit
     LaunchedEffect(Unit) { if (!granted) runCatching { permLauncher.launch(permission) } }
     var library by remember { mutableStateOf(FilmLibrary.list(context, MediaKind.MUSIC.key)) }
     var deviceSongs by remember { mutableStateOf<List<com.famo2004.hampardeh.data.DeviceMedia>>(emptyList()) }
+    var addedSongs by remember { mutableStateOf(AddedAudioStore.list(context)) }
+    val mirror = rememberTvMirror()
     LaunchedEffect(granted) {
         if (granted) deviceSongs = withContext(Dispatchers.IO) { DeviceMediaStore.listAudio(context) }
     }
@@ -197,11 +203,12 @@ fun MusicScreen(@Suppress("UNUSED_PARAMETER") onOpenWatch: (WatchConfig) -> Unit
         if (currentFolder != null && currentFolder !in folders) currentFolder = null
     }
 
-    val audioPicker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
-        if (uri != null) scope.launch {
-            val added = withContext(Dispatchers.IO) { FilmLibrary.add(context, uri, kind = MediaKind.MUSIC.key) }
-            library = withContext(Dispatchers.IO) { FilmLibrary.list(context, MediaKind.MUSIC.key) }
-            if (added == null) Toast.makeText(context, R.string.library_add_failed, Toast.LENGTH_LONG).show()
+    // No copy / no upload: persistable audio URIs are added straight to the library list.
+    val audioPicker = rememberLauncherForActivityResult(ActivityResultContracts.OpenMultipleDocuments()) { uris ->
+        if (uris.isNotEmpty()) scope.launch {
+            val n = withContext(Dispatchers.IO) { AddedAudioStore.addAll(context, uris) }
+            addedSongs = withContext(Dispatchers.IO) { AddedAudioStore.list(context) }
+            if (n == 0) Toast.makeText(context, R.string.library_add_failed, Toast.LENGTH_SHORT).show()
         }
     }
     val lyricsPicker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
@@ -212,6 +219,7 @@ fun MusicScreen(@Suppress("UNUSED_PARAMETER") onOpenWatch: (WatchConfig) -> Unit
     }
     val player = remember { ExoPlayer.Builder(context.applicationContext).build() }
     var playing by remember { mutableStateOf(false) }
+    KeepScreenOnWhile(playing || mirror.mirroring)
     var position by remember { mutableLongStateOf(0L) }
     var duration by remember { mutableLongStateOf(0L) }
     val equalizer = remember(player) { runCatching { android.media.audiofx.Equalizer(0, player.audioSessionId) }.getOrNull() }
@@ -270,9 +278,14 @@ fun MusicScreen(@Suppress("UNUSED_PARAMETER") onOpenWatch: (WatchConfig) -> Unit
         val ttl = it.title.trim().ifBlank { cleanTrackTitle(it.name) }
         val art = it.artist.trim().let { a -> if (a.isBlank() || a.equals("<unknown>", true)) "" else a }
         Track(it.uri, it.uri.toString(), it.name, ttl, art, it.size, it.durationMs, it.dateAdded, it.bucket, null)
+    }.filter { d -> addedSongs.none { it.uri == d.uri.toString() } }
+    val addedTracks = addedSongs.map {
+        val uri = Uri.parse(it.uri)
+        val ttl = cleanTrackTitle(it.name)
+        Track(uri, it.uri, it.name, ttl, it.artist.trim(), it.size, it.durationMs, it.dateAdded, context.getString(R.string.music_added_source), null)
     }
     val folderSet = currentFolder?.let { MediaFolders.itemsIn(context, MediaKind.MUSIC.key, it) }
-    val baseTracks = (libraryTracks + deviceTracks).filter { t ->
+    val baseTracks = (libraryTracks + addedTracks + deviceTracks).filter { t ->
         (folderSet == null || t.key in folderSet) &&
             (!playlistOnly || playlist.has(t.key)) &&
             (!favOnly || favorites.has(t.key)) &&
@@ -410,6 +423,9 @@ fun MusicScreen(@Suppress("UNUSED_PARAMETER") onOpenWatch: (WatchConfig) -> Unit
                 }
                 Spacer(Modifier.width(10.dp))
                 Text(stringResource(R.string.music_title), style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold, color = Color.White, modifier = Modifier.weight(1f))
+                IconButton(onClick = mirror.open, modifier = Modifier.size(38.dp)) {
+                    Icon(Icons.Rounded.Cast, contentDescription = stringResource(if (mirror.mirroring) R.string.tv_mirroring else R.string.tv_mirror), tint = if (mirror.mirroring) MaterialTheme.colorScheme.primary else Color.White, modifier = Modifier.size(20.dp))
+                }
                 Surface(
                     shape = RoundedCornerShape(999.dp),
                     color = Color.White.copy(alpha = 0.10f),
@@ -417,7 +433,7 @@ fun MusicScreen(@Suppress("UNUSED_PARAMETER") onOpenWatch: (WatchConfig) -> Unit
                     modifier = Modifier.clip(RoundedCornerShape(999.dp)).clickable { audioPicker.launch(arrayOf("audio/*")) }
                 ) {
                     Row(Modifier.padding(horizontal = 10.dp, vertical = 7.dp), verticalAlignment = Alignment.CenterVertically) {
-                        Icon(Icons.Rounded.Upload, contentDescription = stringResource(R.string.music_add), tint = MaterialTheme.colorScheme.primary, modifier = Modifier.size(17.dp))
+                        Icon(Icons.Rounded.Add, contentDescription = stringResource(R.string.music_add), tint = MaterialTheme.colorScheme.primary, modifier = Modifier.size(17.dp))
                         Spacer(Modifier.width(5.dp))
                         Text(stringResource(R.string.music_add), color = Color.White, style = MaterialTheme.typography.labelSmall, fontWeight = FontWeight.Bold)
                     }

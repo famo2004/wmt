@@ -1,6 +1,6 @@
-const CACHE = 'wmt-web-v10';
+const CACHE = 'wmt-web-v11';
 const ASSETS = [
-  './', './index.html', './style.css', './app.js', './room.js', './subtitles.js',
+  './', './index.html', './style.css', './app.js', './core.js', './room.js', './subtitles.js',
   './manifest.webmanifest', './assets/icon-192.png', './assets/icon-512.png', './assets/fonts/vazirmatn_regular.ttf', './assets/fonts/vazirmatn_bold.ttf'
 ];
 self.addEventListener('install', (e) => {

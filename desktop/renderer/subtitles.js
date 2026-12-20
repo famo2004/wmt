@@ -111,5 +111,5 @@
     while (new TextEncoder().encode(s).length > 50 * 1024) s = s.slice(0, -64);
     return s;
   }
-  root.WMSubtitles = { decodeBytes, parse, parseTime, findCue, cleanCueText, normalizeLyrics };
+  root.WMSubtitles = { decodeBytes, parse, parseSRT: parse, parseTime, findCue, cleanCueText, normalizeLyrics };
 })(typeof window !== 'undefined' ? window : globalThis);

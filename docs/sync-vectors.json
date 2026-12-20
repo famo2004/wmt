@@ -1,0 +1,622 @@
+{
+  "version": 1,
+  "tick": [
+    {
+      "name": "playing_with_timestamp",
+      "pos": 1000,
+      "playing": true,
+      "at": 10000,
+      "now": 12500,
+      "clockOffset": 0,
+      "latency": 0,
+      "expect": 3500
+    },
+    {
+      "name": "paused_no_elapsed",
+      "pos": 5000,
+      "playing": false,
+      "at": 10000,
+      "now": 12500,
+      "clockOffset": 0,
+      "latency": 0,
+      "expect": 5000
+    },
+    {
+      "name": "remote_clock_ahead",
+      "pos": 2000,
+      "playing": true,
+      "at": 11000,
+      "now": 10000,
+      "clockOffset": 1000,
+      "latency": 0,
+      "expect": 2000
+    },
+    {
+      "name": "remote_clock_behind",
+      "pos": 2000,
+      "playing": true,
+      "at": 9000,
+      "now": 10000,
+      "clockOffset": -1000,
+      "latency": 0,
+      "expect": 2000
+    },
+    {
+      "name": "clamp_future_timestamp",
+      "pos": 2000,
+      "playing": true,
+      "at": 12000,
+      "now": 10000,
+      "clockOffset": 0,
+      "latency": 100,
+      "expect": 2100
+    },
+    {
+      "name": "clamp_bad_clock_gap",
+      "pos": 0,
+      "playing": true,
+      "at": 0,
+      "now": 999999,
+      "clockOffset": 0,
+      "latency": 0,
+      "expect": 10000
+    }
+  ],
+  "offset": [
+    {
+      "name": "same_clock",
+      "sent": 1000,
+      "remoteTs": 1500,
+      "echo": 1000,
+      "recv": 1500,
+      "expect": 250
+    },
+    {
+      "name": "remote_ahead_by_hour",
+      "sent": 1000,
+      "remoteTs": 3601500,
+      "echo": 1000,
+      "recv": 1500,
+      "expect": 3600250
+    },
+    {
+      "name": "network_latency_120",
+      "sent": 1000,
+      "remoteTs": 2120,
+      "echo": 1000,
+      "recv": 1120,
+      "expect": 1060
+    }
+  ],
+  "decide": [
+    {
+      "name": "state_change",
+      "playing": true,
+      "target": 5000,
+      "current": 5000,
+      "ready": true,
+      "playWhenReady": false,
+      "sinceRemoteSeek": 0,
+      "lan": false,
+      "expect": {
+        "action": "seek",
+        "target": 5000,
+        "reason": "state"
+      }
+    },
+    {
+      "name": "large_drift_online",
+      "playing": true,
+      "target": 9000,
+      "current": 5000,
+      "ready": true,
+      "playWhenReady": true,
+      "sinceRemoteSeek": 5000,
+      "lan": false,
+      "expect": {
+        "action": "seek",
+        "target": 9000,
+        "reason": "drift"
+      }
+    },
+    {
+      "name": "seek_cooldown",
+      "playing": true,
+      "target": 9000,
+      "current": 5000,
+      "ready": true,
+      "playWhenReady": true,
+      "sinceRemoteSeek": 100,
+      "lan": false,
+      "expect": {
+        "action": "none",
+        "target": 9000,
+        "reason": "cooldown"
+      }
+    },
+    {
+      "name": "small_drift_rate",
+      "playing": true,
+      "target": 7000,
+      "current": 6700,
+      "ready": true,
+      "playWhenReady": true,
+      "sinceRemoteSeek": 5000,
+      "lan": true,
+      "expect": {
+        "action": "rate",
+        "target": 7000,
+        "reason": "smooth",
+        "rate": 1.067
+      }
+    },
+    {
+      "name": "close_enough",
+      "playing": true,
+      "target": 7000,
+      "current": 6950,
+      "ready": true,
+      "playWhenReady": true,
+      "sinceRemoteSeek": 5000,
+      "lan": true,
+      "expect": {
+        "action": "none",
+        "target": 7000,
+        "reason": "close"
+      }
+    },
+    {
+      "name": "buffering_wait",
+      "playing": true,
+      "target": 9000,
+      "current": 1000,
+      "ready": false,
+      "playWhenReady": true,
+      "sinceRemoteSeek": 5000,
+      "lan": false,
+      "expect": {
+        "action": "none",
+        "target": 9000,
+        "reason": "buffering"
+      }
+    }
+  ],
+  "queue": [
+    {
+      "name": "add_link_track",
+      "state": {
+        "rev": 0,
+        "tracks": [],
+        "cur": "",
+        "repeat": 0
+      },
+      "req": {
+        "op": "add",
+        "reqId": "r1",
+        "tracks": [
+          {
+            "id": "a",
+            "kind": "url",
+            "title": "Song A",
+            "url": "https://example.com/a.mp3"
+          }
+        ]
+      },
+      "ctx": {
+        "isMaster": true,
+        "from": "u1"
+      },
+      "expect": {
+        "ok": true,
+        "rev": 1,
+        "cur": "a",
+        "tracks": 1,
+        "broadcast": true
+      }
+    },
+    {
+      "name": "reject_web_http_link",
+      "state": {
+        "rev": 0,
+        "tracks": [],
+        "cur": "",
+        "repeat": 0
+      },
+      "req": {
+        "op": "add",
+        "reqId": "r2",
+        "tracks": [
+          {
+            "id": "b",
+            "kind": "url",
+            "title": "B",
+            "url": "http://example.com/b.mp3"
+          }
+        ]
+      },
+      "ctx": {
+        "isMaster": true,
+        "from": "u1",
+        "web": true
+      },
+      "expect": {
+        "ok": false,
+        "nack": "invalid",
+        "rev": 0
+      }
+    },
+    {
+      "name": "dedupe_url",
+      "state": {
+        "rev": 1,
+        "tracks": [
+          {
+            "id": "a",
+            "kind": "url",
+            "title": "A",
+            "url": "https://example.com/a.mp3"
+          }
+        ],
+        "cur": "a",
+        "repeat": 0
+      },
+      "req": {
+        "op": "add",
+        "reqId": "r3",
+        "tracks": [
+          {
+            "id": "a2",
+            "kind": "url",
+            "title": "A copy",
+            "url": "https://example.com/a.mp3"
+          }
+        ]
+      },
+      "ctx": {
+        "isMaster": true,
+        "from": "u1"
+      },
+      "expect": {
+        "ok": false,
+        "nack": "duplicate",
+        "rev": 1
+      }
+    },
+    {
+      "name": "both_track_normalized_fingerprint",
+      "state": {
+        "rev": 0,
+        "tracks": [],
+        "cur": "",
+        "repeat": 0
+      },
+      "req": {
+        "op": "add",
+        "reqId": "r4",
+        "tracks": [
+          {
+            "id": "c",
+            "kind": "both",
+            "title": "My Song.mp3",
+            "fp": {
+              "name": "My  Song.MP3",
+              "size": 12345,
+              "durMs": 180000
+            }
+          }
+        ]
+      },
+      "ctx": {
+        "isMaster": true,
+        "from": "u1"
+      },
+      "expect": {
+        "ok": true,
+        "rev": 1,
+        "cur": "c",
+        "tracks": 1,
+        "fpName": "my song"
+      }
+    },
+    {
+      "name": "reject_over_cap_atomic",
+      "state": {
+        "rev": 1,
+        "tracks": [
+          {
+            "id": "t1",
+            "kind": "url",
+            "url": "https://e.com/1.mp3"
+          },
+          {
+            "id": "t2",
+            "kind": "url",
+            "url": "https://e.com/2.mp3"
+          },
+          {
+            "id": "t3",
+            "kind": "url",
+            "url": "https://e.com/3.mp3"
+          },
+          {
+            "id": "t4",
+            "kind": "url",
+            "url": "https://e.com/4.mp3"
+          },
+          {
+            "id": "t5",
+            "kind": "url",
+            "url": "https://e.com/5.mp3"
+          },
+          {
+            "id": "t6",
+            "kind": "url",
+            "url": "https://e.com/6.mp3"
+          },
+          {
+            "id": "t7",
+            "kind": "url",
+            "url": "https://e.com/7.mp3"
+          },
+          {
+            "id": "t8",
+            "kind": "url",
+            "url": "https://e.com/8.mp3"
+          },
+          {
+            "id": "t9",
+            "kind": "url",
+            "url": "https://e.com/9.mp3"
+          },
+          {
+            "id": "t10",
+            "kind": "url",
+            "url": "https://e.com/10.mp3"
+          }
+        ],
+        "cur": "t1",
+        "repeat": 0
+      },
+      "req": {
+        "op": "add",
+        "reqId": "r5",
+        "tracks": [
+          {
+            "id": "t11",
+            "kind": "url",
+            "url": "https://e.com/11.mp3"
+          }
+        ]
+      },
+      "ctx": {
+        "isMaster": true,
+        "from": "u1"
+      },
+      "expect": {
+        "ok": false,
+        "nack": "full",
+        "rev": 1
+      }
+    },
+    {
+      "name": "remove_current_pauses_and_moves_cursor",
+      "state": {
+        "rev": 3,
+        "tracks": [
+          {
+            "id": "a",
+            "kind": "url",
+            "url": "https://e.com/a.mp3"
+          },
+          {
+            "id": "b",
+            "kind": "url",
+            "url": "https://e.com/b.mp3"
+          }
+        ],
+        "cur": "a",
+        "repeat": 0
+      },
+      "req": {
+        "op": "remove",
+        "reqId": "r6",
+        "ids": [
+          "a"
+        ]
+      },
+      "ctx": {
+        "isMaster": true,
+        "from": "u1"
+      },
+      "expect": {
+        "ok": true,
+        "rev": 4,
+        "cur": "b",
+        "broadcast": true,
+        "pause": true,
+        "reason": "current_removed"
+      }
+    },
+    {
+      "name": "replace_all_bumps_rev_once_and_pauses",
+      "state": {
+        "rev": 5,
+        "tracks": [
+          {
+            "id": "a",
+            "kind": "url",
+            "url": "https://e.com/a.mp3"
+          }
+        ],
+        "cur": "a",
+        "repeat": 0
+      },
+      "req": {
+        "op": "replace_all",
+        "reqId": "r7",
+        "tracks": [
+          {
+            "id": "x",
+            "kind": "url",
+            "url": "https://e.com/x.mp3"
+          },
+          {
+            "id": "y",
+            "kind": "url",
+            "url": "https://e.com/y.mp3"
+          }
+        ]
+      },
+      "ctx": {
+        "isMaster": true,
+        "from": "u1"
+      },
+      "expect": {
+        "ok": true,
+        "rev": 6,
+        "cur": "x",
+        "broadcast": true,
+        "pause": true,
+        "reason": "replaced"
+      }
+    },
+    {
+      "name": "stale_base_rev_nack",
+      "state": {
+        "rev": 4,
+        "tracks": [],
+        "cur": "",
+        "repeat": 0
+      },
+      "req": {
+        "op": "add",
+        "reqId": "r8",
+        "baseRev": 3,
+        "tracks": [
+          {
+            "id": "a",
+            "kind": "url",
+            "url": "https://e.com/a.mp3"
+          }
+        ]
+      },
+      "ctx": {
+        "isMaster": true,
+        "from": "u1"
+      },
+      "expect": {
+        "ok": false,
+        "nack": "stale",
+        "rev": 4
+      }
+    },
+    {
+      "name": "duplicate_req_nack",
+      "state": {
+        "rev": 1,
+        "tracks": [],
+        "cur": "",
+        "repeat": 0
+      },
+      "req": {
+        "op": "add",
+        "reqId": "same",
+        "tracks": [
+          {
+            "id": "a",
+            "kind": "url",
+            "url": "https://e.com/a.mp3"
+          }
+        ]
+      },
+      "ctx": {
+        "isMaster": true,
+        "from": "u1",
+        "seenReqIds": [
+          "same"
+        ]
+      },
+      "expect": {
+        "ok": false,
+        "nack": "duplicate",
+        "rev": 1
+      }
+    },
+    {
+      "name": "follower_cannot_write",
+      "state": {
+        "rev": 1,
+        "tracks": [],
+        "cur": "",
+        "repeat": 0
+      },
+      "req": {
+        "op": "add",
+        "reqId": "r9",
+        "tracks": [
+          {
+            "id": "a",
+            "kind": "url",
+            "url": "https://e.com/a.mp3"
+          }
+        ]
+      },
+      "ctx": {
+        "isMaster": false,
+        "from": "u2"
+      },
+      "expect": {
+        "ok": false,
+        "nack": "not_master",
+        "rev": 1
+      }
+    },
+    {
+      "name": "repeat_end_behavior",
+      "state": {
+        "rev": 2,
+        "tracks": [
+          {
+            "id": "a",
+            "kind": "url",
+            "url": "https://e.com/a.mp3"
+          },
+          {
+            "id": "b",
+            "kind": "url",
+            "url": "https://e.com/b.mp3"
+          }
+        ],
+        "cur": "b",
+        "repeat": 1
+      },
+      "expect": {
+        "wrap": "a"
+      }
+    },
+    {
+      "name": "repeat_one_replays_same",
+      "state": {
+        "rev": 2,
+        "tracks": [
+          {
+            "id": "a",
+            "kind": "url",
+            "url": "https://e.com/a.mp3"
+          },
+          {
+            "id": "b",
+            "kind": "url",
+            "url": "https://e.com/b.mp3"
+          }
+        ],
+        "cur": "a",
+        "repeat": 2
+      },
+      "expect": {
+        "action": "replay",
+        "trackId": "a"
+      }
+    }
+  ]
+}

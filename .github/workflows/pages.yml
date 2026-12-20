@@ -3,7 +3,7 @@ name: Web PWA
 on:
   push:
     branches: [main]
-    paths: ["web/**", ".github/workflows/pages.yml"]
+    paths: ["web/**", "shared/**", "scripts/**", "docs/sync-vectors.json", "design/tokens.json", ".github/workflows/pages.yml"]
   workflow_dispatch:
 
 permissions:
@@ -23,10 +23,14 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: "20"
-      - name: Web syntax check and tests
+      - name: Web syntax check, shared parity and tests
         run: |
           node --check web/room.js
           node --check web/app.js
+          node --check web/core.js
+          python3 scripts/check_shared.py
+          python3 scripts/check_parity.py
+          node shared/test-core.js
           node web/test.js
       - uses: actions/configure-pages@v5
       - uses: actions/upload-pages-artifact@v3
