@@ -85,7 +85,6 @@ import androidx.compose.material.icons.automirrored.rounded.Logout
 import androidx.compose.material.icons.automirrored.rounded.Send
 import androidx.compose.material.icons.rounded.Add
 import androidx.compose.material.icons.rounded.Brightness6
-import androidx.compose.material.icons.rounded.Cast
 import androidx.compose.material.icons.rounded.Check
 import androidx.compose.material.icons.rounded.ChatBubbleOutline
 import androidx.compose.material.icons.rounded.Close
@@ -128,7 +127,6 @@ import androidx.compose.material.icons.rounded.Wifi
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.CircularProgressIndicator
-import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
@@ -211,9 +209,10 @@ import com.famo2004.hampardeh.ui.TestTags
 import com.famo2004.hampardeh.net.FileUploader
 import com.famo2004.hampardeh.net.RoomCodes
 import com.famo2004.hampardeh.screenshare.ScreenShareService
+import com.famo2004.hampardeh.ui.components.GlassDropdownDivider
+import com.famo2004.hampardeh.ui.components.GlassDropdownMenu
 import com.famo2004.hampardeh.ui.components.GradientButton
 import com.famo2004.hampardeh.ui.components.KeepScreenOnWhile
-import com.famo2004.hampardeh.ui.components.rememberTvMirror
 import com.famo2004.hampardeh.ui.components.IconBadge
 import com.famo2004.hampardeh.ui.components.wmtFieldColors
 import com.famo2004.hampardeh.ui.theme.brandGradient
@@ -319,11 +318,6 @@ fun WatchScreen(vm: WatchViewModel, onLeave: () -> Unit) {
             mainAct.disablePipAutoEnter()
         }
     }
-    if (!vm.isHost && !ui.approved) {
-        BackHandler { onLeave() }
-        WaitingApprovalScreen(ui = ui, config = vm.config, onLeave = onLeave)
-        return
-    }
     val clipboard = LocalClipboardManager.current
     val mode = vm.config.mode
     val onlineMode = mode == WatchMode.ONLINE_HOST || mode == WatchMode.ONLINE_GUEST
@@ -354,15 +348,12 @@ fun WatchScreen(vm: WatchViewModel, onLeave: () -> Unit) {
     var showSubtitleDialog by remember { mutableStateOf(false) }
     var showSourceDialog by remember { mutableStateOf(false) }
     var showUploadDialog by remember { mutableStateOf(false) }
-    var showPasteLyrics by remember { mutableStateOf(false) }
-    var lyricsDraft by remember { mutableStateOf("") }
     val scope = rememberCoroutineScope()
     var pendingPickForLibrary by remember { mutableStateOf(false) }
     var pendingPickForUpload by remember { mutableStateOf(false) }
     var uploadUri by remember { mutableStateOf<Uri?>(null) }
     var uploadName by remember { mutableStateOf("film.mp4") }
     var moreExpanded by remember { mutableStateOf(false) }
-    var pendingDismissed by remember { mutableStateOf(false) }
     var hud by remember { mutableStateOf<GestureHud?>(null) }
     var brightnessValue by remember { mutableFloatStateOf(-1f) }
     LaunchedEffect(inPip) {
@@ -588,9 +579,6 @@ fun WatchScreen(vm: WatchViewModel, onLeave: () -> Unit) {
     LaunchedEffect(ui.roomFull) {
         if (ui.roomFull) controlsVisible = true
     }
-    LaunchedEffect(ui.pendingGuests.map { it.id }) {
-        if (ui.pendingGuests.isNotEmpty()) pendingDismissed = false
-    }
     DisposableEffect(Unit) {
         runCatching { activity?.requestedOrientation = ActivityInfo.SCREEN_ORIENTATION_FULL_SENSOR }
         onDispose {
@@ -650,6 +638,7 @@ fun WatchScreen(vm: WatchViewModel, onLeave: () -> Unit) {
         targetValue = if (controlsVisible) 132.dp else 18.dp,
         label = "portraitRailBottom"
     )
+    val portraitMusicRailBottom = 156.dp
     Box(Modifier.fillMaxSize().background(Color.Black)) {
         Column(
             modifier = Modifier
@@ -819,14 +808,21 @@ fun WatchScreen(vm: WatchViewModel, onLeave: () -> Unit) {
                     shape = RoundedCornerShape(12.dp),
                     color = Color(bgColor)
                 ) {
+                    val subWeight = if (ui.subtitleBold) FontWeight.Bold else FontWeight.Normal
                     Text(
                         text = ui.cueText,
                         color = Color(ui.subtitleTextArgb),
                         fontSize = ui.subtitleSizeSp.sp,
                         lineHeight = subLineHeight,
-                        fontWeight = if (ui.subtitleBold) FontWeight.Bold else FontWeight.Normal,
+                        fontWeight = subWeight,
+                        fontFamily = VazirFamily,
                         textAlign = TextAlign.Center,
-                        style = MaterialTheme.typography.bodyMedium.copy(fontSize = ui.subtitleSizeSp.sp, lineHeight = subLineHeight),
+                        style = MaterialTheme.typography.bodyMedium.copy(
+                            fontFamily = VazirFamily,
+                            fontWeight = subWeight,
+                            fontSize = ui.subtitleSizeSp.sp,
+                            lineHeight = subLineHeight
+                        ),
                         modifier = Modifier.padding(horizontal = 14.dp, vertical = 6.dp)
                     )
                 }
@@ -944,13 +940,13 @@ fun WatchScreen(vm: WatchViewModel, onLeave: () -> Unit) {
                         onClick = openComposer,
                         size = 44.dp,
                         corner = 14.dp,
-                        modifier = Modifier.align(Alignment.BottomEnd).padding(end = 14.dp, bottom = 20.dp)
+                        modifier = Modifier.align(Alignment.BottomEnd).padding(end = 14.dp, bottom = portraitMusicRailBottom)
                     )
                 }
                 EmojiRail(
                     vertical = false,
                     onEmoji = { key -> vm.sendReaction(key) },
-                    modifier = Modifier.align(Alignment.BottomStart).padding(start = 10.dp, bottom = if (isMusic) 20.dp else portraitRailBottom)
+                    modifier = Modifier.align(Alignment.BottomStart).padding(start = 10.dp, bottom = if (isMusic) portraitMusicRailBottom else portraitRailBottom)
                 )
             }
         }
@@ -1056,15 +1052,6 @@ fun WatchScreen(vm: WatchViewModel, onLeave: () -> Unit) {
                 onPickBoth = {
                     showSourceDialog = false
                     runCatching { musicBothPicker.launch(arrayOf("audio/*")) }
-                },
-                onPasteLyrics = {
-                    showSourceDialog = false
-                    lyricsDraft = ""
-                    showPasteLyrics = true
-                },
-                onPickLyrics = {
-                    showSourceDialog = false
-                    runCatching { lyricsPicker.launch(arrayOf("*/*")) }
                 }
             )
         } else {
@@ -1119,31 +1106,6 @@ fun WatchScreen(vm: WatchViewModel, onLeave: () -> Unit) {
             onDismiss = { showUploadDialog = false }
         )
     }
-    if (showPasteLyrics) {
-        val saveLabel = stringResource(R.string.lyrics_save)
-        AlertDialog(
-            onDismissRequest = { showPasteLyrics = false },
-            shape = MaterialTheme.shapes.large,
-            title = { Text(stringResource(R.string.lyrics_paste), color = Color.White) },
-            text = {
-                OutlinedTextField(
-                    value = lyricsDraft,
-                    onValueChange = { lyricsDraft = it.take(60000) },
-                    placeholder = { Text(stringResource(R.string.lyrics_paste_hint)) },
-                    shape = RoundedCornerShape(14.dp),
-                    colors = wmtFieldColors(),
-                    modifier = Modifier.fillMaxWidth().heightIn(min = 160.dp)
-                )
-            },
-            confirmButton = {
-                TextButton(onClick = {
-                    vm.setLyrics(lyricsDraft, if (lyricsDraft.isNotBlank()) context.getString(R.string.lyrics_paste) else "")
-                    showPasteLyrics = false
-                }) { Text(saveLabel, color = MaterialTheme.colorScheme.primary) }
-            },
-            dismissButton = { TextButton(onClick = { showPasteLyrics = false }) { Text(stringResource(R.string.watch_cancel), color = Color.White) } }
-        )
-    }
     if (showSubtitleDialog) {
         SubtitleDialog(
             ui = ui,
@@ -1179,14 +1141,6 @@ fun WatchScreen(vm: WatchViewModel, onLeave: () -> Unit) {
                 showTimeDialog = false
                 vm.seekToPosition(ms)
             }
-        )
-    }
-    if (vm.isHost && ui.pendingGuests.isNotEmpty() && !pendingDismissed) {
-        PendingGuestsDialog(
-            guests = ui.pendingGuests,
-            onAllow = vm::approveGuest,
-            onReject = vm::rejectGuest,
-            onClose = { pendingDismissed = true }
         )
     }
     if (showPeople) {
@@ -1651,9 +1605,7 @@ private fun MusicTextAction(icon: androidx.compose.ui.graphics.vector.ImageVecto
 private fun MusicSourceDialog(
     vm: WatchViewModel,
     onDismiss: () -> Unit,
-    onPickBoth: () -> Unit,
-    onPasteLyrics: () -> Unit,
-    onPickLyrics: () -> Unit
+    onPickBoth: () -> Unit
 ) {
     var linksDraft by remember { mutableStateOf("") }
     val ui by vm.ui.collectAsStateWithLifecycle()
@@ -1699,15 +1651,6 @@ private fun MusicSourceDialog(
                 Text(stringResource(R.string.music_add_both_hint), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                 OutlinedButton(onClick = onPickBoth, shape = RoundedCornerShape(999.dp), modifier = Modifier.fillMaxWidth().height(44.dp)) {
                     Text(stringResource(R.string.music_pick_device_copies), color = MaterialTheme.colorScheme.primary)
-                }
-                Text(stringResource(R.string.music_lyrics_per_track_hint), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    OutlinedButton(onClick = onPasteLyrics, shape = RoundedCornerShape(999.dp)) {
-                        Text(stringResource(R.string.lyrics_paste), color = MaterialTheme.colorScheme.primary)
-                    }
-                    OutlinedButton(onClick = onPickLyrics, shape = RoundedCornerShape(999.dp)) {
-                        Text(stringResource(R.string.lyrics_pick), color = MaterialTheme.colorScheme.primary)
-                    }
                 }
             }
         },
@@ -2167,55 +2110,6 @@ private fun LiveFeedLine(item: LiveFeedItem, onExpired: (String) -> Unit) {
     }
 }
 
-@Composable
-private fun PendingGuestsDialog(
-    guests: List<PendingGuestUi>,
-    onAllow: (String) -> Unit,
-    onReject: (String) -> Unit,
-    onClose: () -> Unit
-) {
-    AlertDialog(
-        onDismissRequest = onClose,
-        shape = MaterialTheme.shapes.large,
-        title = { Text(stringResource(R.string.join_requests_title, guests.size)) },
-        text = {
-            Column(
-                modifier = Modifier.verticalScroll(rememberScrollState()),
-                verticalArrangement = Arrangement.spacedBy(8.dp)
-            ) {
-                guests.forEach { g ->
-                    Row(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .clip(RoundedCornerShape(14.dp))
-                            .background(MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.45f))
-                            .padding(horizontal = 10.dp, vertical = 6.dp),
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-                        Text(
-                            text = g.name,
-                            style = MaterialTheme.typography.bodyMedium,
-                            fontWeight = FontWeight.SemiBold,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis,
-                            modifier = Modifier.weight(1f)
-                        )
-                        TextButton(onClick = { onAllow(g.id) }) {
-                            Text(stringResource(R.string.join_allow), color = MaterialTheme.colorScheme.primary)
-                        }
-                        TextButton(onClick = { onReject(g.id) }) {
-                            Text(stringResource(R.string.join_reject), color = MaterialTheme.colorScheme.error)
-                        }
-                    }
-                }
-            }
-        },
-        confirmButton = {
-            TextButton(onClick = onClose) { Text(stringResource(R.string.join_requests_close)) }
-        }
-    )
-}
-
 // ------------------------------------------------------------------------------------------------ layers
 
 @Composable
@@ -2422,8 +2316,7 @@ private fun TopOverlay(
 ) {
     val mode = vm.config.mode
     val online = mode == WatchMode.ONLINE_HOST || mode == WatchMode.ONLINE_GUEST
-    val mirror = rememberTvMirror()
-    KeepScreenOnWhile(ui.isPlaying || mirror.mirroring)
+    KeepScreenOnWhile(ui.isPlaying)
     Column(
         modifier = Modifier
             .fillMaxWidth()
@@ -2436,9 +2329,6 @@ private fun TopOverlay(
             .padding(horizontal = 2.dp, vertical = 2.dp)
     ) {
         Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.fillMaxWidth()) {
-            IconButton(onClick = mirror.open, modifier = Modifier.size(40.dp)) {
-                Icon(Icons.Rounded.Cast, contentDescription = stringResource(if (mirror.mirroring) R.string.tv_mirroring else R.string.tv_mirror), tint = if (mirror.mirroring) MaterialTheme.colorScheme.primary else Color.White, modifier = Modifier.size(21.dp))
-            }
             IconButton(onClick = onBack, modifier = Modifier.size(40.dp).testTag(TestTags.WATCH_BACK)) {
                 Icon(
                     imageVector = Icons.AutoMirrored.Rounded.ArrowBack,
@@ -2504,7 +2394,7 @@ private fun TopOverlay(
                 IconButton(onClick = { onMoreExpandedChange(true) }, modifier = Modifier.size(40.dp).testTag(TestTags.MORE_MENU)) {
                     Icon(Icons.Rounded.MoreVert, contentDescription = stringResource(R.string.watch_more), tint = Color.White, modifier = Modifier.size(21.dp))
                 }
-                DropdownMenu(expanded = moreExpanded, onDismissRequest = { onMoreExpandedChange(false) }) {
+                GlassDropdownMenu(expanded = moreExpanded, onDismissRequest = { onMoreExpandedChange(false) }) {
                     DropdownMenuItem(
                         text = { Text(stringResource(R.string.watch_change_film)) },
                         leadingIcon = { Icon(if (mode == WatchMode.LAN_HOST || mode == WatchMode.LAN_GUEST) Icons.Rounded.Movie else Icons.Rounded.Link, contentDescription = null) },
@@ -2513,6 +2403,7 @@ private fun TopOverlay(
                             onPickSource()
                         }
                     )
+                    GlassDropdownDivider()
                     DropdownMenuItem(
                         text = { Text(stringResource(R.string.time_jump_title)) },
                         leadingIcon = { Icon(Icons.Rounded.Timer, contentDescription = null) },
@@ -2521,6 +2412,7 @@ private fun TopOverlay(
                             onJumpTime()
                         }
                     )
+                    GlassDropdownDivider()
                     DropdownMenuItem(
                         text = { Text(stringResource(R.string.subtitle_title)) },
                         leadingIcon = { Icon(Icons.Rounded.Subtitles, contentDescription = null) },
@@ -2529,24 +2421,28 @@ private fun TopOverlay(
                             onOpenSubtitles()
                         }
                     )
-                    DropdownMenuItem(
-                        text = { Text(stringResource(R.string.lyrics_pick)) },
-                        leadingIcon = { Icon(Icons.Rounded.Subtitles, contentDescription = null) },
-                        onClick = {
-                            onMoreExpandedChange(false)
-                            onOpenLyrics()
-                        }
-                    )
-                    if (ui.lyricsText.isNotBlank()) {
+                    GlassDropdownDivider()
+                    if (vm.config.mediaKind != MediaKind.MUSIC) {
                         DropdownMenuItem(
-                            text = { Text(stringResource(R.string.lyrics_clear)) },
-                            leadingIcon = { Icon(Icons.Rounded.Close, contentDescription = null) },
+                            text = { Text(stringResource(R.string.lyrics_pick)) },
+                            leadingIcon = { Icon(Icons.Rounded.Subtitles, contentDescription = null) },
                             onClick = {
                                 onMoreExpandedChange(false)
-                                onClearLyrics()
+                                onOpenLyrics()
                             }
                         )
+                        if (ui.lyricsText.isNotBlank()) {
+                            DropdownMenuItem(
+                                text = { Text(stringResource(R.string.lyrics_clear)) },
+                                leadingIcon = { Icon(Icons.Rounded.Close, contentDescription = null) },
+                                onClick = {
+                                    onMoreExpandedChange(false)
+                                    onClearLyrics()
+                                }
+                            )
+                        }
                     }
+                    if (vm.config.mediaKind != MediaKind.MUSIC) GlassDropdownDivider()
                     DropdownMenuItem(
                         text = { Text(stringResource(if (ui.iAmSharingScreen) R.string.share_screen_stop else R.string.share_screen)) },
                         leadingIcon = { Icon(if (ui.iAmSharingScreen) Icons.Rounded.StopScreenShare else Icons.Rounded.ScreenShare, contentDescription = null) },
@@ -2556,6 +2452,7 @@ private fun TopOverlay(
                             if (ui.iAmSharingScreen) onStopShare() else onShareScreen()
                         }
                     )
+                    GlassDropdownDivider()
                     DropdownMenuItem(
                         text = { Text(stringResource(R.string.watch_people_label)) },
                         leadingIcon = { Icon(Icons.Rounded.People, contentDescription = null) },
@@ -2564,6 +2461,7 @@ private fun TopOverlay(
                             onOpenPeople()
                         }
                     )
+                    GlassDropdownDivider()
                     if (vm.isHost) {
                         DropdownMenuItem(
                             text = { Text(stringResource(R.string.room_close_all)) },
@@ -2574,6 +2472,7 @@ private fun TopOverlay(
                             }
                         )
                     }
+                    if (vm.isHost) GlassDropdownDivider()
                     DropdownMenuItem(
                         text = { Text(stringResource(R.string.watch_leave)) },
                         leadingIcon = { Icon(Icons.AutoMirrored.Rounded.Logout, contentDescription = null) },

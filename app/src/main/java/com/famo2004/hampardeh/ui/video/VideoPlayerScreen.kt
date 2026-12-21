@@ -2,8 +2,10 @@ package com.famo2004.hampardeh.ui.video
 
 import android.Manifest
 import android.app.Activity
+import android.content.ClipData
 import android.content.Context
 import android.content.ContextWrapper
+import android.content.Intent
 import android.content.pm.ActivityInfo
 import android.content.pm.PackageManager
 import android.graphics.Bitmap
@@ -17,7 +19,13 @@ import android.widget.Toast
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.animation.Crossfade
+import androidx.compose.animation.core.Spring
+import androidx.compose.animation.core.animateColorAsState
 import androidx.compose.animation.core.animateDpAsState
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.spring
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.Image
@@ -26,6 +34,7 @@ import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.gestures.detectDragGestures
+import androidx.compose.foundation.gestures.detectHorizontalDragGestures
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -55,7 +64,6 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.ArrowBack
 import androidx.compose.material.icons.rounded.Add
-import androidx.compose.material.icons.rounded.Cast
 import androidx.compose.material.icons.rounded.CheckCircle
 import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.CreateNewFolder
@@ -73,16 +81,17 @@ import androidx.compose.material.icons.rounded.PlayArrow
 import androidx.compose.material.icons.rounded.Replay10
 import androidx.compose.material.icons.rounded.Search
 import androidx.compose.material.icons.rounded.Send
+import androidx.compose.material.icons.rounded.Share
 import androidx.compose.material.icons.rounded.SkipNext
 import androidx.compose.material.icons.rounded.SkipPrevious
 import androidx.compose.material.icons.rounded.Sort
+import androidx.compose.material.icons.rounded.Speed
 import androidx.compose.material.icons.rounded.Subtitles
 import androidx.compose.material.icons.rounded.Upload
 import androidx.compose.material.icons.rounded.VideoLibrary
 import androidx.compose.material.icons.rounded.VolumeUp
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.CircularProgressIndicator
-import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -104,6 +113,7 @@ import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -111,6 +121,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.ContentScale
@@ -130,6 +141,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.viewinterop.AndroidView
 import androidx.core.content.ContextCompat
+import androidx.core.content.FileProvider
 import androidx.core.view.WindowInsetsCompat
 import androidx.core.view.WindowInsetsControllerCompat
 import androidx.media3.common.C
@@ -151,13 +163,16 @@ import com.famo2004.hampardeh.data.TrackMetaStore
 import com.famo2004.hampardeh.data.UserPlaylist
 import com.famo2004.hampardeh.data.VideoProgressStore
 import com.famo2004.hampardeh.ui.LocalFloatingNavPadding
+import com.famo2004.hampardeh.ui.components.GlassDropdownDivider
+import com.famo2004.hampardeh.ui.components.GlassDropdownMenu
 import com.famo2004.hampardeh.ui.components.GlassIconButton
 import com.famo2004.hampardeh.ui.components.KeepScreenOnWhile
 import com.famo2004.hampardeh.ui.components.TransferDialog
 import com.famo2004.hampardeh.ui.components.TransferTarget
-import com.famo2004.hampardeh.ui.components.rememberTvMirror
 import com.famo2004.hampardeh.ui.components.wmtFieldColors
+import com.famo2004.hampardeh.ui.music.MusicPlaybackService
 import com.famo2004.hampardeh.ui.theme.LiquidBackdrop
+import com.famo2004.hampardeh.ui.theme.VazirFamily
 import com.famo2004.hampardeh.ui.theme.glassBorderColor
 import com.famo2004.hampardeh.ui.theme.glassFillColor
 import com.famo2004.hampardeh.ui.watch.MediaKind
@@ -182,6 +197,39 @@ private data class VideoEntry(
     val film: LibraryFilm?,
     val bucket: String = "Media"
 )
+
+private fun shareVideoEntries(context: Context, entries: List<VideoEntry>) {
+    if (entries.isEmpty()) return
+    val uris = entries.mapNotNull { e ->
+        runCatching {
+            if (e.uri.scheme == "file") {
+                val path = e.uri.path ?: return@runCatching null
+                FileProvider.getUriForFile(context, "${context.packageName}.fileprovider", File(path))
+            } else {
+                e.uri
+            }
+        }.getOrNull()
+    }
+    if (uris.isEmpty()) return
+    val title = if (entries.size == 1) entries.first().name else context.getString(R.string.video_title)
+    val intent = if (uris.size == 1) {
+        Intent(Intent.ACTION_SEND).apply {
+            type = "video/*"
+            putExtra(Intent.EXTRA_STREAM, uris.first())
+            clipData = ClipData.newUri(context.contentResolver, "video", uris.first())
+        }
+    } else {
+        Intent(Intent.ACTION_SEND_MULTIPLE).apply {
+            type = "video/*"
+            putParcelableArrayListExtra(Intent.EXTRA_STREAM, ArrayList(uris))
+            val clip = ClipData.newUri(context.contentResolver, "video", uris.first())
+            uris.drop(1).forEach { clip.addItem(ClipData.Item(it)) }
+            clipData = clip
+        }
+    }
+    intent.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+    runCatching { context.startActivity(Intent.createChooser(intent, title)) }
+}
 
 private fun Context.activityOrNull(): Activity? {
     var c: Context = this
@@ -345,21 +393,41 @@ fun VideoPlayerScreen(
         progressTick++
     }
 
+    val tabSwipeModifier = if (activePlaylistId == null && folderPath.isEmpty() && selected.isEmpty()) {
+        Modifier.pointerInput(videoTab) {
+            var totalX = 0f
+            detectHorizontalDragGestures(
+                onDragStart = { totalX = 0f },
+                onHorizontalDrag = { change, dragAmount ->
+                    change.consume()
+                    totalX += dragAmount
+                },
+                onDragEnd = {
+                    if (abs(totalX) > 64.dp.toPx()) {
+                        val dir = if (totalX < 0f) 1 else -1
+                        videoTab = ((videoTab + dir) % 2 + 2) % 2
+                        selected = emptySet()
+                    }
+                }
+            )
+        }
+    } else Modifier
+
     val currentPlayingItem = playingQueue.getOrNull(playingIndex)
     if (currentPlayingItem != null) {
         LocalVideoPlayer(
             item = currentPlayingItem,
-            hasPrev = playingIndex > 0,
-            hasNext = playingIndex < playingQueue.lastIndex,
+            hasPrev = playingQueue.size > 1,
+            hasNext = playingQueue.size > 1,
             onPrev = {
-                if (playingIndex > 0) {
-                    playingIndex--
+                if (playingQueue.isNotEmpty()) {
+                    playingIndex = (playingIndex - 1 + playingQueue.size) % playingQueue.size
                     progressTick++
                 }
             },
             onNext = {
-                if (playingIndex < playingQueue.lastIndex) {
-                    playingIndex++
+                if (playingQueue.isNotEmpty()) {
+                    playingIndex = (playingIndex + 1) % playingQueue.size
                     progressTick++
                 }
             },
@@ -418,6 +486,7 @@ fun VideoPlayerScreen(
                 openPlayer(list, idx)
             },
             onTransfer = { entry -> transferTarget = TransferTarget(entry.uri.toString(), entry.name, MediaKind.VIDEO) },
+            onShare = { entry -> shareVideoEntries(context, listOf(entry)) },
             onRename = { entry ->
                 renameEntry = entry
                 renameDraft = entry.name
@@ -429,6 +498,7 @@ fun VideoPlayerScreen(
             Column(
                 modifier = Modifier
                     .fillMaxSize()
+                    .then(tabSwipeModifier)
                     .statusBarsPadding()
                     .padding(horizontal = 14.dp, vertical = 8.dp),
                 verticalArrangement = Arrangement.spacedBy(10.dp)
@@ -468,16 +538,16 @@ fun VideoPlayerScreen(
                             contentDescription = stringResource(R.string.video_sort_default),
                             onClick = { sortMenuOpen = true }
                         )
-                        DropdownMenu(
+                        GlassDropdownMenu(
                             expanded = sortMenuOpen,
-                            onDismissRequest = { sortMenuOpen = false },
-                            modifier = Modifier.background(Color(0xFF14141F))
+                            onDismissRequest = { sortMenuOpen = false }
                         ) {
-                            listOf(
+                            val options = listOf(
                                 0 to R.string.sort_date,
                                 1 to R.string.sort_duration,
                                 2 to R.string.sort_name
-                            ).forEach { (mode, labelRes) ->
+                            )
+                            options.forEachIndexed { index, (mode, labelRes) ->
                                 DropdownMenuItem(
                                     text = {
                                         Text(
@@ -494,6 +564,7 @@ fun VideoPlayerScreen(
                                         sortMenuOpen = false
                                     }
                                 )
+                                if (index != options.lastIndex) GlassDropdownDivider()
                             }
                         }
                     }
@@ -518,11 +589,28 @@ fun VideoPlayerScreen(
                             1 to R.string.video_tab_local
                         ).forEach { (idx, labelRes) ->
                             val active = videoTab == idx
+                            val tabBg by animateColorAsState(
+                                if (active) themeColor else Color.Transparent,
+                                animationSpec = tween(220),
+                                label = "videoTabBg"
+                            )
+                            val tabScale by animateFloatAsState(
+                                if (active) 1f else 0.96f,
+                                animationSpec = spring(
+                                    dampingRatio = Spring.DampingRatioMediumBouncy,
+                                    stiffness = Spring.StiffnessMediumLow
+                                ),
+                                label = "videoTabScale"
+                            )
                             Box(
                                 modifier = Modifier
                                     .weight(1f)
+                                    .graphicsLayer {
+                                        scaleX = tabScale
+                                        scaleY = tabScale
+                                    }
                                     .clip(RoundedCornerShape(18.dp))
-                                    .background(if (active) themeColor else Color.Transparent)
+                                    .background(tabBg)
                                     .clickable {
                                         videoTab = idx
                                         selected = emptySet()
@@ -606,6 +694,12 @@ fun VideoPlayerScreen(
                             IconButton(onClick = { showAddToPlaylist = true }, modifier = Modifier.size(36.dp)) {
                                 Icon(Icons.Rounded.CreateNewFolder, contentDescription = stringResource(R.string.playlist_add), tint = Color.White)
                             }
+                            IconButton(onClick = {
+                                shareVideoEntries(context, allEntries.filter { it.key in selected })
+                                selected = emptySet()
+                            }, modifier = Modifier.size(36.dp)) {
+                                Icon(Icons.Rounded.Share, contentDescription = stringResource(R.string.music_share), tint = Color.White)
+                            }
                             if (selected.size == 1) {
                                 val e = allEntries.firstOrNull { it.key == selected.first() }
                                 if (e != null) {
@@ -656,10 +750,11 @@ fun VideoPlayerScreen(
                 }
 
                 // Content area
-                if (videoTab == 0) {
+                Crossfade(targetState = videoTab, modifier = Modifier.fillMaxWidth().weight(1f), animationSpec = tween(220), label = "videoTab") { activeTab ->
+                if (activeTab == 0) {
                     if (activePlaylist == null) {
                         // 2-column curved glass Playlists grid
-                        BoxWithConstraints(Modifier.fillMaxWidth().weight(1f)) {
+                        BoxWithConstraints(Modifier.fillMaxWidth().fillMaxHeight()) {
                             val cell = (maxWidth - 10.dp) / 2
                             Column(
                                 modifier = Modifier
@@ -716,7 +811,7 @@ fun VideoPlayerScreen(
                         }
                     } else {
                         LazyColumn(
-                            modifier = Modifier.fillMaxWidth().weight(1f),
+                            modifier = Modifier.fillMaxWidth().fillMaxHeight(),
                             verticalArrangement = Arrangement.spacedBy(8.dp),
                             contentPadding = PaddingValues(bottom = navBottom + 12.dp)
                         ) {
@@ -743,6 +838,7 @@ fun VideoPlayerScreen(
                                     },
                                     onLongClick = { toggleSelect(entry.key) },
                                     onTransfer = { transferTarget = TransferTarget(entry.uri.toString(), entry.name, MediaKind.VIDEO) },
+                                    onShare = { shareVideoEntries(context, listOf(entry)) },
                                     onRename = { renameEntry = entry; renameDraft = entry.name }
                                 )
                             }
@@ -751,7 +847,7 @@ fun VideoPlayerScreen(
                 } else {
                     // Local tab: 2-column folder boxes at root, or subfolders + video rows inside a folder.
                     if (folderPath.isEmpty()) {
-                        BoxWithConstraints(Modifier.fillMaxWidth().weight(1f)) {
+                        BoxWithConstraints(Modifier.fillMaxWidth().fillMaxHeight()) {
                             val cell = (maxWidth - 10.dp) / 2
                             Column(
                                 modifier = Modifier.fillMaxWidth().verticalScroll(rememberScrollState()),
@@ -789,7 +885,7 @@ fun VideoPlayerScreen(
                         }
                     } else {
                         LazyColumn(
-                            modifier = Modifier.fillMaxWidth().weight(1f),
+                            modifier = Modifier.fillMaxWidth().fillMaxHeight(),
                             verticalArrangement = Arrangement.spacedBy(8.dp),
                             contentPadding = PaddingValues(bottom = navBottom + 12.dp)
                         ) {
@@ -841,6 +937,7 @@ fun VideoPlayerScreen(
                                     },
                                     onLongClick = { toggleSelect(entry.key) },
                                     onTransfer = { transferTarget = TransferTarget(entry.uri.toString(), entry.name, MediaKind.VIDEO) },
+                                    onShare = { shareVideoEntries(context, listOf(entry)) },
                                     onRename = { renameEntry = entry; renameDraft = entry.name }
                                 )
                             }
@@ -849,6 +946,7 @@ fun VideoPlayerScreen(
                 }
             }
         }
+    }
     }
 
     if (transferTarget != null) TransferDialog(transferTarget!!, onOpenWatch) { transferTarget = null }
@@ -1052,6 +1150,7 @@ private fun VideoSearchScreen(
     onClearHistory: () -> Unit,
     onPlay: (List<VideoEntry>, Int) -> Unit,
     onTransfer: (VideoEntry) -> Unit,
+    onShare: (VideoEntry) -> Unit,
     onRename: (VideoEntry) -> Unit,
     onBack: () -> Unit
 ) {
@@ -1165,6 +1264,7 @@ private fun VideoSearchScreen(
                             onClick = { onPlay(results, idx) },
                             onLongClick = { onRename(entry) },
                             onTransfer = { onTransfer(entry) },
+                            onShare = { onShare(entry) },
                             onRename = { onRename(entry) }
                         )
                     }
@@ -1257,6 +1357,7 @@ private fun VideoRow(
     onClick: () -> Unit,
     onLongClick: () -> Unit,
     onTransfer: () -> Unit,
+    onShare: () -> Unit,
     onRename: () -> Unit
 ) {
     val context = LocalContext.current
@@ -1358,17 +1459,20 @@ private fun VideoRow(
                 overflow = TextOverflow.Ellipsis
             )
         }
-        IconButton(onClick = onRename, modifier = Modifier.size(38.dp)) {
-            Icon(Icons.Rounded.Edit, contentDescription = stringResource(R.string.rename), tint = Color.White, modifier = Modifier.size(18.dp))
+        IconButton(onClick = onRename, modifier = Modifier.size(34.dp)) {
+            Icon(Icons.Rounded.Edit, contentDescription = stringResource(R.string.rename), tint = Color.White, modifier = Modifier.size(17.dp))
+        }
+        IconButton(onClick = onShare, modifier = Modifier.size(34.dp)) {
+            Icon(Icons.Rounded.Share, contentDescription = stringResource(R.string.music_share), tint = Color.White, modifier = Modifier.size(18.dp))
         }
         IconButton(
             onClick = {
                 haptic.performHapticFeedback(HapticFeedbackType.LongPress)
                 onTransfer()
             },
-            modifier = Modifier.size(40.dp)
+            modifier = Modifier.size(36.dp)
         ) {
-            Icon(Icons.Rounded.Send, contentDescription = stringResource(R.string.transfer_title), tint = Color.White, modifier = Modifier.size(20.dp))
+            Icon(Icons.Rounded.Send, contentDescription = stringResource(R.string.transfer_title), tint = Color.White, modifier = Modifier.size(19.dp))
         }
     }
 }
@@ -1458,7 +1562,6 @@ private fun LocalVideoPlayer(
         activity?.window?.attributes?.screenBrightness?.takeIf { it in 0.01f..1f } ?: 1f
     }
     var brightness by remember { mutableFloatStateOf(initialBrightness) }
-    val mirror = rememberTvMirror()
     DisposableEffect(activity) {
         onDispose {
             val w = activity?.window
@@ -1471,12 +1574,13 @@ private fun LocalVideoPlayer(
     }
     val audio = remember(context) { context.getSystemService(AudioManager::class.java) }
     val player = remember { ExoPlayer.Builder(context.applicationContext).build() }
+    val currentKeyState = rememberUpdatedState(item.key)
     var playing by remember { mutableStateOf(true) }
-    KeepScreenOnWhile(playing || mirror.mirroring)
+    KeepScreenOnWhile(playing)
     var position by remember { mutableLongStateOf(0L) }
     var duration by remember { mutableLongStateOf(0L) }
     var cueText by remember { mutableStateOf("") }
-    val restored = remember(item.key) { booleanArrayOf(false) }
+    val restored = remember { booleanArrayOf(false) }
 
     // Vertical gesture bars (icon only, NO text or percentage).
     var brightnessBarVisible by remember { mutableStateOf(false) }
@@ -1518,6 +1622,7 @@ private fun LocalVideoPlayer(
 
     fun reloadWithSubtitle(wasPlaying: Boolean, pos: Long) {
         player.setMediaItem(buildItem())
+        player.setPlaybackSpeed(speeds[speedIdx])
         player.prepare()
         if (pos > 0L) player.seekTo(pos)
         player.playWhenReady = wasPlaying
@@ -1558,10 +1663,13 @@ private fun LocalVideoPlayer(
 
     // Load & AUTO-PLAY immediately whenever item changes.
     LaunchedEffect(item.key) {
+        MusicPlaybackService.stopForOtherMedia(context)
         cueText = ""
         position = 0L
         duration = 0L
+        restored[0] = false
         player.setMediaItem(MediaItem.fromUri(item.uri))
+        player.setPlaybackSpeed(speeds[speedIdx])
         player.prepare()
         player.playWhenReady = true
         player.play()
@@ -1573,17 +1681,19 @@ private fun LocalVideoPlayer(
             override fun onPlaybackStateChanged(state: Int) {
                 val d = player.duration
                 duration = if (d == C.TIME_UNSET || d < 0) 0L else d
+                val activeKey = currentKeyState.value
                 if (state == Player.STATE_READY && !restored[0]) {
                     restored[0] = true
-                    val saved = VideoProgressStore.get(context, item.key)
+                    val saved = VideoProgressStore.get(context, activeKey)
                     val total = duration
                     if (saved != null && !saved.completed && total > 0L && saved.posMs in 1500L until total) {
                         player.seekTo(saved.posMs)
                     }
+                    player.setPlaybackSpeed(speeds[speedIdx])
                     player.play()
                 }
                 if (state == Player.STATE_ENDED) {
-                    VideoProgressStore.save(context, item.key, duration.coerceAtLeast(1L), duration.coerceAtLeast(1L))
+                    VideoProgressStore.save(context, activeKey, duration.coerceAtLeast(1L), duration.coerceAtLeast(1L))
                 }
             }
             override fun onCues(cueGroup: CueGroup) {
@@ -1596,7 +1706,7 @@ private fun LocalVideoPlayer(
         onDispose {
             val d = player.duration
             val safeDur = if (d != C.TIME_UNSET && d > 0) d else duration
-            if (safeDur > 0L) VideoProgressStore.save(context, item.key, player.currentPosition.coerceAtLeast(0L), safeDur)
+            if (safeDur > 0L) VideoProgressStore.save(context, currentKeyState.value, player.currentPosition.coerceAtLeast(0L), safeDur)
             player.removeListener(listener)
             player.release()
             runCatching { activity?.requestedOrientation = ActivityInfo.SCREEN_ORIENTATION_UNSPECIFIED }
@@ -1824,15 +1934,22 @@ private fun LocalVideoPlayer(
                     .padding(bottom = subBottom),
                 contentAlignment = Alignment.Center
             ) {
+                val subWeight = if (subBold) FontWeight.Bold else FontWeight.Normal
                 Surface(shape = RoundedCornerShape(12.dp), color = Color(bgColor)) {
                     Text(
                         text = cueText,
                         color = Color(subText),
                         fontSize = subSize.sp,
                         lineHeight = lineHeightSp,
-                        fontWeight = if (subBold) FontWeight.Bold else FontWeight.Normal,
+                        fontWeight = subWeight,
+                        fontFamily = VazirFamily,
                         textAlign = TextAlign.Center,
-                        style = MaterialTheme.typography.bodyMedium.copy(fontSize = subSize.sp, lineHeight = lineHeightSp),
+                        style = MaterialTheme.typography.bodyMedium.copy(
+                            fontFamily = VazirFamily,
+                            fontWeight = subWeight,
+                            fontSize = subSize.sp,
+                            lineHeight = lineHeightSp
+                        ),
                         modifier = Modifier.padding(horizontal = 14.dp, vertical = 6.dp)
                     )
                 }
@@ -1894,15 +2011,6 @@ private fun LocalVideoPlayer(
                     overflow = TextOverflow.Ellipsis,
                     modifier = Modifier.weight(1f)
                 )
-                TextButton(onClick = {
-                    speedIdx = (speedIdx + 1) % speeds.size
-                    player.setPlaybackSpeed(speeds[speedIdx])
-                }) {
-                    Text(String.format("%.1fx", speeds[speedIdx]), color = Color.White, fontWeight = FontWeight.Bold)
-                }
-                IconButton(onClick = mirror.open, modifier = Modifier.size(40.dp)) {
-                    Icon(Icons.Rounded.Cast, contentDescription = stringResource(if (mirror.mirroring) R.string.tv_mirroring else R.string.tv_mirror), tint = Color.White)
-                }
                 IconButton(onClick = { showSubtitleDialog = true }, modifier = Modifier.size(40.dp)) {
                     Icon(Icons.Rounded.Subtitles, contentDescription = stringResource(R.string.subtitle_title), tint = Color.White)
                 }
@@ -1946,13 +2054,14 @@ private fun LocalVideoPlayer(
                 }
                 Spacer(Modifier.height(4.dp))
                 Row(
+                    modifier = Modifier.fillMaxWidth(),
                     verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(10.dp)
+                    horizontalArrangement = Arrangement.SpaceEvenly
                 ) {
                     IconButton(
                         enabled = hasPrev,
                         onClick = { saveNow(); onPrev() },
-                        modifier = Modifier.size(40.dp)
+                        modifier = Modifier.size(38.dp)
                     ) {
                         Icon(
                             Icons.Rounded.SkipPrevious,
@@ -1962,13 +2071,13 @@ private fun LocalVideoPlayer(
                     }
                     IconButton(
                         onClick = { player.seekTo((player.currentPosition - 10000).coerceAtLeast(0L)) },
-                        modifier = Modifier.size(40.dp)
+                        modifier = Modifier.size(38.dp)
                     ) {
                         Icon(Icons.Rounded.Replay10, contentDescription = stringResource(R.string.watch_back_10), tint = Color.White)
                     }
                     Box(
                         modifier = Modifier
-                            .size(50.dp)
+                            .size(48.dp)
                             .clip(CircleShape)
                             .background(themeColor)
                             .border(1.2.dp, Color.White.copy(alpha = 0.35f), CircleShape)
@@ -1990,14 +2099,39 @@ private fun LocalVideoPlayer(
                     }
                     IconButton(
                         onClick = { player.seekTo((player.currentPosition + 10000).coerceAtMost(duration.coerceAtLeast(0L))) },
-                        modifier = Modifier.size(40.dp)
+                        modifier = Modifier.size(38.dp)
                     ) {
                         Icon(Icons.Rounded.Forward10, contentDescription = stringResource(R.string.watch_forward_10), tint = Color.White)
+                    }
+                    val speedValue = speeds[speedIdx]
+                    val speedLabel = if (speedValue % 1f == 0f) "${speedValue.toInt()}x" else "${speedValue}x"
+                    IconButton(
+                        onClick = {
+                            speedIdx = (speedIdx + 1) % speeds.size
+                            player.setPlaybackSpeed(speeds[speedIdx])
+                        },
+                        modifier = Modifier.size(38.dp)
+                    ) {
+                        Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.Center) {
+                            Icon(
+                                Icons.Rounded.Speed,
+                                contentDescription = stringResource(R.string.speed),
+                                tint = if (speedValue != 1f) themeColor else Color.White,
+                                modifier = Modifier.size(19.dp)
+                            )
+                            Text(
+                                speedLabel,
+                                color = if (speedValue != 1f) themeColor else Color.White,
+                                fontSize = 8.sp,
+                                lineHeight = 9.sp,
+                                fontWeight = FontWeight.Bold
+                            )
+                        }
                     }
                     IconButton(
                         enabled = hasNext,
                         onClick = { saveNow(); onNext() },
-                        modifier = Modifier.size(40.dp)
+                        modifier = Modifier.size(38.dp)
                     ) {
                         Icon(
                             Icons.Rounded.SkipNext,
@@ -2014,7 +2148,7 @@ private fun LocalVideoPlayer(
                                 else ActivityInfo.SCREEN_ORIENTATION_FULL_SENSOR
                             }
                         },
-                        modifier = Modifier.size(40.dp)
+                        modifier = Modifier.size(38.dp)
                     ) {
                         Icon(
                             if (locked) Icons.Rounded.Lock else Icons.Rounded.LockOpen,

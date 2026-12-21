@@ -18,6 +18,7 @@ contextBridge.exposeInMainWorld('wmt', {
   pickSubtitle: () => ipcRenderer.invoke('dialog:subtitle'),
   pickVideoFile: () => ipcRenderer.invoke('dialog:video'),
   uploadFile: (service) => ipcRenderer.invoke('upload:file', service),
+  uploadMusic: () => ipcRenderer.invoke('music:upload'),
   onUploadProgress: (cb) => ipcRenderer.on('upload:progress', (_e, p) => cb(p)),
   notify: (title, body) => ipcRenderer.send('app:notify', { title, body }),
   openTelegram: (text) => ipcRenderer.invoke('app:openTelegram', text),

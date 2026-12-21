@@ -92,7 +92,6 @@
     <button id="btn-source" class="btn ghost small" title="تغییر فیلم">فیلم</button>
     <button id="btn-lyrics" class="btn ghost small" title="متن آهنگ">متن آهنگ</button>
     <button id="btn-subs" class="btn ghost small" title="زیرنویس">زیرنویس</button>
-    <button id="btn-cast" class="btn ghost small" title="آینه‌کردن روی تلویزیون">آینه</button>
   </div>
   <div id="status-row" class="status-row" role="status" aria-live="polite"></div>
       <div class="stage" id="stage">
@@ -102,26 +101,50 @@
         <div id="live-feed" class="live-feed"></div>
         <div id="lyrics-overlay" class="lyrics-overlay hidden"></div>
         <div id="music-panel" class="music-panel hidden">
-          <div class="music-panel-head">
-            <div id="music-cover" class="music-cover" title="نمایش یا پنهان‌کردن متن آهنگ">♪</div>
-            <div class="music-panel-info">
-              <div id="music-now-title" class="music-now-title">اتاق موزیک</div>
-              <div id="music-now-sub" class="music-now-sub">موزیکی انتخاب نشده</div>
+          <div id="music-stage-bg" class="music-stage-bg"></div>
+          <div class="music-stage-wash"></div>
+          <div class="music-stage-inner">
+            <div class="music-brand-mark">
+              <span class="music-brand-dot">♪</span>
+              <span>WMT MUSIC</span>
+            </div>
+            <div id="music-coverflow" class="music-coverflow" aria-label="صف موزیک"></div>
+            <div class="music-pill-bar" role="region" aria-label="کنترل موزیک">
+              <div class="music-pill-group">
+                <button id="music-prev" class="music-pill-icon" title="آهنگ قبلی" aria-label="آهنگ قبلی"><svg viewBox="0 0 24 24" width="22" height="22" fill="currentColor"><path d="M11 18V6l-8.5 6 8.5 6zm.5-6l8.5 6V6l-8.5 6z"/></svg></button>
+                <button id="music-play" class="music-pill-icon music-pill-play" title="پخش یا توقف" aria-label="پخش یا توقف"><svg viewBox="0 0 24 24" width="24" height="24" fill="currentColor"><path d="M8 5v14l11-7z"/></svg></button>
+                <button id="music-next" class="music-pill-icon" title="آهنگ بعدی" aria-label="آهنگ بعدی"><svg viewBox="0 0 24 24" width="22" height="22" fill="currentColor"><path d="M4 18l8.5-6L4 6v12zm9-12v12l8.5-6L13 6z"/></svg></button>
+              </div>
+              <div id="music-cover" class="music-pill-chip" title="صف پخش">
+                <div id="music-mini-thumb" class="music-mini-thumb">♪</div>
+                <div class="music-mini-meta">
+                  <div id="music-now-title" class="music-now-title">اتاق موزیک</div>
+                  <div id="music-now-sub" class="music-now-sub">موزیکی انتخاب نشده</div>
+                </div>
+                <span id="music-eq-bars" class="music-eq-bars" aria-hidden="true"><i></i><i></i><i></i></span>
+                <button id="music-more-btn" type="button" class="music-mini-more" title="صف پخش" aria-label="صف پخش">•••</button>
+              </div>
+              <div class="music-pill-group">
+                <button id="music-people-btn" type="button" class="music-pill-icon" title="اعضا" aria-label="اعضا"><svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M22 21v-2a4 4 0 0 0-3-3.87"/><path d="M16 3.13a4 4 0 0 1 0 7.75"/></svg></button>
+                <button id="btn-music-add" type="button" class="music-pill-icon" title="افزودن موزیک" aria-label="افزودن موزیک"><svg viewBox="0 0 24 24" width="21" height="21" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><path d="M12 5v14M5 12h14"/></svg></button>
+              </div>
+            </div>
+            <div class="music-seek-wrap">
+              <span id="music-time-cur" class="music-time">0:00</span>
+              <input id="music-seek" class="music-seek" type="range" min="0" max="1000" value="0" aria-label="زمان پخش موزیک">
+              <span id="music-time-dur" class="music-time">0:00</span>
             </div>
           </div>
-          <div class="music-panel-actions">
-            <button id="music-prev" class="glass-chip" title="آهنگ قبلی">قبلی</button>
-            <button id="music-play" class="glass-chip" title="پخش یا توقف">پخش</button>
-            <button id="music-next" class="glass-chip" title="آهنگ بعدی">بعدی</button>
-            <button id="music-repeat" class="glass-chip" title="تکرار صف">بدون تکرار</button>
+          <div id="music-sheet" class="music-sheet hidden">
+            <div class="music-sheet-head">
+              <strong>صف پخش</strong>
+              <button id="music-sheet-close" type="button" class="btn ghost small">بستن</button>
+            </div>
+            <div class="music-panel-actions">
+              <button id="music-repeat" class="glass-chip" title="تکرار صف">بدون تکرار</button>
+            </div>
+            <div id="music-list" class="music-list"></div>
           </div>
-          <div class="music-panel-actions">
-            <button id="btn-music-add" class="glass-chip" title="افزودن موزیک">افزودن موزیک</button>
-            <button id="btn-lyrics-paste" class="glass-chip" title="چسباندن متن آهنگ">متن آهنگ</button>
-            <button id="btn-music-lyrics-file" class="glass-chip" title="بارگذاری فایل متن آهنگ">فایل متن</button>
-            <button id="btn-music-lyrics-clear" class="glass-chip" title="پاک‌کردن متن آهنگ">پاک‌کردن متن</button>
-          </div>
-          <div id="music-list" class="music-list"></div>
         </div>
         <div id="remote-share" class="remote-share hidden"><img id="remote-share-img" alt=""><div id="remote-share-label" class="remote-share-label"></div></div>
         <div id="empty-room" class="empty-room">
@@ -130,16 +153,6 @@
           <div id="empty-code" class="room-code-big"></div>
           <p id="empty-prompt" class="muted"></p>
           <div id="empty-actions" class="empty-actions"></div>
-        </div>
-        <div id="waiting-overlay" class="waiting-overlay hidden">
-          <div class="waiting-box">
-            <img src="../assets/icon-192.png" class="empty-logo-img" alt="">
-            <h2 id="waiting-title">در انتظار تایید میزبان</h2>
-            <div id="waiting-code" class="room-code-big"></div>
-            <div class="waiting-spinner"></div>
-            <p id="waiting-text" class="muted">لطفاً منتظر بمانید تا میزبان ورود شما را تایید کند...</p>
-            <button id="waiting-leave" class="btn ghost">انصراف و خروج</button>
-          </div>
         </div>
         <div id="typing-banner" class="typing-banner hidden"></div>
         <div id="hud" class="hud hidden"></div>
@@ -273,6 +286,12 @@
 
   <div id="dialog-music" class="modal hidden"><div class="modal-box wide">
     <h3>افزودن موزیک</h3>
+    <div class="upload-box" style="margin-bottom:10px;">
+      <div class="muted small">آپلود سریع موزیک از کامپیوتر (برای همه اعضای اتاق پخش می‌شود):</div>
+      <button id="btn-music-upload-desktop" type="button" class="btn primary big">انتخاب و آپلود موزیک</button>
+      <div id="music-upload-status" class="muted small"></div>
+    </div>
+    <div class="divider"></div>
     <div class="muted small">لینک مستقیم فایل صوتی (هر خط یک لینک):</div>
     <textarea id="music-links-input" class="input lyrics-textarea" dir="ltr" placeholder="https://example.com/song.mp3"></textarea>
     <div id="music-links-error" class="error hidden"></div>
@@ -281,19 +300,9 @@
     <div class="muted small">یا اگر هر دو نفر فایل را دارید، هر دستگاه نسخه‌ی خودش را پخش می‌کند؛ بدون آپلود و بدون کپی:</div>
     <input id="music-both-files" class="input file-input" type="file" accept="audio/*" multiple>
     <div id="music-both-status" class="muted small"></div>
-    <div class="divider"></div>
-    <div class="muted small">متن آهنگ برای آهنگ انتخاب‌شده ذخیره می‌شود:</div>
-    <input id="music-lyrics-file" class="input file-input" type="file" accept=".txt,.lrc,text/plain">
     <div class="modal-actions">
-      <button id="music-dialog-paste" class="btn ghost">چسباندن متن آهنگ</button>
       <button id="music-dialog-close" class="btn ghost">بستن</button>
     </div>
-  </div></div>
-
-  <div id="dialog-paste-lyrics" class="modal hidden"><div class="modal-box">
-    <h3>متن آهنگ</h3>
-    <textarea id="lyrics-paste-input" class="input lyrics-textarea" placeholder="متن آهنگ را اینجا بچسبان یا بنویس"></textarea>
-    <div class="modal-actions"><button id="lyrics-paste-save" class="btn primary">ذخیره‌ی متن</button><button id="lyrics-paste-cancel" class="btn ghost">انصراف</button></div>
   </div></div>
 
   <div id="dialog-jump" class="modal hidden"><div class="modal-box">
@@ -301,12 +310,6 @@
     <input id="jump-input" class="input" placeholder="مثلاً 12:34 یا 1:05:20">
     <div id="jump-error" class="error hidden">زمان درست وارد کن.</div>
     <div class="modal-actions"><button id="jump-ok" class="btn primary">تأیید</button><button id="jump-cancel" class="btn ghost">انصراف</button></div>
-  </div></div>
-
-  <div id="pending-dialog" class="modal hidden"><div class="modal-box">
-    <h3 id="pending-title">درخواست‌های ورود</h3>
-    <div id="pending-list" class="lib-list"></div>
-    <div class="modal-actions"><button id="pending-close" class="btn ghost">بستن</button></div>
   </div></div>
 
   <div id="room-full" class="modal hidden"><div class="modal-box"><h3>اتاق پر است</h3><p>این اتاق ۸ نفر دارد.</p><div class="modal-actions"><button id="full-ok" class="btn primary">باشه</button></div></div></div>

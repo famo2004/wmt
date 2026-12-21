@@ -120,21 +120,6 @@ internal fun MembersSheetContent(ui: WatchUiState, vm: WatchViewModel, onClose: 
             modifier = Modifier.fillMaxWidth(),
             height = 44.dp
         )
-        if (ui.pendingGuests.isNotEmpty()) {
-            Text(
-                text = stringResource(R.string.join_requests_title, ui.pendingGuests.size),
-                style = MaterialTheme.typography.titleSmall,
-                fontWeight = FontWeight.Bold,
-                color = Color.White
-            )
-            ui.pendingGuests.forEach { g ->
-                Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-                    Text(g.name, modifier = Modifier.weight(1f), maxLines = 1, overflow = TextOverflow.Ellipsis, color = Color.White)
-                    TextButton(onClick = { vm.approveGuest(g.id) }) { Text(stringResource(R.string.join_allow)) }
-                    TextButton(onClick = { vm.rejectGuest(g.id) }) { Text(stringResource(R.string.join_reject)) }
-                }
-            }
-        }
         ui.participants.forEach { p ->
             Row(
                 modifier = Modifier.fillMaxWidth().clip(RoundedCornerShape(14.dp))

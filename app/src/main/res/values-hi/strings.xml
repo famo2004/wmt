@@ -236,17 +236,6 @@
     <string name="subtitle_color_green">हरा</string>
     <string name="subtitle_color_orange">नारंगी</string>
     <string name="subtitle_color_pink">गुलाबी</string>
-    <string name="join_waiting_title">होस्ट अनुमोदन की प्रतीक्षा कर रहा है</string>
-    <string name="join_waiting_text">मेज़बान को आपको कमरे में प्रवेश करने की अनुमति देनी होगी। आप प्रतीक्षा करते समय साँप खेल सकते हैं।</string>
-    <string name="join_rejected_title">अनुरोध अस्वीकार कर दिया गया</string>
-    <string name="join_rejected_text">मेजबान ने आपको इस कमरे में प्रवेश करने की अनुमति नहीं दी।</string>
-    <string name="join_rejected_ok">ठीक है</string>
-    <string name="join_request_title">शामिल होने का अनुरोध</string>
-    <string name="join_request_text">%1$s कमरे में शामिल होना चाहता है।</string>
-    <string name="join_allow">अनुमति दें</string>
-    <string name="join_reject">अस्वीकार</string>
-    <string name="join_requests_title">शामिल होने के अनुरोध (%1$d)</string>
-    <string name="join_requests_close">बंद करें</string>
     <string name="snake_title">साँप खेल</string>
     <string name="snake_score">स्कोर: %1$d</string>
     <string name="snake_best">सर्वोत्तम: %1$d</string>
@@ -357,8 +346,6 @@
     <string name="shuffle">Shuffle</string>
     <string name="music_choose">Choose music</string>
     <string name="music_empty_room">No music selected yet</string>
-    <string name="lyrics_paste">Paste lyrics</string>
-    <string name="lyrics_paste_hint">Paste or write lyrics here</string>
     <string name="lyrics_save">Save lyrics</string>
     <string name="music_uploading">Uploading music...</string>
     <string name="music_uploaded">Music added to room</string>
@@ -380,7 +367,6 @@
     <string name="music_add_link_button">लिंक जोड़ें</string>
     <string name="music_add_both_hint">या यदि आप दोनों के पास फ़ाइल है, तो प्रत्येक डिवाइस अपनी स्वयं की प्रतिलिपि चलाता है (कोई अपलोड नहीं, कोई प्रतिलिपि नहीं)।</string>
     <string name="music_pick_device_copies">इस डिवाइस पर ऑडियो फ़ाइलें चुनें</string>
-    <string name="music_lyrics_per_track_hint">गीत चयनित ट्रैक के लिए सहेजे गए हैं।</string>
     <string name="music_kind_link">लिंक</string>
     <string name="music_kind_both">दोनों डिवाइस पर साझा की गई फ़ाइल</string>
     <string name="music_kind_uploaded">अपलोड किया गया</string>
@@ -399,9 +385,6 @@
     <string name="theme_logo_light">लोगो लाइट</string>
     <string name="theme_peach_blush">पीच ब्लश</string>
     <string name="theme_mint_aqua">मिंट एक्वा</string>
-    <string name="tv_mirror">मिरर स्क्रीन</string>
-    <string name="tv_mirroring">मिररिंग</string>
-    <string name="tv_mirror_open_failed">स्क्रीन मिररिंग सेटिंग्स नहीं खोल सका</string>
     <string name="music_added_source">डिवाइस से जोड़ा गया</string>
     <string name="music_notif_channel_name">संगीत प्लेबैक</string>
     <string name="music_notif_channel_desc">प्लेबैक नियंत्रण और वर्तमान संगीत कतार</string>

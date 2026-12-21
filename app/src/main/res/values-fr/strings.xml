@@ -236,17 +236,6 @@
     <string name="subtitle_color_green">Vert</string>
     <string name="subtitle_color_orange">Orange</string>
     <string name="subtitle_color_pink">Rose</string>
-    <string name="join_waiting_title">En attente de l\'approbation de l\'hôte</string>
-    <string name="join_waiting_text">L\'hôte doit vous autoriser à entrer dans la salle. Vous pouvez jouer à Snake en attendant.</string>
-    <string name="join_rejected_title">Demande rejetée</string>
-    <string name="join_rejected_text">L\'hôte ne vous a pas autorisé à entrer dans cette pièce.</string>
-    <string name="join_rejected_ok">OK</string>
-    <string name="join_request_title">Demande d\'adhésion</string>
-    <string name="join_request_text">%1$s souhaite rejoindre le salon.</string>
-    <string name="join_allow">Autoriser</string>
-    <string name="join_reject">Rejeter</string>
-    <string name="join_requests_title">Demandes de jointure (%1$d)</string>
-    <string name="join_requests_close">Fermer\nJeu de serpent</string>
     <string name="snake_title">Score</string>
     <string name="snake_score">: %1$d</string>
     <string name="snake_best">Meilleur : %1$d</string>
@@ -357,8 +346,6 @@
     <string name="shuffle">Shuffle</string>
     <string name="music_choose">Choose music</string>
     <string name="music_empty_room">No music selected yet</string>
-    <string name="lyrics_paste">Paste lyrics</string>
-    <string name="lyrics_paste_hint">Paste or write lyrics here</string>
     <string name="lyrics_save">Save lyrics</string>
     <string name="music_uploading">Uploading music...</string>
     <string name="music_uploaded">Music added to room</string>
@@ -380,7 +367,6 @@
     <string name="music_add_link_button">Ajouter un lien</string>
     <string name="music_add_both_hint">Ou si vous possédez tous les deux le fichier, chaque appareil lit sa propre copie (pas de téléchargement, pas de copie).</string>
     <string name="music_pick_device_copies">Choisir des fichiers audio sur cet appareil</string>
-    <string name="music_lyrics_per_track_hint">Les paroles sont enregistrées pour la piste sélectionnée.\nLien</string>
     <string name="music_kind_link">Link</string>
     <string name="music_kind_both">Fichier partagé sur les deux appareils</string>
     <string name="music_kind_uploaded">Téléchargé</string>
@@ -399,9 +385,6 @@
     <string name="theme_logo_light">Logo Light</string>
     <string name="theme_peach_blush">Blush pêche</string>
     <string name="theme_mint_aqua">Menthe Aqua\nÉcran miroir</string>
-    <string name="tv_mirror">Mise en miroir</string>
-    <string name="tv_mirroring">Mirroring</string>
-    <string name="tv_mirror_open_failed">Impossible d\'ouvrir les paramètres de mise en miroir d\'écran</string>
     <string name="music_added_source">Ajouté à partir de l\'appareil</string>
     <string name="music_notif_channel_name">Lecture de musique</string>
     <string name="music_notif_channel_desc">Commandes de lecture et file d\'attente de musique actuelle</string>

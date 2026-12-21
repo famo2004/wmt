@@ -16,11 +16,21 @@ import android.widget.Toast
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.animation.Crossfade
+import androidx.compose.animation.core.Spring
+import androidx.compose.animation.core.animateColorAsState
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.snap
+import androidx.compose.animation.core.spring
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.combinedClickable
+import androidx.compose.foundation.gestures.detectHorizontalDragGestures
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.gestures.detectVerticalDragGestures
 import androidx.compose.foundation.layout.Arrangement
@@ -51,7 +61,8 @@ import androidx.compose.material.icons.automirrored.rounded.QueueMusic
 import androidx.compose.material.icons.automirrored.rounded.Sort
 import androidx.compose.material.icons.rounded.Add
 import androidx.compose.material.icons.rounded.Album
-import androidx.compose.material.icons.rounded.Cast
+import androidx.compose.material.icons.rounded.Check
+import androidx.compose.material.icons.rounded.CheckCircle
 import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.DeleteOutline
 import androidx.compose.material.icons.rounded.GraphicEq
@@ -63,10 +74,12 @@ import androidx.compose.material.icons.rounded.MusicNote
 import androidx.compose.material.icons.rounded.Pause
 import androidx.compose.material.icons.rounded.Person
 import androidx.compose.material.icons.rounded.PlayArrow
+import androidx.compose.material.icons.rounded.PlaylistAdd
 import androidx.compose.material.icons.rounded.PlaylistPlay
 import androidx.compose.material.icons.rounded.Repeat
 import androidx.compose.material.icons.rounded.RepeatOne
 import androidx.compose.material.icons.rounded.Search
+import androidx.compose.material.icons.rounded.SelectAll
 import androidx.compose.material.icons.rounded.Send
 import androidx.compose.material.icons.rounded.Settings
 import androidx.compose.material.icons.rounded.Share
@@ -76,7 +89,6 @@ import androidx.compose.material.icons.rounded.SkipPrevious
 import androidx.compose.material.icons.rounded.Timer
 import androidx.compose.material.icons.rounded.Tune
 import androidx.compose.material3.AlertDialog
-import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -98,6 +110,7 @@ import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -106,6 +119,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.ContentScale
@@ -129,16 +143,18 @@ import com.famo2004.hampardeh.data.DeviceMedia
 import com.famo2004.hampardeh.data.DeviceMediaStore
 import com.famo2004.hampardeh.data.LyricsStore
 import com.famo2004.hampardeh.data.MediaPlaylistStore
+import com.famo2004.hampardeh.data.MusicPlaybackStore
 import com.famo2004.hampardeh.data.SearchHistoryStore
 import com.famo2004.hampardeh.data.TrackMetaStore
 import com.famo2004.hampardeh.data.UserPlaylist
 import com.famo2004.hampardeh.ui.LocalFloatingNavPadding
+import com.famo2004.hampardeh.ui.components.GlassDropdownDivider
+import com.famo2004.hampardeh.ui.components.GlassDropdownMenu
 import com.famo2004.hampardeh.ui.components.GlassIconButton
 import com.famo2004.hampardeh.ui.components.GradientButton
 import com.famo2004.hampardeh.ui.components.SoftCard
 import com.famo2004.hampardeh.ui.components.TransferDialog
 import com.famo2004.hampardeh.ui.components.TransferTarget
-import com.famo2004.hampardeh.ui.components.rememberTvMirror
 import com.famo2004.hampardeh.ui.components.wmtFieldColors
 import com.famo2004.hampardeh.ui.theme.LiquidBackdrop
 import com.famo2004.hampardeh.ui.theme.glassBorderColor
@@ -152,6 +168,7 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import org.json.JSONObject
 import java.io.File
+import kotlin.math.abs
 
 private enum class MusicSort { DATE, NAME, ARTIST, MOST }
 private enum class MusicSection { PLAYLISTS, SONGS, ALBUMS, ARTISTS }
@@ -207,7 +224,6 @@ fun MusicScreen(
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
     val navBottom = LocalFloatingNavPadding.current
-    val tvMirror = rememberTvMirror()
 
     val audioPerm = if (Build.VERSION.SDK_INT >= 33) Manifest.permission.READ_MEDIA_AUDIO else Manifest.permission.READ_EXTERNAL_STORAGE
     var hasPermission by remember {
@@ -277,10 +293,14 @@ fun MusicScreen(
     var showQueueInPlayer by remember { mutableStateOf(false) }
 
     var transferTarget by remember { mutableStateOf<TransferTarget?>(null) }
-    var addToPlaylistTrack by remember { mutableStateOf<MusicTrackView?>(null) }
+    var addToPlaylistTracks by remember { mutableStateOf<List<MusicTrackView>>(emptyList()) }
+    var selectedKeys by remember { mutableStateOf<Set<String>>(emptySet()) }
+    var showBulkDeleteConfirm by remember { mutableStateOf(false) }
     var detailsTrack by remember { mutableStateOf<MusicTrackView?>(null) }
     var deleteTrack by remember { mutableStateOf<MusicTrackView?>(null) }
     var lyricsEditorTrack by remember { mutableStateOf<MusicTrackView?>(null) }
+    var playlistPickerId by remember { mutableStateOf<String?>(null) }
+    var playlistPickerSelected by remember { mutableStateOf<Set<String>>(emptySet()) }
 
     LaunchedEffect(fullPlayerOpen) { onFullscreenChanged(fullPlayerOpen) }
     DisposableEffect(Unit) { onDispose { onFullscreenChanged(false) } }
@@ -333,7 +353,36 @@ fun MusicScreen(
         activeLyrics = withContext(Dispatchers.IO) { LyricsStore.load(context, t.uriStr) }
     }
 
-    // Poll player state smoothly & enforce sleep timer.
+    fun trackFromPlayerItem(index: Int, p: ExoPlayer): MusicTrackView? {
+        val item = runCatching { p.getMediaItemAt(index) }.getOrNull() ?: return null
+        val uri = item.localConfiguration?.uri ?: return null
+        val uriStr = uri.toString()
+        allTracks.firstOrNull { it.uriStr == uriStr }?.let { return it }
+        val md = item.mediaMetadata
+        val title = md.title?.toString()?.takeIf { it.isNotBlank() }
+            ?: cleanTrackName(uri.lastPathSegment ?: "")
+        val artist = md.artist?.toString()?.takeIf { it.isNotBlank() } ?: unknownArtist
+        val album = md.albumTitle?.toString()?.takeIf { it.isNotBlank() } ?: unknownAlbum
+        return MusicTrackView(
+            media = DeviceMedia(
+                uri = uri,
+                name = title,
+                durationMs = 0L,
+                size = 0L,
+                mime = "audio/*",
+                title = title,
+                artist = artist,
+                album = album
+            ),
+            displayTitle = title,
+            displayArtist = artist,
+            displayAlbum = album,
+            customCoverPath = null,
+            playCount = 0
+        )
+    }
+
+    // Poll player state smoothly, restore the queue after reopening, and enforce sleep timer.
     LaunchedEffect(player, allTracks) {
         val p = player ?: return@LaunchedEffect
         while (true) {
@@ -343,10 +392,27 @@ fun MusicScreen(
             durationMs = if (d == C.TIME_UNSET || d < 0L) 0L else d
             shuffleOn = p.shuffleModeEnabled
             repeatMode = p.repeatMode
+            val count = p.mediaItemCount
             val curUri = p.currentMediaItem?.localConfiguration?.uri?.toString()
-            if (curUri != null && currentTrack?.uriStr != curUri) {
-                currentTrack = currentQueue.firstOrNull { it.uriStr == curUri }
-                    ?: allTracks.firstOrNull { it.uriStr == curUri }
+            if (count > 0) {
+                if (currentQueue.isEmpty()) {
+                    val restored = (0 until count).mapNotNull { i -> trackFromPlayerItem(i, p) }
+                    if (restored.isNotEmpty()) currentQueue = restored
+                } else if (currentQueue.size == count) {
+                    val refreshed = currentQueue.map { t -> allTracks.firstOrNull { it.uriStr == t.uriStr } ?: t }
+                    if (refreshed != currentQueue) currentQueue = refreshed
+                }
+                if (curUri != null && currentTrack?.uriStr != curUri) {
+                    currentTrack = currentQueue.firstOrNull { it.uriStr == curUri }
+                        ?: allTracks.firstOrNull { it.uriStr == curUri }
+                        ?: trackFromPlayerItem(p.currentMediaItemIndex, p)
+                }
+            } else if (service != null) {
+                if (currentTrack != null || currentQueue.isNotEmpty()) {
+                    currentTrack = null
+                    currentQueue = emptyList()
+                    fullPlayerOpen = false
+                }
             }
             if (sleepEndMs > 0L && System.currentTimeMillis() >= sleepEndMs) {
                 sleepEndMs = 0L
@@ -413,18 +479,50 @@ fun MusicScreen(
         }
     }
 
-    fun hideOrDeleteTrack(t: MusicTrackView) {
-        val next = deletedUris + t.uriStr
+    fun hideOrDeleteTracks(tracks: List<MusicTrackView>) {
+        if (tracks.isEmpty()) return
+        val keys = tracks.map { it.uriStr }.toSet()
+        val next = deletedUris + keys
         deletedUris = next
         context.applicationContext.getSharedPreferences("hampardeh_prefs", Context.MODE_PRIVATE)
             .edit().putStringSet("music_hidden_uris", next).apply()
-        runCatching { context.contentResolver.delete(t.media.uri, null, null) }
-        if (currentTrack?.uriStr == t.uriStr) {
+        tracks.forEach { t -> runCatching { context.contentResolver.delete(t.media.uri, null, null) } }
+        selectedKeys = selectedKeys - keys
+        if (currentTrack?.uriStr in keys) {
             player?.stop()
             player?.clearMediaItems()
+            MusicPlaybackStore.clear(context)
             currentTrack = null
+            currentQueue = emptyList()
             fullPlayerOpen = false
         }
+    }
+
+    fun hideOrDeleteTrack(t: MusicTrackView) = hideOrDeleteTracks(listOf(t))
+
+    fun removeFromOpenedPlaylist(tracks: List<MusicTrackView>) {
+        val pid = openedPlaylistId ?: return
+        if (tracks.isEmpty()) return
+        tracks.forEach { MediaPlaylistStore.removeTrack(context, "music", pid, it.uriStr) }
+        playlists = MediaPlaylistStore.load(context, "music")
+        selectedKeys = emptySet()
+    }
+
+    fun shareTracks(tracks: List<MusicTrackView>) {
+        if (tracks.isEmpty()) return
+        if (tracks.size == 1) { shareTrack(tracks.first()); return }
+        runCatching {
+            val intent = Intent(Intent.ACTION_SEND_MULTIPLE).apply {
+                type = "audio/*"
+                putParcelableArrayListExtra(Intent.EXTRA_STREAM, ArrayList(tracks.map { it.media.uri }))
+                addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+            }
+            context.startActivity(Intent.createChooser(intent, context.getString(R.string.music_share)))
+        }
+    }
+
+    fun toggleSelected(key: String) {
+        selectedKeys = if (key in selectedKeys) selectedKeys - key else selectedKeys + key
     }
 
     val sortedSongs = remember(allTracks, sort) {
@@ -442,6 +540,16 @@ fun MusicScreen(
     val artistGroups = remember(sortedSongs) {
         sortedSongs.groupBy { it.displayArtist }.toList().sortedBy { it.first.lowercase() }
     }
+    val selectionList: List<MusicTrackView> = when {
+        openedPlaylistId != null -> {
+            val uris = playlists.firstOrNull { it.id == openedPlaylistId }?.uris?.toSet() ?: emptySet()
+            sortedSongs.filter { it.uriStr in uris }
+        }
+        openedAlbumName != null -> albumGroups.firstOrNull { it.first == openedAlbumName }?.second ?: emptyList()
+        openedArtistName != null -> artistGroups.firstOrNull { it.first == openedArtistName }?.second ?: emptyList()
+        section == MusicSection.SONGS -> sortedSongs
+        else -> emptyList()
+    }
 
     // Internal back stack: Search -> Full Player -> Opened Detail -> falls through to MainTabs.
     BackHandler(enabled = showSearch) { showSearch = false }
@@ -458,8 +566,33 @@ fun MusicScreen(
         openedAlbumName = null
         openedArtistName = null
     }
+    BackHandler(enabled = !showSearch && !fullPlayerOpen && selectedKeys.isNotEmpty()) {
+        selectedKeys = emptySet()
+    }
 
     val themeColor = MaterialTheme.colorScheme.primary
+    val sectionRoot = openedPlaylistId == null && openedAlbumName == null && openedArtistName == null && selectedKeys.isEmpty()
+    val sectionSwipeModifier = if (sectionRoot) {
+        Modifier.pointerInput(section) {
+            var totalX = 0f
+            detectHorizontalDragGestures(
+                onDragStart = { totalX = 0f },
+                onHorizontalDrag = { change, dragAmount ->
+                    change.consume()
+                    totalX += dragAmount
+                },
+                onDragEnd = {
+                    if (abs(totalX) > 64.dp.toPx()) {
+                        val values = MusicSection.values()
+                        val idx = values.indexOf(section)
+                        val dir = if (totalX < 0f) 1 else -1
+                        section = values[(idx + dir + values.size) % values.size]
+                        selectedKeys = emptySet()
+                    }
+                }
+            )
+        }
+    } else Modifier
 
     LiquidBackdrop {
         if (showSearch) {
@@ -490,7 +623,7 @@ fun MusicScreen(
                     playFromList(list, list.indexOfFirst { it.uriStr == track.uriStr }.coerceAtLeast(0))
                 },
                 onTransfer = { transferTarget = TransferTarget(it.uriStr, it.displayTitle, MediaKind.MUSIC) },
-                onAddPlaylist = { addToPlaylistTrack = it },
+                onAddPlaylist = { addToPlaylistTracks = listOf(it) },
                 onDelete = { deleteTrack = it },
                 onShare = { shareTrack(it) },
                 onDetails = { detailsTrack = it },
@@ -524,13 +657,11 @@ fun MusicScreen(
                     if (p.isPlaying) p.pause() else { p.play(); startForegroundServiceNow() }
                 },
                 onPrev = {
-                    val p = player ?: return@FullScreenMusicPlayer
-                    runCatching { p.seekToPrevious() }
+                    player?.let { skipTrackWrapped(it, -1) }
                     startForegroundServiceNow()
                 },
                 onNext = {
-                    val p = player ?: return@FullScreenMusicPlayer
-                    runCatching { p.seekToNext() }
+                    player?.let { skipTrackWrapped(it, 1) }
                     startForegroundServiceNow()
                 },
                 onHoldSeekChange = { holdSeekDir = it },
@@ -560,101 +691,174 @@ fun MusicScreen(
             val listBottomPad = navBottom + if (miniVisible) 96.dp else 18.dp
 
             Box(Modifier.fillMaxSize().statusBarsPadding()) {
-                Column(Modifier.fillMaxSize()) {
-                    // Clean top bar: Music Player | (+ on Playlists) Search Sort Settings
+                Column(Modifier.fillMaxSize().then(sectionSwipeModifier)) {
+                    // Top bar: normal navigation, or multi-select action bar when tracks are selected.
                     Row(
                         modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 12.dp),
                         verticalAlignment = Alignment.CenterVertically
                     ) {
-                        if (openedPlaylistId != null || openedAlbumName != null || openedArtistName != null) {
+                        if (selectedKeys.isNotEmpty()) {
                             GlassIconButton(
-                                icon = Icons.AutoMirrored.Rounded.ArrowBack,
-                                contentDescription = stringResource(R.string.back),
-                                onClick = {
-                                    openedPlaylistId = null
-                                    openedAlbumName = null
-                                    openedArtistName = null
-                                },
+                                icon = Icons.Rounded.Close,
+                                contentDescription = stringResource(R.string.watch_cancel),
+                                onClick = { selectedKeys = emptySet() },
                                 size = 38.dp,
                                 corner = 12.dp
                             )
                             Spacer(Modifier.width(10.dp))
-                        }
-                        Text(
-                            text = when {
-                                openedPlaylistId != null -> playlists.firstOrNull { it.id == openedPlaylistId }?.name ?: stringResource(R.string.music_tab_playlists)
-                                openedAlbumName != null -> openedAlbumName!!
-                                openedArtistName != null -> openedArtistName!!
-                                else -> stringResource(R.string.music_player_title)
-                            },
-                            color = Color.White,
-                            style = MaterialTheme.typography.titleLarge,
-                            fontWeight = FontWeight.ExtraBold,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis,
-                            modifier = Modifier.weight(1f)
-                        )
-                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
-                            if (section == MusicSection.PLAYLISTS && openedPlaylistId == null) {
-                                GlassIconButton(
-                                    icon = Icons.Rounded.Add,
-                                    contentDescription = stringResource(R.string.music_create_playlist),
-                                    onClick = { showCreatePlaylist = true },
-                                    size = 38.dp,
-                                    corner = 12.dp
-                                )
-                            }
-                            GlassIconButton(
-                                icon = Icons.Rounded.Search,
-                                contentDescription = stringResource(R.string.search),
-                                onClick = { showSearch = true },
-                                size = 38.dp,
-                                corner = 12.dp
+                            Text(
+                                text = stringResource(R.string.selected_count, selectedKeys.size),
+                                color = Color.White,
+                                style = MaterialTheme.typography.titleMedium,
+                                fontWeight = FontWeight.Bold,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                                modifier = Modifier.weight(1f)
                             )
-                            Box {
+                            Row(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) {
+                                val allSelected = selectionList.isNotEmpty() && selectionList.all { it.uriStr in selectedKeys }
                                 GlassIconButton(
-                                    icon = Icons.AutoMirrored.Rounded.Sort,
-                                    contentDescription = stringResource(R.string.video_sort_label),
-                                    onClick = { showSortMenu = true },
+                                    icon = Icons.Rounded.SelectAll,
+                                    contentDescription = stringResource(R.string.all),
+                                    onClick = {
+                                        selectedKeys = if (allSelected) emptySet() else selectionList.map { it.uriStr }.toSet()
+                                    },
                                     size = 38.dp,
                                     corner = 12.dp
                                 )
-                                DropdownMenu(
-                                    expanded = showSortMenu,
-                                    onDismissRequest = { showSortMenu = false },
-                                    containerColor = MaterialTheme.colorScheme.surface
-                                ) {
-                                    listOf(
-                                        MusicSort.DATE to R.string.sort_date,
-                                        MusicSort.NAME to R.string.sort_name,
-                                        MusicSort.ARTIST to R.string.sort_artist,
-                                        MusicSort.MOST to R.string.sort_most
-                                    ).forEach { (s, labelRes) ->
-                                        DropdownMenuItem(
-                                            text = {
-                                                Text(
-                                                    stringResource(labelRes),
-                                                    color = Color.White,
-                                                    fontWeight = if (sort == s) FontWeight.Bold else FontWeight.Normal
-                                                )
-                                            },
-                                            onClick = { sort = s; showSortMenu = false }
-                                        )
-                                    }
+                                if (selectionList.isNotEmpty()) {
+                                    GlassIconButton(
+                                        icon = Icons.Rounded.PlaylistAdd,
+                                        contentDescription = stringResource(R.string.add_playlist),
+                                        onClick = {
+                                            addToPlaylistTracks = sortedSongs.filter { it.uriStr in selectedKeys }
+                                        },
+                                        size = 38.dp,
+                                        corner = 12.dp
+                                    )
+                                    GlassIconButton(
+                                        icon = Icons.Rounded.Share,
+                                        contentDescription = stringResource(R.string.music_share),
+                                        onClick = { shareTracks(selectionList.filter { it.uriStr in selectedKeys }) },
+                                        size = 38.dp,
+                                        corner = 12.dp
+                                    )
+                                    GlassIconButton(
+                                        icon = Icons.Rounded.DeleteOutline,
+                                        contentDescription = stringResource(R.string.delete_action),
+                                        onClick = { showBulkDeleteConfirm = true },
+                                        size = 38.dp,
+                                        corner = 12.dp
+                                    )
                                 }
                             }
-                            GlassIconButton(
-                                icon = Icons.Rounded.Settings,
-                                contentDescription = stringResource(R.string.music_settings),
-                                onClick = { showSettingsDialog = true },
-                                size = 38.dp,
-                                corner = 12.dp
+                        } else {
+                            if (openedPlaylistId != null || openedAlbumName != null || openedArtistName != null) {
+                                GlassIconButton(
+                                    icon = Icons.AutoMirrored.Rounded.ArrowBack,
+                                    contentDescription = stringResource(R.string.back),
+                                    onClick = {
+                                        openedPlaylistId = null
+                                        openedAlbumName = null
+                                        openedArtistName = null
+                                    },
+                                    size = 38.dp,
+                                    corner = 12.dp
+                                )
+                                Spacer(Modifier.width(10.dp))
+                            }
+                            Text(
+                                text = when {
+                                    openedPlaylistId != null -> playlists.firstOrNull { it.id == openedPlaylistId }?.name ?: stringResource(R.string.music_tab_playlists)
+                                    openedAlbumName != null -> openedAlbumName!!
+                                    openedArtistName != null -> openedArtistName!!
+                                    else -> stringResource(R.string.music_player_title)
+                                },
+                                color = Color.White,
+                                style = MaterialTheme.typography.titleLarge,
+                                fontWeight = FontWeight.ExtraBold,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                                modifier = Modifier.weight(1f)
                             )
+                            Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
+                                if (section == MusicSection.PLAYLISTS && openedPlaylistId == null) {
+                                    GlassIconButton(
+                                        icon = Icons.Rounded.Add,
+                                        contentDescription = stringResource(R.string.music_create_playlist),
+                                        onClick = { showCreatePlaylist = true },
+                                        size = 38.dp,
+                                        corner = 12.dp
+                                    )
+                                }
+                                if (openedPlaylistId != null) {
+                                    GlassIconButton(
+                                        icon = Icons.Rounded.PlaylistAdd,
+                                        contentDescription = stringResource(R.string.playlist_add),
+                                        onClick = {
+                                            playlistPickerSelected = emptySet()
+                                            playlistPickerId = openedPlaylistId
+                                        },
+                                        size = 38.dp,
+                                        corner = 12.dp
+                                    )
+                                }
+                                GlassIconButton(
+                                    icon = Icons.Rounded.Search,
+                                    contentDescription = stringResource(R.string.search),
+                                    onClick = { showSearch = true },
+                                    size = 38.dp,
+                                    corner = 12.dp
+                                )
+                                Box {
+                                    GlassIconButton(
+                                        icon = Icons.AutoMirrored.Rounded.Sort,
+                                        contentDescription = stringResource(R.string.video_sort_label),
+                                        onClick = { showSortMenu = true },
+                                        size = 38.dp,
+                                        corner = 12.dp
+                                    )
+                                    GlassDropdownMenu(
+                                        expanded = showSortMenu,
+                                        onDismissRequest = { showSortMenu = false }
+                                    ) {
+                                        val sortOptions = listOf(
+                                            MusicSort.DATE to R.string.sort_date,
+                                            MusicSort.NAME to R.string.sort_name,
+                                            MusicSort.ARTIST to R.string.sort_artist,
+                                            MusicSort.MOST to R.string.sort_most
+                                        )
+                                        sortOptions.forEachIndexed { index, (s, labelRes) ->
+                                            DropdownMenuItem(
+                                                text = {
+                                                    Text(
+                                                        stringResource(labelRes),
+                                                        color = Color.White,
+                                                        fontWeight = if (sort == s) FontWeight.Bold else FontWeight.Normal
+                                                    )
+                                                },
+                                                trailingIcon = if (sort == s) {
+                                                    { Icon(Icons.Rounded.CheckCircle, null, tint = themeColor, modifier = Modifier.size(18.dp)) }
+                                                } else null,
+                                                onClick = { sort = s; showSortMenu = false }
+                                            )
+                                            if (index != sortOptions.lastIndex) GlassDropdownDivider()
+                                        }
+                                    }
+                                }
+                                GlassIconButton(
+                                    icon = Icons.Rounded.Settings,
+                                    contentDescription = stringResource(R.string.music_settings),
+                                    onClick = { showSettingsDialog = true },
+                                    size = 38.dp,
+                                    corner = 12.dp
+                                )
+                            }
                         }
                     }
 
                     // Floating curved glass tab bar: Play List | Songs | Albums | Artists
-                    if (openedPlaylistId == null && openedAlbumName == null && openedArtistName == null) {
+                    if (openedPlaylistId == null && openedAlbumName == null && openedArtistName == null && selectedKeys.isEmpty()) {
                         val tabsShape = RoundedCornerShape(22.dp)
                         Surface(
                             modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp),
@@ -674,12 +878,29 @@ fun MusicScreen(
                                 ).forEach { (sec, labelRes) ->
                                     val selected = section == sec
                                     val pillShape = RoundedCornerShape(17.dp)
+                                    val tabBg by animateColorAsState(
+                                        if (selected) themeColor else Color.Transparent,
+                                        animationSpec = tween(220),
+                                        label = "musicTabBg"
+                                    )
+                                    val tabScale by animateFloatAsState(
+                                        if (selected) 1f else 0.96f,
+                                        animationSpec = spring(
+                                            dampingRatio = Spring.DampingRatioMediumBouncy,
+                                            stiffness = Spring.StiffnessMediumLow
+                                        ),
+                                        label = "musicTabScale"
+                                    )
                                     Box(
                                         modifier = Modifier
                                             .weight(1f)
+                                            .graphicsLayer {
+                                                scaleX = tabScale
+                                                scaleY = tabScale
+                                            }
                                             .clip(pillShape)
-                                            .background(if (selected) themeColor else Color.Transparent)
-                                            .clickable(role = Role.Tab) { section = sec }
+                                            .background(tabBg)
+                                            .clickable(role = Role.Tab) { section = sec; selectedKeys = emptySet() }
                                             .padding(vertical = 9.dp, horizontal = 4.dp),
                                         contentAlignment = Alignment.Center
                                     ) {
@@ -720,9 +941,12 @@ fun MusicScreen(
                             tracks = plTracks,
                             bottomPad = listBottomPad,
                             activeUri = currentTrack?.uriStr,
+                            selectedKeys = selectedKeys,
                             onPlay = { idx -> playFromList(plTracks, idx) },
+                            onToggleSelect = { toggleSelected(it) },
+                            onLongSelect = { toggleSelected(it) },
                             onTransfer = { transferTarget = TransferTarget(it.uriStr, it.displayTitle, MediaKind.MUSIC) },
-                            onAddPlaylist = { addToPlaylistTrack = it },
+                            onAddPlaylist = { addToPlaylistTracks = listOf(it) },
                             onDelete = { deleteTrack = it },
                             onShare = { shareTrack(it) },
                             onDetails = { detailsTrack = it }
@@ -733,9 +957,12 @@ fun MusicScreen(
                             tracks = list,
                             bottomPad = listBottomPad,
                             activeUri = currentTrack?.uriStr,
+                            selectedKeys = selectedKeys,
                             onPlay = { idx -> playFromList(list, idx) },
+                            onToggleSelect = { toggleSelected(it) },
+                            onLongSelect = { toggleSelected(it) },
                             onTransfer = { transferTarget = TransferTarget(it.uriStr, it.displayTitle, MediaKind.MUSIC) },
-                            onAddPlaylist = { addToPlaylistTrack = it },
+                            onAddPlaylist = { addToPlaylistTracks = listOf(it) },
                             onDelete = { deleteTrack = it },
                             onShare = { shareTrack(it) },
                             onDetails = { detailsTrack = it }
@@ -746,15 +973,23 @@ fun MusicScreen(
                             tracks = list,
                             bottomPad = listBottomPad,
                             activeUri = currentTrack?.uriStr,
+                            selectedKeys = selectedKeys,
                             onPlay = { idx -> playFromList(list, idx) },
+                            onToggleSelect = { toggleSelected(it) },
+                            onLongSelect = { toggleSelected(it) },
                             onTransfer = { transferTarget = TransferTarget(it.uriStr, it.displayTitle, MediaKind.MUSIC) },
-                            onAddPlaylist = { addToPlaylistTrack = it },
+                            onAddPlaylist = { addToPlaylistTracks = listOf(it) },
                             onDelete = { deleteTrack = it },
                             onShare = { shareTrack(it) },
                             onDetails = { detailsTrack = it }
                         )
                     } else {
-                        when (section) {
+                        Crossfade(
+                            targetState = section,
+                            animationSpec = tween(220),
+                            label = "musicSection"
+                        ) { activeSection ->
+                            when (activeSection) {
                             MusicSection.PLAYLISTS -> {
                                 LazyColumn(
                                     contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 4.dp, bottom = listBottomPad),
@@ -830,9 +1065,12 @@ fun MusicScreen(
                                 tracks = sortedSongs,
                                 bottomPad = listBottomPad,
                                 activeUri = currentTrack?.uriStr,
+                                selectedKeys = selectedKeys,
                                 onPlay = { idx -> playFromList(sortedSongs, idx) },
+                                onToggleSelect = { toggleSelected(it) },
+                                onLongSelect = { toggleSelected(it) },
                                 onTransfer = { transferTarget = TransferTarget(it.uriStr, it.displayTitle, MediaKind.MUSIC) },
-                                onAddPlaylist = { addToPlaylistTrack = it },
+                                onAddPlaylist = { addToPlaylistTracks = listOf(it) },
                                 onDelete = { deleteTrack = it },
                                 onShare = { shareTrack(it) },
                                 onDetails = { detailsTrack = it }
@@ -865,6 +1103,7 @@ fun MusicScreen(
                                     )
                                 }
                             }
+                            }
                         }
                     }
                 }
@@ -881,8 +1120,8 @@ fun MusicScreen(
                             val p = player ?: return@MiniPlayerBar
                             if (p.isPlaying) p.pause() else { p.play(); startForegroundServiceNow() }
                         },
-                        onPrev = { player?.let { runCatching { it.seekToPrevious() } }; startForegroundServiceNow() },
-                        onNext = { player?.let { runCatching { it.seekToNext() } }; startForegroundServiceNow() },
+                        onPrev = { player?.let { skipTrackWrapped(it, -1) }; startForegroundServiceNow() },
+                        onNext = { player?.let { skipTrackWrapped(it, 1) }; startForegroundServiceNow() },
                         onHoldSeekChange = { holdSeekDir = it },
                         modifier = Modifier
                             .align(Alignment.BottomCenter)
@@ -910,24 +1149,137 @@ fun MusicScreen(
         )
     }
 
-    addToPlaylistTrack?.let { track ->
+    addToPlaylistTracks.takeIf { it.isNotEmpty() }?.let { tracks ->
         AddToPlaylistDialog(
             playlists = playlists,
-            onDismiss = { addToPlaylistTrack = null },
+            onDismiss = { addToPlaylistTracks = emptyList() },
             onPick = { pl ->
-                MediaPlaylistStore.addTrack(context, "music", pl.id, track.uriStr)
+                tracks.forEach { MediaPlaylistStore.addTrack(context, "music", pl.id, it.uriStr) }
                 playlists = MediaPlaylistStore.load(context, "music")
-                addToPlaylistTrack = null
+                selectedKeys = emptySet()
+                addToPlaylistTracks = emptyList()
                 Toast.makeText(context, R.string.music_added, Toast.LENGTH_SHORT).show()
             },
             onCreateNew = { name ->
                 val pl = MediaPlaylistStore.create(context, "music", name, null)
-                MediaPlaylistStore.addTrack(context, "music", pl.id, track.uriStr)
+                tracks.forEach { MediaPlaylistStore.addTrack(context, "music", pl.id, it.uriStr) }
                 playlists = MediaPlaylistStore.load(context, "music")
-                addToPlaylistTrack = null
+                selectedKeys = emptySet()
+                addToPlaylistTracks = emptyList()
                 Toast.makeText(context, R.string.playlist_created, Toast.LENGTH_SHORT).show()
             }
         )
+    }
+
+    playlistPickerId?.let { pickerId ->
+        val pickerPl = playlists.firstOrNull { it.id == pickerId }
+        if (pickerPl != null) {
+            val existing = pickerPl.uris.toSet()
+            AlertDialog(
+                onDismissRequest = {
+                    playlistPickerId = null
+                    playlistPickerSelected = emptySet()
+                },
+                containerColor = MaterialTheme.colorScheme.surface,
+                shape = RoundedCornerShape(26.dp),
+                title = {
+                    Text(
+                        stringResource(R.string.playlist_add),
+                        color = Color.White,
+                        fontWeight = FontWeight.Bold
+                    )
+                },
+                text = {
+                    if (sortedSongs.isEmpty()) {
+                        Text(
+                            stringResource(R.string.playlist_empty),
+                            color = Color.White.copy(alpha = 0.82f)
+                        )
+                    } else {
+                        LazyColumn(
+                            modifier = Modifier.heightIn(max = 390.dp),
+                            verticalArrangement = Arrangement.spacedBy(6.dp)
+                        ) {
+                            items(sortedSongs, key = { it.uriStr }) { t ->
+                                val already = t.uriStr in existing
+                                val picked = t.uriStr in playlistPickerSelected
+                                Row(
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .clip(RoundedCornerShape(14.dp))
+                                        .background(
+                                            if (picked) themeColor.copy(alpha = 0.28f)
+                                            else Color.White.copy(alpha = 0.05f)
+                                        )
+                                        .clickable(enabled = !already) {
+                                            playlistPickerSelected = if (picked) {
+                                                playlistPickerSelected - t.uriStr
+                                            } else {
+                                                playlistPickerSelected + t.uriStr
+                                            }
+                                        }
+                                        .padding(horizontal = 10.dp, vertical = 8.dp),
+                                    verticalAlignment = Alignment.CenterVertically
+                                ) {
+                                    TrackCoverImage(track = t, size = 38.dp, corner = 10.dp)
+                                    Spacer(Modifier.width(9.dp))
+                                    Column(Modifier.weight(1f)) {
+                                        Text(
+                                            t.displayTitle,
+                                            color = Color.White,
+                                            fontWeight = FontWeight.SemiBold,
+                                            maxLines = 1,
+                                            overflow = TextOverflow.Ellipsis
+                                        )
+                                        Text(
+                                            if (already) stringResource(R.string.music_added) else t.displayArtist,
+                                            color = Color.White.copy(alpha = 0.75f),
+                                            style = MaterialTheme.typography.labelSmall,
+                                            maxLines = 1,
+                                            overflow = TextOverflow.Ellipsis
+                                        )
+                                    }
+                                    Icon(
+                                        if (already || picked) Icons.Rounded.CheckCircle else Icons.Rounded.Add,
+                                        contentDescription = null,
+                                        tint = if (already) Color.White.copy(alpha = 0.45f) else themeColor,
+                                        modifier = Modifier.size(22.dp)
+                                    )
+                                }
+                            }
+                        }
+                    }
+                },
+                confirmButton = {
+                    TextButton(
+                        enabled = playlistPickerSelected.isNotEmpty(),
+                        onClick = {
+                            playlistPickerSelected.forEach {
+                                MediaPlaylistStore.addTrack(context, "music", pickerId, it)
+                            }
+                            playlists = MediaPlaylistStore.load(context, "music")
+                            playlistPickerId = null
+                            playlistPickerSelected = emptySet()
+                            Toast.makeText(context, R.string.music_added, Toast.LENGTH_SHORT).show()
+                        }
+                    ) {
+                        Text(
+                            stringResource(R.string.watch_ok),
+                            color = if (playlistPickerSelected.isNotEmpty()) themeColor else Color.White.copy(alpha = 0.4f),
+                            fontWeight = FontWeight.Bold
+                        )
+                    }
+                },
+                dismissButton = {
+                    TextButton(onClick = {
+                        playlistPickerId = null
+                        playlistPickerSelected = emptySet()
+                    }) {
+                        Text(stringResource(R.string.dlg_cancel), color = Color.White)
+                    }
+                }
+            )
+        }
     }
 
     detailsTrack?.let { track ->
@@ -952,19 +1304,69 @@ fun MusicScreen(
     }
 
     deleteTrack?.let { track ->
+        val playlistContext = openedPlaylistId != null && !showSearch
         AlertDialog(
             onDismissRequest = { deleteTrack = null },
             containerColor = MaterialTheme.colorScheme.surface,
             shape = RoundedCornerShape(26.dp),
-            title = { Text(stringResource(R.string.delete_action), color = Color.White, fontWeight = FontWeight.Bold) },
+            title = {
+                Text(
+                    stringResource(if (playlistContext) R.string.playlist_remove else R.string.delete_action),
+                    color = Color.White,
+                    fontWeight = FontWeight.Bold
+                )
+            },
             text = { Text(track.displayTitle, color = Color.White) },
             confirmButton = {
-                TextButton(onClick = { hideOrDeleteTrack(track); deleteTrack = null }) {
-                    Text(stringResource(R.string.delete_action), color = MaterialTheme.colorScheme.error)
+                TextButton(onClick = {
+                    if (playlistContext) removeFromOpenedPlaylist(listOf(track)) else hideOrDeleteTrack(track)
+                    deleteTrack = null
+                }) {
+                    Text(
+                        stringResource(if (playlistContext) R.string.playlist_remove else R.string.delete_action),
+                        color = if (playlistContext) themeColor else MaterialTheme.colorScheme.error
+                    )
                 }
             },
             dismissButton = {
                 TextButton(onClick = { deleteTrack = null }) { Text(stringResource(R.string.dlg_cancel), color = Color.White) }
+            }
+        )
+    }
+
+    if (showBulkDeleteConfirm) {
+        val playlistContext = openedPlaylistId != null && !showSearch
+        AlertDialog(
+            onDismissRequest = { showBulkDeleteConfirm = false },
+            containerColor = MaterialTheme.colorScheme.surface,
+            shape = RoundedCornerShape(26.dp),
+            title = {
+                Text(
+                    stringResource(if (playlistContext) R.string.playlist_remove else R.string.delete_action),
+                    color = Color.White,
+                    fontWeight = FontWeight.Bold
+                )
+            },
+            text = {
+                Text(
+                    stringResource(if (playlistContext) R.string.playlist_remove else R.string.library_multi_delete_confirm),
+                    color = Color.White
+                )
+            },
+            confirmButton = {
+                TextButton(onClick = {
+                    val tracks = sortedSongs.filter { it.uriStr in selectedKeys }
+                    if (playlistContext) removeFromOpenedPlaylist(tracks) else hideOrDeleteTracks(tracks)
+                    showBulkDeleteConfirm = false
+                }) {
+                    Text(
+                        stringResource(if (playlistContext) R.string.playlist_remove else R.string.delete_action),
+                        color = if (playlistContext) themeColor else MaterialTheme.colorScheme.error
+                    )
+                }
+            },
+            dismissButton = {
+                TextButton(onClick = { showBulkDeleteConfirm = false }) { Text(stringResource(R.string.dlg_cancel), color = Color.White) }
             }
         )
     }
@@ -987,8 +1389,6 @@ fun MusicScreen(
         MusicSettingsDialog(
             equalizer = equalizer,
             sleepEndMs = sleepEndMs,
-            mirroring = tvMirror.mirroring,
-            onOpenMirror = { tvMirror.open() },
             onSetSleepMinutes = { mins ->
                 sleepEndMs = if (mins <= 0) 0L else System.currentTimeMillis() + mins * 60_000L
             },
@@ -1002,7 +1402,10 @@ private fun SongListContent(
     tracks: List<MusicTrackView>,
     bottomPad: Dp,
     activeUri: String?,
+    selectedKeys: Set<String>,
     onPlay: (Int) -> Unit,
+    onToggleSelect: (String) -> Unit,
+    onLongSelect: (String) -> Unit,
     onTransfer: (MusicTrackView) -> Unit,
     onAddPlaylist: (MusicTrackView) -> Unit,
     onDelete: (MusicTrackView) -> Unit,
@@ -1023,7 +1426,10 @@ private fun SongListContent(
             SongRowCard(
                 track = track,
                 active = track.uriStr == activeUri,
-                onClick = { onPlay(index) },
+                selected = track.uriStr in selectedKeys,
+                selectionMode = selectedKeys.isNotEmpty(),
+                onClick = { if (selectedKeys.isNotEmpty()) onToggleSelect(track.uriStr) else onPlay(index) },
+                onLongClick = { onLongSelect(track.uriStr) },
                 onTransfer = { onTransfer(track) },
                 onAddPlaylist = { onAddPlaylist(track) },
                 onDelete = { onDelete(track) },
@@ -1034,11 +1440,15 @@ private fun SongListContent(
     }
 }
 
+@OptIn(ExperimentalFoundationApi::class)
 @Composable
 private fun SongRowCard(
     track: MusicTrackView,
     active: Boolean,
+    selected: Boolean,
+    selectionMode: Boolean,
     onClick: () -> Unit,
+    onLongClick: () -> Unit,
     onTransfer: () -> Unit,
     onAddPlaylist: () -> Unit,
     onDelete: () -> Unit,
@@ -1049,10 +1459,10 @@ private fun SongRowCard(
     val shape = RoundedCornerShape(18.dp)
     val themeColor = MaterialTheme.colorScheme.primary
     Surface(
-        modifier = Modifier.fillMaxWidth().clip(shape).clickable(onClick = onClick),
+        modifier = Modifier.fillMaxWidth().clip(shape).combinedClickable(onClick = onClick, onLongClick = onLongClick),
         shape = shape,
-        color = if (active) themeColor.copy(alpha = 0.28f) else glassFillColor(0.13f),
-        border = BorderStroke(if (active) 1.6.dp else 1.1.dp, glassBorderColor(if (active) 1f else 0.78f))
+        color = if (selected) themeColor.copy(alpha = 0.36f) else if (active) themeColor.copy(alpha = 0.28f) else glassFillColor(0.13f),
+        border = BorderStroke(if (selected || active) 1.6.dp else 1.1.dp, glassBorderColor(if (selected || active) 1f else 0.78f))
     ) {
         Row(
             modifier = Modifier.fillMaxWidth().padding(horizontal = 10.dp, vertical = 9.dp),
@@ -1077,34 +1487,51 @@ private fun SongRowCard(
                     overflow = TextOverflow.Ellipsis
                 )
             }
-            IconButton(onClick = onTransfer, modifier = Modifier.size(36.dp)) {
-                Icon(Icons.Rounded.Send, contentDescription = stringResource(R.string.transfer_title), tint = Color.White, modifier = Modifier.size(19.dp))
-            }
-            Box {
-                IconButton(onClick = { menuOpen = true }, modifier = Modifier.size(36.dp)) {
-                    Icon(Icons.Rounded.MoreVert, contentDescription = stringResource(R.string.watch_more), tint = Color.White, modifier = Modifier.size(20.dp))
-                }
-                DropdownMenu(
-                    expanded = menuOpen,
-                    onDismissRequest = { menuOpen = false },
-                    containerColor = MaterialTheme.colorScheme.surface
+            if (selectionMode) {
+                Box(
+                    modifier = Modifier
+                        .size(30.dp)
+                        .clip(CircleShape)
+                        .background(if (selected) themeColor else Color.White.copy(alpha = 0.10f))
+                        .border(1.2.dp, if (selected) Color.White.copy(alpha = 0.9f) else glassBorderColor(0.85f), CircleShape),
+                    contentAlignment = Alignment.Center
                 ) {
-                    DropdownMenuItem(
-                        text = { Text(stringResource(R.string.music_add_to_album_playlist), color = Color.White) },
-                        onClick = { menuOpen = false; onAddPlaylist() }
-                    )
-                    DropdownMenuItem(
-                        text = { Text(stringResource(R.string.music_share), color = Color.White) },
-                        onClick = { menuOpen = false; onShare() }
-                    )
-                    DropdownMenuItem(
-                        text = { Text(stringResource(R.string.music_track_details), color = Color.White) },
-                        onClick = { menuOpen = false; onDetails() }
-                    )
-                    DropdownMenuItem(
-                        text = { Text(stringResource(R.string.delete_action), color = MaterialTheme.colorScheme.error) },
-                        onClick = { menuOpen = false; onDelete() }
-                    )
+                    if (selected) {
+                        Icon(Icons.Rounded.Check, contentDescription = null, tint = Color.White, modifier = Modifier.size(18.dp))
+                    }
+                }
+            } else {
+                IconButton(onClick = onTransfer, modifier = Modifier.size(36.dp)) {
+                    Icon(Icons.Rounded.Send, contentDescription = stringResource(R.string.transfer_title), tint = Color.White, modifier = Modifier.size(19.dp))
+                }
+                Box {
+                    IconButton(onClick = { menuOpen = true }, modifier = Modifier.size(36.dp)) {
+                        Icon(Icons.Rounded.MoreVert, contentDescription = stringResource(R.string.watch_more), tint = Color.White, modifier = Modifier.size(20.dp))
+                    }
+                    GlassDropdownMenu(
+                        expanded = menuOpen,
+                        onDismissRequest = { menuOpen = false }
+                    ) {
+                        DropdownMenuItem(
+                            text = { Text(stringResource(R.string.music_add_to_album_playlist), color = Color.White) },
+                            onClick = { menuOpen = false; onAddPlaylist() }
+                        )
+                        GlassDropdownDivider()
+                        DropdownMenuItem(
+                            text = { Text(stringResource(R.string.music_share), color = Color.White) },
+                            onClick = { menuOpen = false; onShare() }
+                        )
+                        GlassDropdownDivider()
+                        DropdownMenuItem(
+                            text = { Text(stringResource(R.string.music_track_details), color = Color.White) },
+                            onClick = { menuOpen = false; onDetails() }
+                        )
+                        GlassDropdownDivider()
+                        DropdownMenuItem(
+                            text = { Text(stringResource(R.string.delete_action), color = MaterialTheme.colorScheme.error) },
+                            onClick = { menuOpen = false; onDelete() }
+                        )
+                    }
                 }
             }
         }
@@ -1329,17 +1756,20 @@ private fun HoldSeekIconButton(
     onHoldEnd: () -> Unit,
     size: Dp = 42.dp
 ) {
+    val currentOnTap by rememberUpdatedState(onTap)
+    val currentOnHoldStart by rememberUpdatedState(onHoldStart)
+    val currentOnHoldEnd by rememberUpdatedState(onHoldEnd)
     Box(
         modifier = Modifier
             .size(size)
             .clip(CircleShape)
             .pointerInput(Unit) {
                 detectTapGestures(
-                    onTap = { onTap() },
-                    onLongPress = { onHoldStart() },
+                    onTap = { currentOnTap() },
+                    onLongPress = { currentOnHoldStart() },
                     onPress = {
                         tryAwaitRelease()
-                        onHoldEnd()
+                        currentOnHoldEnd()
                     }
                 )
             },
@@ -1387,6 +1817,42 @@ private fun FullScreenMusicPlayer(
     }
     var menuOpen by remember { mutableStateOf(false) }
     var dragAccum by remember { mutableFloatStateOf(0f) }
+    var coverDragX by remember(track.uriStr) { mutableFloatStateOf(0f) }
+    var coverRestTarget by remember(track.uriStr) { mutableFloatStateOf(0f) }
+    var coverDragging by remember(track.uriStr) { mutableStateOf(false) }
+    val coverVisual by animateFloatAsState(
+        targetValue = if (coverDragging) coverDragX else coverRestTarget,
+        animationSpec = if (coverDragging) snap() else spring(
+            dampingRatio = Spring.DampingRatioMediumBouncy,
+            stiffness = Spring.StiffnessMediumLow
+        ),
+        label = "coverSwipe"
+    )
+    val playScale by animateFloatAsState(
+        targetValue = if (isPlaying) 1f else 0.94f,
+        animationSpec = spring(dampingRatio = Spring.DampingRatioMediumBouncy, stiffness = Spring.StiffnessMediumLow),
+        label = "playButtonScale"
+    )
+    val shuffleBg by animateColorAsState(
+        if (shuffleOn) themeColor.copy(alpha = 0.55f) else Color.Transparent,
+        animationSpec = tween(220),
+        label = "shuffleBg"
+    )
+    val shuffleBorder by animateColorAsState(
+        if (shuffleOn) themeColor else Color.Transparent,
+        animationSpec = tween(220),
+        label = "shuffleBorder"
+    )
+    val repeatBg by animateColorAsState(
+        if (repeatMode != Player.REPEAT_MODE_OFF) themeColor.copy(alpha = 0.55f) else Color.Transparent,
+        animationSpec = tween(220),
+        label = "repeatBg"
+    )
+    val repeatBorder by animateColorAsState(
+        if (repeatMode != Player.REPEAT_MODE_OFF) themeColor else Color.Transparent,
+        animationSpec = tween(220),
+        label = "repeatBorder"
+    )
 
     Box(
         modifier = Modifier
@@ -1459,19 +1925,20 @@ private fun FullScreenMusicPlayer(
                         size = 40.dp,
                         corner = 999.dp
                     )
-                    DropdownMenu(
+                    GlassDropdownMenu(
                         expanded = menuOpen,
-                        onDismissRequest = { menuOpen = false },
-                        containerColor = MaterialTheme.colorScheme.surface
+                        onDismissRequest = { menuOpen = false }
                     ) {
                         DropdownMenuItem(
                             text = { Text(stringResource(R.string.music_share), color = Color.White) },
                             onClick = { menuOpen = false; onShare() }
                         )
+                        GlassDropdownDivider()
                         DropdownMenuItem(
                             text = { Text(stringResource(R.string.music_track_details), color = Color.White) },
                             onClick = { menuOpen = false; onDetails() }
                         )
+                        GlassDropdownDivider()
                         DropdownMenuItem(
                             text = { Text(stringResource(R.string.delete_action), color = MaterialTheme.colorScheme.error) },
                             onClick = { menuOpen = false; onDelete() }
@@ -1569,6 +2036,37 @@ private fun FullScreenMusicPlayer(
                             modifier = Modifier
                                 .fillMaxWidth(0.92f)
                                 .aspectRatio(1f)
+                                .graphicsLayer {
+                                    translationX = coverVisual
+                                    rotationZ = (coverVisual / 55f).coerceIn(-9f, 9f)
+                                }
+                                .pointerInput(track.uriStr, queue.size) {
+                                    detectHorizontalDragGestures(
+                                        onDragStart = {
+                                            coverDragX = 0f
+                                            coverRestTarget = 0f
+                                            coverDragging = true
+                                        },
+                                        onHorizontalDrag = { change, dragAmount ->
+                                            change.consume()
+                                            coverDragX = (coverDragX + dragAmount).coerceIn(-460f, 460f)
+                                        },
+                                        onDragEnd = {
+                                            coverDragging = false
+                                            if (abs(coverDragX) > 70.dp.toPx() && queue.size > 1) {
+                                                val forward = coverDragX < 0f
+                                                coverRestTarget = if (forward) -520f else 520f
+                                                if (forward) onNext() else onPrev()
+                                            } else {
+                                                coverRestTarget = 0f
+                                            }
+                                        },
+                                        onDragCancel = {
+                                            coverDragging = false
+                                            coverRestTarget = 0f
+                                        }
+                                    )
+                                }
                                 .clip(stageShape)
                                 .background(glassFillColor(0.24f))
                                 .border(1.4.dp, Color.White.copy(alpha = 0.42f), stageShape)
@@ -1633,8 +2131,8 @@ private fun FullScreenMusicPlayer(
                     modifier = Modifier
                         .size(44.dp)
                         .clip(CircleShape)
-                        .background(if (shuffleOn) themeColor.copy(alpha = 0.55f) else Color.Transparent)
-                        .border(1.dp, if (shuffleOn) themeColor else Color.Transparent, CircleShape)
+                        .background(shuffleBg)
+                        .border(1.dp, shuffleBorder, CircleShape)
                         .clickable(onClick = onToggleShuffle),
                     contentAlignment = Alignment.Center
                 ) {
@@ -1661,7 +2159,12 @@ private fun FullScreenMusicPlayer(
                         if (isPlaying) Icons.Rounded.Pause else Icons.Rounded.PlayArrow,
                         contentDescription = stringResource(R.string.music_play_pause),
                         tint = Color.White,
-                        modifier = Modifier.size(38.dp)
+                        modifier = Modifier
+                            .size(38.dp)
+                            .graphicsLayer {
+                                scaleX = playScale
+                                scaleY = playScale
+                            }
                     )
                 }
                 HoldSeekIconButton(
@@ -1676,8 +2179,8 @@ private fun FullScreenMusicPlayer(
                     modifier = Modifier
                         .size(44.dp)
                         .clip(CircleShape)
-                        .background(if (repeatMode != Player.REPEAT_MODE_OFF) themeColor.copy(alpha = 0.55f) else Color.Transparent)
-                        .border(1.dp, if (repeatMode != Player.REPEAT_MODE_OFF) themeColor else Color.Transparent, CircleShape)
+                        .background(repeatBg)
+                        .border(1.dp, repeatBorder, CircleShape)
                         .clickable(onClick = onCycleRepeat),
                     contentAlignment = Alignment.Center
                 ) {
@@ -1819,7 +2322,10 @@ private fun MusicSearchScreen(
                 tracks = results,
                 bottomPad = 100.dp,
                 activeUri = null,
+                selectedKeys = emptySet(),
                 onPlay = { idx -> onPickTrack(results[idx], results) },
+                onToggleSelect = {},
+                onLongSelect = {},
                 onTransfer = onTransfer,
                 onAddPlaylist = onAddPlaylist,
                 onDelete = onDelete,
@@ -2017,8 +2523,6 @@ private fun LyricsEditorDialog(initial: String, onDismiss: () -> Unit, onSave: (
 private fun MusicSettingsDialog(
     equalizer: Equalizer?,
     sleepEndMs: Long,
-    mirroring: Boolean,
-    onOpenMirror: () -> Unit,
     onSetSleepMinutes: (Int) -> Unit,
     onDismiss: () -> Unit
 ) {
@@ -2088,16 +2592,6 @@ private fun MusicSettingsDialog(
                     }
                 }
 
-                OutlinedButton(
-                    onClick = onOpenMirror,
-                    shape = RoundedCornerShape(14.dp),
-                    border = BorderStroke(1.dp, themeColor),
-                    modifier = Modifier.fillMaxWidth()
-                ) {
-                    Icon(Icons.Rounded.Cast, contentDescription = null, tint = Color.White, modifier = Modifier.size(18.dp))
-                    Spacer(Modifier.width(8.dp))
-                    Text(stringResource(if (mirroring) R.string.tv_mirroring else R.string.tv_mirror), color = Color.White)
-                }
             }
         },
         confirmButton = {

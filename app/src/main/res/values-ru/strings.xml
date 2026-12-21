@@ -236,17 +236,6 @@
     <string name="subtitle_color_green">Зеленый</string>
     <string name="subtitle_color_orange">Оранжевый</string>
     <string name="subtitle_color_pink">Розовый</string>
-    <string name="join_waiting_title">Ожидание одобрения хоста</string>
-    <string name="join_waiting_text">Хозяин должен разрешить вам войти в комнату. Вы можете поиграть в Змейку, пока ждете.</string>
-    <string name="join_rejected_title">Запрос отклонен</string>
-    <string name="join_rejected_text">Хозяин не разрешил вам войти в эту комнату.</string>
-    <string name="join_rejected_ok">ОК</string>
-    <string name="join_request_title">Запрос на присоединение</string>
-    <string name="join_request_text">%1$s хочет присоединиться к комнате.</string>
-    <string name="join_allow">Разрешить</string>
-    <string name="join_reject">Отклонить</string>
-    <string name="join_requests_title">Запросы на присоединение (%1$d)</string>
-    <string name="join_requests_close">Закрыть</string>
     <string name="snake_title">Игра Змея</string>
     <string name="snake_score">Оценка: %1$d</string>
     <string name="snake_best">Лучший: %1$d</string>
@@ -357,8 +346,6 @@
     <string name="shuffle">Shuffle</string>
     <string name="music_choose">Choose music</string>
     <string name="music_empty_room">No music selected yet</string>
-    <string name="lyrics_paste">Paste lyrics</string>
-    <string name="lyrics_paste_hint">Paste or write lyrics here</string>
     <string name="lyrics_save">Save lyrics</string>
     <string name="music_uploading">Uploading music...</string>
     <string name="music_uploaded">Music added to room</string>
@@ -380,7 +367,6 @@
     <string name="music_add_link_button">Добавить ссылку</string>
     <string name="music_add_both_hint">Или, если файл есть у вас обоих, каждое устройство воспроизводит свою копию (без загрузки, без копирования).</string>
     <string name="music_pick_device_copies">Выберите аудиофайлы на этом устройстве.</string>
-    <string name="music_lyrics_per_track_hint">Тексты сохраняются для выбранного трека.</string>
     <string name="music_kind_link">Ссылка</string>
     <string name="music_kind_both">Общий файл на обоих устройствах</string>
     <string name="music_kind_uploaded">Загружено</string>
@@ -399,9 +385,6 @@
     <string name="theme_logo_light">Световой логотип</string>
     <string name="theme_peach_blush">Персиковые румяна</string>
     <string name="theme_mint_aqua">Мята Аква</string>
-    <string name="tv_mirror">Зеркальный экран</string>
-    <string name="tv_mirroring">Зеркальное отображение</string>
-    <string name="tv_mirror_open_failed">Не удалось открыть настройки зеркалирования экрана.</string>
     <string name="music_added_source">Добавлено с устройства</string>
     <string name="music_notif_channel_name">Воспроизведение музыки</string>
     <string name="music_notif_channel_desc">Элементы управления воспроизведением и текущая очередь музыки</string>

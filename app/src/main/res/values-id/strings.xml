@@ -236,17 +236,6 @@
     <string name="subtitle_color_green">Hijau</string>
     <string name="subtitle_color_orange">Oranye</string>
     <string name="subtitle_color_pink">Merah Muda</string>
-    <string name="join_waiting_title">Menunggu persetujuan tuan rumah</string>
-    <string name="join_waiting_text">Tuan rumah harus mengizinkan Anda memasuki ruangan. Anda dapat memainkan Snake sambil menunggu.\nPermintaan</string>
-    <string name="join_rejected_title">ditolak</string>
-    <string name="join_rejected_text">Tuan rumah tidak mengizinkan Anda memasuki ruangan ini.</string>
-    <string name="join_rejected_ok">Oke</string>
-    <string name="join_request_title">Permintaan bergabung</string>
-    <string name="join_request_text">%1$s ingin bergabung dalam ruangan.</string>
-    <string name="join_allow">Izinkan</string>
-    <string name="join_reject">Tolak</string>
-    <string name="join_requests_title">Permintaan bergabung (%1$d)</string>
-    <string name="join_requests_close">Tutup\nPermainan Ular</string>
     <string name="snake_title">Skor</string>
     <string name="snake_score">: %1$d</string>
     <string name="snake_best">Terbaik: %1$d</string>
@@ -357,8 +346,6 @@
     <string name="shuffle">Shuffle</string>
     <string name="music_choose">Choose music</string>
     <string name="music_empty_room">No music selected yet</string>
-    <string name="lyrics_paste">Paste lyrics</string>
-    <string name="lyrics_paste_hint">Paste or write lyrics here</string>
     <string name="lyrics_save">Save lyrics</string>
     <string name="music_uploading">Uploading music...</string>
     <string name="music_uploaded">Music added to room</string>
@@ -380,7 +367,6 @@
     <string name="music_add_link_button">Tambahkan tautan</string>
     <string name="music_add_both_hint">Atau jika Anda berdua memiliki file, masing-masing perangkat memutar salinannya sendiri (tidak ada unggahan, tidak ada salinan).</string>
     <string name="music_pick_device_copies">Pilih file audio di perangkat ini</string>
-    <string name="music_lyrics_per_track_hint">Lirik disimpan untuk trek yang dipilih.\nTautan</string>
     <string name="music_kind_link">Link</string>
     <string name="music_kind_both">File bersama di kedua perangkat</string>
     <string name="music_kind_uploaded">Diunggah</string>
@@ -399,9 +385,6 @@
     <string name="theme_logo_light">Logo Light</string>
     <string name="theme_peach_blush">Perona Persik</string>
     <string name="theme_mint_aqua">Mint Aqua\nLayar cermin</string>
-    <string name="tv_mirror">Pencerminan</string>
-    <string name="tv_mirroring">Mirroring</string>
-    <string name="tv_mirror_open_failed">Tidak dapat membuka pengaturan pencerminan layar</string>
     <string name="music_added_source">Ditambahkan dari perangkat</string>
     <string name="music_notif_channel_name">Pemutaran musik</string>
     <string name="music_notif_channel_desc">Kontrol pemutaran dan antrean musik saat ini</string>

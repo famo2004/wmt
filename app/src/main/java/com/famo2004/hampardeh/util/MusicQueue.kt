@@ -158,7 +158,13 @@ object MusicQueue {
                 }
                 if (added.isEmpty()) return nack(base, "duplicate")
                 if (next.tracks.size + added.size > MAX_TRACKS) return nack(base, "full")
-                next = next.copy(tracks = next.tracks + added, cur = next.cur.ifBlank { added.first().id })
+                val newTracks = next.tracks + added
+                val requestedCur = clean(cur, 40)
+                val newCur = when {
+                    requestedCur.isNotEmpty() && newTracks.any { it.id == requestedCur } -> requestedCur
+                    else -> next.cur.ifBlank { added.first().id }
+                }
+                next = next.copy(tracks = newTracks, cur = newCur)
             }
             "remove" -> {
                 val cleanIds = ids.map { clean(it, 40) }.filter { it.isNotEmpty() }

@@ -1,5 +1,15 @@
 # Changelog
 
+## [Unreleased] - 2026-12-21 (Playback persistence, playlist/share and parity round)
+- Android local music: `MusicPlaybackService` is sticky, keeps the foreground notification when the task is removed, persists queue/index/position/shuffle/repeat in `MusicPlaybackStore`, restores paused on normal reopen, resumes on null-intent sticky restart only when the saved state was playing, and wraps manual next/previous with `skipTrackWrapped` in both UI and notification actions.
+- Android playback conflicts: local video and room video/music call `MusicPlaybackService.stopForOtherMedia`; starting local video stops background music.
+- Android music library: playlist removal is membership-only (`MediaPlaylistStore.removeTrack`), adding songs inside an opened playlist uses a multi-select picker, multi-select music works, deleting library music explicitly clears saved playback state, and the full player has cover swipe/drag animation, tab swipe/crossfade and animated shuffle/repeat/play controls.
+- Android video library/player: FileProvider-backed single/multi share from rows and selection toolbar, `VideoProgressStore` resume across queue changes, bottom speed icon, wrapped local video previous/next, horizontal tab swipe, crossfaded tabs, tab color/scale animation and glass sort menu.
+- Android room: host video progress resume with sync broadcast, music-room lyrics removed, explicit `VazirFamily` bold subtitle rendering, glass overflow menu and room video/music conflict shutdown.
+- Web/Windows: video-room progress resume stored under `PROGRESS_STORE_KEY` (host-only resume, guests follow sync), safe horizontal tab swipe via `bindTabSwipe`, desktop coverflow swipe, hidden music-room lyrics, bold subtitle font face (`vazirmatn_bold.ttf` weight 800) and button/tab transitions; desktop music controls use SVG icons instead of literal glyphs.
+- Docs and checks: refreshed `docs/PARITY.md`, `docs/PROTOCOL.md`, README and release notes; `scripts/check_parity.py` now gates persistence, resume, sharing, swipe, font, menu, mirror-removal and music-room-lyrics guards.
+- Verification: local Node syntax/tests and Python shared/translation/contrast/parity checks passed; Android compile/test and real-device behavior are verified through GitHub Actions (still unverified manually).
+
 ## [Unreleased] - 2026-12-20 (Android live music notification)
 - Android local music now runs in a foreground playback service with an expandable live notification: nearby queue list with tap-to-jump, previous/next, ±10 seconds, shuffle, repeat off/all/one, play/pause, stop and a progress bar refreshed while playing.
 - Tapping the notification opens the Music tab; added tracks keep the notification text localised to the app language.

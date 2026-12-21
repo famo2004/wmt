@@ -9,7 +9,7 @@
 
   var LIMITS = Object.freeze({
     MAX_TRACKS: 10, MAX_TITLE: 120, MAX_ARTIST: 80, MAX_URL: 2048,
-    MAX_LYRICS: 60000, MAX_QUEUE_MSG: 65536, MAX_COVER_B64: 16000
+    MAX_LYRICS: 60000, MAX_QUEUE_MSG: 262144, MAX_COVER_B64: 16000
   });
   var REPEAT = Object.freeze({ OFF: 0, ALL: 1, ONE: 2 });
   var KINDS = Object.freeze(['url', 'both', 'up']);
@@ -167,6 +167,8 @@
       if (next.tracks.length + added.length > LIMITS.MAX_TRACKS) return nack(base, reqId, 'full');
       next.tracks = next.tracks.concat(added);
       if (!next.cur) next.cur = next.tracks[0].id;
+      var addCur = cleanLine(req.cur, 40);
+      if (addCur && next.tracks.some(function (x) { return x.id === addCur; })) next.cur = addCur;
     } else if (op === 'remove') {
       var ids = Array.isArray(req.ids) ? req.ids.map(function (id) { return cleanLine(id, 40); }).filter(Boolean) : [];
       if (!ids.length) return nack(base, reqId, 'invalid');

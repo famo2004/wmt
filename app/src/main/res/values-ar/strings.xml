@@ -236,17 +236,6 @@
     <string name="subtitle_color_green">أخضر</string>
     <string name="subtitle_color_orange">برتقالي</string>
     <string name="subtitle_color_pink">وردي</string>
-    <string name="join_waiting_title">في انتظار موافقة المضيف</string>
-    <string name="join_waiting_text">يجب أن يسمح لك المضيف بدخول الغرفة. يمكنك لعب Snake أثناء الانتظار.\nتم رفض طلب</string>
-    <string name="join_rejected_title">Request rejected</string>
-    <string name="join_rejected_text">المضيف لم يسمح لك بدخول هذه الغرفة.</string>
-    <string name="join_rejected_ok">حسنًا</string>
-    <string name="join_request_title">طلب الانضمام</string>
-    <string name="join_request_text">%1$s يريد الانضمام إلى الغرفة.</string>
-    <string name="join_allow">السماح</string>
-    <string name="join_reject">رفض</string>
-    <string name="join_requests_title">طلبات الانضمام (%1$d)\nإغلاق</string>
-    <string name="join_requests_close">لعبة الثعبان</string>
     <string name="snake_title">نتيجة</string>
     <string name="snake_score">: %1$d</string>
     <string name="snake_best">الأفضل: %1$d</string>
@@ -357,8 +346,6 @@
     <string name="shuffle">Shuffle</string>
     <string name="music_choose">Choose music</string>
     <string name="music_empty_room">No music selected yet</string>
-    <string name="lyrics_paste">Paste lyrics</string>
-    <string name="lyrics_paste_hint">Paste or write lyrics here</string>
     <string name="lyrics_save">Save lyrics</string>
     <string name="music_uploading">Uploading music...</string>
     <string name="music_uploaded">Music added to room</string>
@@ -380,7 +367,6 @@
     <string name="music_add_link_button">إضافة رابط</string>
     <string name="music_add_both_hint">أو إذا كان لديكما الملف، فسيقوم كل جهاز بتشغيل نسخته الخاصة (بدون تحميل، بدون نسخة).</string>
     <string name="music_pick_device_copies">اختر الملفات الصوتية الموجودة على هذا الجهاز\nيتم حفظ كلمات</string>
-    <string name="music_lyrics_per_track_hint">للمسار المحدد.\nرابط</string>
     <string name="music_kind_link">Link</string>
     <string name="music_kind_both">الملف المشترك على كلا الجهازين\nتم الرفع</string>
     <string name="music_kind_uploaded">Uploaded</string>
@@ -399,9 +385,6 @@
     <string name="theme_logo_light">Logo Light</string>
     <string name="theme_peach_blush">أحمر الخدود الخوخي</string>
     <string name="theme_mint_aqua">مينت أكوا\nشاشة مرآة</string>
-    <string name="tv_mirror">النسخ المتطابق</string>
-    <string name="tv_mirroring">Mirroring</string>
-    <string name="tv_mirror_open_failed">تعذر فتح إعدادات انعكاس الشاشة</string>
     <string name="music_added_source">تمت الإضافة من الجهاز</string>
     <string name="music_notif_channel_name">تشغيل الموسيقى</string>
     <string name="music_notif_channel_desc">عناصر التحكم في التشغيل وقائمة انتظار الموسيقى الحالية</string>

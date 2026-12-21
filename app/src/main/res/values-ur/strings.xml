@@ -236,17 +236,6 @@
     <string name="subtitle_color_green">سبز</string>
     <string name="subtitle_color_orange">اورنج</string>
     <string name="subtitle_color_pink">گلابی</string>
-    <string name="join_waiting_title">میزبان کی منظوری کا انتظار کر رہا ہے۔</string>
-    <string name="join_waiting_text">میزبان کو آپ کو کمرے میں داخل ہونے کی اجازت دینی چاہیے۔ انتظار کرتے وقت آپ سانپ کھیل سکتے ہیں۔</string>
-    <string name="join_rejected_title">درخواست مسترد کر دی گئی۔</string>
-    <string name="join_rejected_text">میزبان نے آپ کو اس کمرے میں داخل ہونے کی اجازت نہیں دی۔</string>
-    <string name="join_rejected_ok">ٹھیک ہے۔</string>
-    <string name="join_request_title">شمولیت کی درخواست</string>
-    <string name="join_request_text">%1$s کمرے میں شامل ہونا چاہتا ہے۔</string>
-    <string name="join_allow">اجازت دیں۔</string>
-    <string name="join_reject">مسترد کریں۔</string>
-    <string name="join_requests_title">شمولیت کی درخواستیں (%1$d)</string>
-    <string name="join_requests_close">بند کریں۔</string>
     <string name="snake_title">سانپ کا کھیل</string>
     <string name="snake_score">اسکور: %1$d</string>
     <string name="snake_best">بہترین: %1$d</string>
@@ -357,8 +346,6 @@
     <string name="shuffle">Shuffle</string>
     <string name="music_choose">Choose music</string>
     <string name="music_empty_room">No music selected yet</string>
-    <string name="lyrics_paste">Paste lyrics</string>
-    <string name="lyrics_paste_hint">Paste or write lyrics here</string>
     <string name="lyrics_save">Save lyrics</string>
     <string name="music_uploading">Uploading music...</string>
     <string name="music_uploaded">Music added to room</string>
@@ -380,7 +367,6 @@
     <string name="music_add_link_button">لنک شامل کریں۔</string>
     <string name="music_add_both_hint">یا اگر آپ دونوں کے پاس فائل ہے، تو ہر ڈیوائس اپنی کاپی چلاتا ہے (کوئی اپ لوڈ نہیں، کوئی کاپی نہیں)۔</string>
     <string name="music_pick_device_copies">اس ڈیوائس پر آڈیو فائلوں کو چنیں۔</string>
-    <string name="music_lyrics_per_track_hint">کے بول منتخب ٹریک کے لیے محفوظ کیے گئے ہیں۔</string>
     <string name="music_kind_link">لنک</string>
     <string name="music_kind_both">دونوں آلات پر مشترکہ فائل</string>
     <string name="music_kind_uploaded">اپ لوڈ ہو گیا۔</string>
@@ -399,9 +385,6 @@
     <string name="theme_logo_light">لوگو لائٹ</string>
     <string name="theme_peach_blush">پیچ بلش</string>
     <string name="theme_mint_aqua">Mint Aqua</string>
-    <string name="tv_mirror">آئینہ اسکرین</string>
-    <string name="tv_mirroring">عکس بندی</string>
-    <string name="tv_mirror_open_failed">اسکرین مررنگ سیٹنگز کو نہیں کھول سکا</string>
     <string name="music_added_source">ڈیوائس سے شامل کیا گیا۔</string>
     <string name="music_notif_channel_name">میوزک پلے بیک</string>
     <string name="music_notif_channel_desc">پلے بیک کنٹرولز اور موجودہ موسیقی کی قطار</string>

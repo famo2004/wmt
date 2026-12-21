@@ -236,17 +236,6 @@
     <string name="subtitle_color_green">Verde</string>
     <string name="subtitle_color_orange">Portocaliu</string>
     <string name="subtitle_color_pink">Roz</string>
-    <string name="join_waiting_title">Se așteaptă aprobarea gazdei</string>
-    <string name="join_waiting_text">Gazda trebuie să vă permită să intrați în cameră. Puteți juca Snake în timp ce așteptați.</string>
-    <string name="join_rejected_title">Solicitare respinsă</string>
-    <string name="join_rejected_text">Gazda nu v-a permis să intrați în această cameră.</string>
-    <string name="join_rejected_ok">OK</string>
-    <string name="join_request_title">Solicitare de alăturare</string>
-    <string name="join_request_text">%1$s vrea să se alăture salii.</string>
-    <string name="join_allow">Permite</string>
-    <string name="join_reject">Respingere</string>
-    <string name="join_requests_title">Solicitări de înscriere (%1$d)</string>
-    <string name="join_requests_close">Închidere</string>
     <string name="snake_title">Joc șarpe</string>
     <string name="snake_score">Scor: %1$d</string>
     <string name="snake_best">Cel mai bun: %1$d</string>
@@ -357,8 +346,6 @@
     <string name="shuffle">Shuffle</string>
     <string name="music_choose">Choose music</string>
     <string name="music_empty_room">No music selected yet</string>
-    <string name="lyrics_paste">Paste lyrics</string>
-    <string name="lyrics_paste_hint">Paste or write lyrics here</string>
     <string name="lyrics_save">Save lyrics</string>
     <string name="music_uploading">Uploading music...</string>
     <string name="music_uploaded">Music added to room</string>
@@ -380,7 +367,6 @@
     <string name="music_add_link_button">Adăugați link</string>
     <string name="music_add_both_hint">Sau dacă amândoi aveți fișierul, fiecare dispozitiv redă propria copie (fără încărcare, fără copiere).</string>
     <string name="music_pick_device_copies">Alegeți fișiere audio de pe acest dispozitiv</string>
-    <string name="music_lyrics_per_track_hint">Versurile sunt salvate pentru piesa selectată.</string>
     <string name="music_kind_link">Link</string>
     <string name="music_kind_both">Fișier partajat pe ambele dispozitive</string>
     <string name="music_kind_uploaded">Încărcat</string>
@@ -399,9 +385,6 @@
     <string name="theme_logo_light">Logo Light</string>
     <string name="theme_peach_blush">Fard de obraz cu piersici</string>
     <string name="theme_mint_aqua">Mint Aqua</string>
-    <string name="tv_mirror">Ecran oglindă</string>
-    <string name="tv_mirroring">Oglindire</string>
-    <string name="tv_mirror_open_failed">Nu s-au putut deschide setările de oglindire a ecranului</string>
     <string name="music_added_source">Adăugat de pe dispozitiv</string>
     <string name="music_notif_channel_name">Redare muzică</string>
     <string name="music_notif_channel_desc">Comenzi de redare și coada curentă de muzică</string>

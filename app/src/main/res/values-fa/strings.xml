@@ -246,17 +246,6 @@
     <string name="subtitle_color_green">سبز</string>
     <string name="subtitle_color_orange">نارنجی</string>
     <string name="subtitle_color_pink">صورتی</string>
-    <string name="join_waiting_title">در انتظار اجازه‌ی میزبان</string>
-    <string name="join_waiting_text">برای ورود به اتاق باید میزبان اجازه بدهد. تا آن موقع می‌توانی بازی مار بازی کنی.</string>
-    <string name="join_rejected_title">درخواست رد شد</string>
-    <string name="join_rejected_text">میزبان اجازه‌ی ورود به این اتاق را نداد.</string>
-    <string name="join_rejected_ok">باشه</string>
-    <string name="join_request_title">درخواست ورود</string>
-    <string name="join_request_text">%1$s می‌خواهد وارد اتاق شود.</string>
-    <string name="join_allow">اجازه بده</string>
-    <string name="join_reject">رد کن</string>
-    <string name="join_requests_title">درخواست‌های ورود (%1$d)</string>
-    <string name="join_requests_close">بستن</string>
     <string name="snake_title">بازی مار</string>
     <string name="snake_score">امتیاز: %1$d</string>
     <string name="snake_best">رکورد: %1$d</string>
@@ -367,8 +356,6 @@
     <string name="shuffle">پخش تصادفی</string>
     <string name="music_choose">انتخاب موزیک</string>
     <string name="music_empty_room">هنوز موزیکی انتخاب نشده</string>
-    <string name="lyrics_paste">چسباندن متن آهنگ</string>
-    <string name="lyrics_paste_hint">متن آهنگ را اینجا بچسبان یا بنویس</string>
     <string name="lyrics_save">ذخیره‌ی متن</string>
     <string name="music_uploading">در حال آپلود موزیک...</string>
     <string name="music_uploaded">موزیک به اتاق اضافه شد</string>
@@ -390,7 +377,6 @@
     <string name="music_add_link_button">افزودن لینک</string>
     <string name="music_add_both_hint">یا اگر هر دو نفر فایل را دارید، هر دستگاه نسخه‌ی خودش را پخش می‌کند (بدون آپلود و بدون کپی).</string>
     <string name="music_pick_device_copies">انتخاب فایل‌های صوتی این دستگاه</string>
-    <string name="music_lyrics_per_track_hint">متن آهنگ برای آهنگ انتخاب‌شده ذخیره می‌شود.</string>
     <string name="music_kind_link">لینک</string>
     <string name="music_kind_both">فایل مشترک روی هر دو دستگاه</string>
     <string name="music_kind_uploaded">آپلود</string>
@@ -409,9 +395,6 @@
     <string name="theme_pink">صورتی</string>
     <string name="theme_blue">آبی</string>
     <string name="theme_yellow">زرد</string>
-    <string name="tv_mirror">آینه‌کردن صفحه</string>
-    <string name="tv_mirroring">در حال آینه‌کردن</string>
-    <string name="tv_mirror_open_failed">تنظیمات آینه‌کردن صفحه باز نشد</string>
     <string name="music_added_source">افزوده‌شده از گوشی</string>
     <string name="music_notif_channel_name">پخش موسیقی</string>
     <string name="music_notif_channel_desc">کنترل‌های پخش و صف موسیقی فعلی</string>

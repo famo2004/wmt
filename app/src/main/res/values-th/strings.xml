@@ -236,17 +236,6 @@
     <string name="subtitle_color_green">สีเขียว</string>
     <string name="subtitle_color_orange">สีส้ม</string>
     <string name="subtitle_color_pink">สีชมพู</string>
-    <string name="join_waiting_title">กำลังรอการอนุมัติจากโฮสต์</string>
-    <string name="join_waiting_text">เจ้าบ้านต้องอนุญาตให้เข้าห้องได้ คุณสามารถเล่น Snake ในขณะที่รอได้\nคำขอ</string>
-    <string name="join_rejected_title">ถูกปฏิเสธ</string>
-    <string name="join_rejected_text">เจ้าบ้านไม่อนุญาตให้คุณเข้าห้องนี้</string>
-    <string name="join_rejected_ok">โอเค</string>
-    <string name="join_request_title">ขอเข้าร่วม</string>
-    <string name="join_request_text">%1$s ต้องการเข้าร่วมห้อง</string>
-    <string name="join_allow">อนุญาต</string>
-    <string name="join_reject">ปฏิเสธ\nคำขอเข้าร่วม</string>
-    <string name="join_requests_title">(%1$d)</string>
-    <string name="join_requests_close">ปิดครับ\nเกมส์งู</string>
     <string name="snake_title">คะแนน</string>
     <string name="snake_score">: %1$d</string>
     <string name="snake_best">ดีที่สุด: %1$d</string>
@@ -357,8 +346,6 @@
     <string name="shuffle">Shuffle</string>
     <string name="music_choose">Choose music</string>
     <string name="music_empty_room">No music selected yet</string>
-    <string name="lyrics_paste">Paste lyrics</string>
-    <string name="lyrics_paste_hint">Paste or write lyrics here</string>
     <string name="lyrics_save">Save lyrics</string>
     <string name="music_uploading">Uploading music...</string>
     <string name="music_uploaded">Music added to room</string>
@@ -380,7 +367,6 @@
     <string name="music_add_link_button">เพิ่มลิงค์</string>
     <string name="music_add_both_hint">หรือหากคุณทั้งคู่มีไฟล์อยู่ อุปกรณ์แต่ละเครื่องจะเล่นสำเนาของตัวเอง (ไม่ต้องอัปโหลด ไม่มีการคัดลอก)</string>
     <string name="music_pick_device_copies">เลือกไฟล์เสียงบนอุปกรณ์นี้\nเนื้อเพลง</string>
-    <string name="music_lyrics_per_track_hint">จะถูกบันทึกไว้สำหรับแทร็กที่เลือก\nลิงค์</string>
     <string name="music_kind_link">ไฟล์ที่แชร์</string>
     <string name="music_kind_both">บนอุปกรณ์ทั้งสองเครื่อง</string>
     <string name="music_kind_uploaded">อัปโหลดแล้ว</string>
@@ -399,9 +385,6 @@
     <string name="theme_logo_light">Logo Light</string>
     <string name="theme_peach_blush">บลัชออนพีช</string>
     <string name="theme_mint_aqua">มิ้นท์ อควา\nหน้าจอมิเรอร์</string>
-    <string name="tv_mirror">การมิเรอร์</string>
-    <string name="tv_mirroring">Mirroring</string>
-    <string name="tv_mirror_open_failed">ไม่สามารถเปิดการตั้งค่าการสะท้อนหน้าจอได้\nเพิ่ม</string>
     <string name="music_added_source">จากอุปกรณ์แล้ว</string>
     <string name="music_notif_channel_name">เล่นเพลง\nควบคุมการเล่น</string>
     <string name="music_notif_channel_desc">และคิวเพลงปัจจุบัน</string>

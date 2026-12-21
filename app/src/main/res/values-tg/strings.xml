@@ -236,17 +236,6 @@
     <string name="subtitle_color_green">Сабз</string>
     <string name="subtitle_color_orange">Норанҷӣ</string>
     <string name="subtitle_color_pink">гулобӣ</string>
-    <string name="join_waiting_title">Интизори тасдиқи мизбон</string>
-    <string name="join_waiting_text">Мизбон бояд ба шумо иҷозат диҳад, ки ба ҳуҷра ворид шавед. Ҳангоми интизор шудан шумо метавонед Snake бозӣ кунед.</string>
-    <string name="join_rejected_title">Дархост рад карда шуд</string>
-    <string name="join_rejected_text">Соҳибхона ба шумо иҷозат надод, ки ба ин ҳуҷра ворид шавед.</string>
-    <string name="join_rejected_ok">Хуб</string>
-    <string name="join_request_title">Дархости ҳамроҳ</string>
-    <string name="join_request_text">%1$s мехоҳад ба ҳуҷра ҳамроҳ шавад.</string>
-    <string name="join_allow">Иҷозат диҳед</string>
-    <string name="join_reject">рад</string>
-    <string name="join_requests_title">Дархостҳои ҳамроҳшавӣ (%1$d)</string>
-    <string name="join_requests_close">Пӯшед\nБозии Snake</string>
     <string name="snake_title">Snake game</string>
     <string name="snake_score">Хол: %1$d</string>
     <string name="snake_best">Беҳтарин: %1$d</string>
@@ -357,8 +346,6 @@
     <string name="shuffle">Shuffle</string>
     <string name="music_choose">Choose music</string>
     <string name="music_empty_room">No music selected yet</string>
-    <string name="lyrics_paste">Paste lyrics</string>
-    <string name="lyrics_paste_hint">Paste or write lyrics here</string>
     <string name="lyrics_save">Save lyrics</string>
     <string name="music_uploading">Uploading music...</string>
     <string name="music_uploaded">Music added to room</string>
@@ -380,7 +367,6 @@
     <string name="music_add_link_button">Истиноди илова кунед</string>
     <string name="music_add_both_hint">Ё агар шумо ҳарду файл дошта бошед, ҳар як дастгоҳ нусхаи худро иҷро мекунад (на боргузорӣ, бе нусха).</string>
     <string name="music_pick_device_copies">Файлҳои аудиоиро дар ин дастгоҳ интихоб кунед</string>
-    <string name="music_lyrics_per_track_hint">Сурудҳо барои суруди интихобшуда захира карда мешаванд.\nПайванди</string>
     <string name="music_kind_link">Link</string>
     <string name="music_kind_both">Файли муштарак дар ҳарду дастгоҳ</string>
     <string name="music_kind_uploaded">бор карда шудааст</string>
@@ -399,9 +385,6 @@
     <string name="theme_logo_light">Logo Light</string>
     <string name="theme_peach_blush">Шафтолу сурх</string>
     <string name="theme_mint_aqua">Mint Aqua</string>
-    <string name="tv_mirror">Экрани оина\nЗеркашии</string>
-    <string name="tv_mirroring">Mirroring</string>
-    <string name="tv_mirror_open_failed">Танзимоти оинаи экранро кушода натавонист</string>
     <string name="music_added_source">Аз дастгоҳ илова карда шудааст</string>
     <string name="music_notif_channel_name">Навозиш мусиқӣ</string>
     <string name="music_notif_channel_desc">Назорати навозиш ва навбати ҳозираи мусиқӣ</string>

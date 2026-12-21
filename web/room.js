@@ -125,6 +125,8 @@
       this.stopped = false;
       this.retry = null;
       this.pingTimer = null;
+      this.sendChain = Promise.resolve();
+      this.recvChain = Promise.resolve();
       this.connect();
     }
     connect() {
@@ -190,19 +192,20 @@
         let b64 = '';
         for (let i = 0; i < payload.length; i++) b64 += String.fromCharCode(payload[i]);
         b64 = btoa(b64);
-        this.cipher.decrypt(b64).then((plain) => {
+        this.recvChain = this.recvChain.then(async () => {
+          const plain = await this.cipher.decrypt(b64);
           if (!plain) return;
           try { this.onMessage(JSON.parse(plain)); } catch (_) {}
-        });
+        }).catch(() => {});
       }
     }
-    async send(obj, retain) {
+    send(obj, retain) {
       if (!this.subscribed || !this.ws) return;
-      try {
+      this.sendChain = this.sendChain.then(async () => {
         const encText = await this.cipher.encrypt(JSON.stringify(obj));
         if (!this.ws || !this.subscribed) return;
         this.ws.send(publishPacket(this.cipher.topic, enc.encode(encText), !!retain));
-      } catch (_) {}
+      }).catch(() => {});
     }
     close() {
       this.stopped = true;

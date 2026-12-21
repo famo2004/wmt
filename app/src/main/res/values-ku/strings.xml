@@ -236,17 +236,6 @@
     <string name="subtitle_color_green">Kesk</string>
     <string name="subtitle_color_orange">Orange</string>
     <string name="subtitle_color_pink">Pembe</string>
-    <string name="join_waiting_title">Li benda pejirandina mêvandar e</string>
-    <string name="join_waiting_text">Mêvandar divê destûrê bide ku hûn têkevin odeyê. Dema ku hûn li bendê ne hûn dikarin Snake bilîzin.</string>
-    <string name="join_rejected_title">Daxwaza red kirin</string>
-    <string name="join_rejected_text">Mêvandar nehîşt tu bikevî vê odeyê.</string>
-    <string name="join_rejected_ok">OK</string>
-    <string name="join_request_title">Daxwaza tevlêbûnê</string>
-    <string name="join_request_text">%1$s dixwaze tevlî odeyê bibe.</string>
-    <string name="join_allow">Destûrê bide</string>
-    <string name="join_reject">red bike</string>
-    <string name="join_requests_title">Daxwazên tevlêbûnê (%1$d)</string>
-    <string name="join_requests_close">Girtî</string>
     <string name="snake_title">lîstika mar\nPûan</string>
     <string name="snake_score">: %1$d</string>
     <string name="snake_best">Baştirîn: %1$d</string>
@@ -357,8 +346,6 @@
     <string name="shuffle">Shuffle</string>
     <string name="music_choose">Choose music</string>
     <string name="music_empty_room">No music selected yet</string>
-    <string name="lyrics_paste">Paste lyrics</string>
-    <string name="lyrics_paste_hint">Paste or write lyrics here</string>
     <string name="lyrics_save">Save lyrics</string>
     <string name="music_uploading">Uploading music...</string>
     <string name="music_uploaded">Music added to room</string>
@@ -380,7 +367,6 @@
     <string name="music_add_link_button">Zêde bikin</string>
     <string name="music_add_both_hint">An heke pelê we herduyan jî hebe, her amûrek kopiya xwe dilîze (bê barkirin, bê kopî).</string>
     <string name="music_pick_device_copies">Pelên dengî li ser vê cîhazê hilbijêrin\nGotinên</string>
-    <string name="music_lyrics_per_track_hint">ji bo rêça hilbijartî têne tomar kirin.</string>
     <string name="music_kind_link">Girêdana</string>
     <string name="music_kind_both">Pelê hevpar li ser her du cîhazan</string>
     <string name="music_kind_uploaded">Uploaded</string>
@@ -399,9 +385,6 @@
     <string name="theme_logo_light">Logo Ronahî</string>
     <string name="theme_peach_blush">Peach Blush</string>
     <string name="theme_mint_aqua">Mint Aqua</string>
-    <string name="tv_mirror">Dîmena neynikê</string>
-    <string name="tv_mirroring">Mirroring</string>
-    <string name="tv_mirror_open_failed">Nekarî mîhengên neynikê yên ekranê veke</string>
     <string name="music_added_source">Ji amûrê hatî zêdekirin</string>
     <string name="music_notif_channel_name">Lîstika muzîkê</string>
     <string name="music_notif_channel_desc">Kontrolên lêdanê û rêza muzîka heyî</string>

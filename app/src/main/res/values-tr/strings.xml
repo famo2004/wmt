@@ -236,17 +236,6 @@
     <string name="subtitle_color_green">Yeşil</string>
     <string name="subtitle_color_orange">Turuncu</string>
     <string name="subtitle_color_pink">Pembe</string>
-    <string name="join_waiting_title">Ana bilgisayar onayı bekleniyor</string>
-    <string name="join_waiting_text">Ev sahibi odaya girmenize izin vermelidir. Beklerken Snake oynayabilirsiniz.</string>
-    <string name="join_rejected_title">İstek reddedildi</string>
-    <string name="join_rejected_text">Ev sahibi bu odaya girmenize izin vermedi.</string>
-    <string name="join_rejected_ok">Tamam</string>
-    <string name="join_request_title">Katılma isteği</string>
-    <string name="join_request_text">%1$s odaya katılmak istiyor.</string>
-    <string name="join_allow">İzin Ver</string>
-    <string name="join_reject">Reddet</string>
-    <string name="join_requests_title">Katılma istekleri (%1$d)</string>
-    <string name="join_requests_close">Kapat</string>
     <string name="snake_title">Yılan oyunu</string>
     <string name="snake_score">Puanı: %1$d</string>
     <string name="snake_best">En İyi: %1$d</string>
@@ -357,8 +346,6 @@
     <string name="shuffle">Shuffle</string>
     <string name="music_choose">Choose music</string>
     <string name="music_empty_room">No music selected yet</string>
-    <string name="lyrics_paste">Paste lyrics</string>
-    <string name="lyrics_paste_hint">Paste or write lyrics here</string>
     <string name="lyrics_save">Save lyrics</string>
     <string name="music_uploading">Uploading music...</string>
     <string name="music_uploaded">Music added to room</string>
@@ -380,7 +367,6 @@
     <string name="music_add_link_button">Bağlantı ekle</string>
     <string name="music_add_both_hint">Ya da ikinizde de dosya varsa, her aygıt kendi kopyasını oynatır (yükleme yok, kopya yok).</string>
     <string name="music_pick_device_copies">Bu cihazdaki ses dosyalarını seç</string>
-    <string name="music_lyrics_per_track_hint">Şarkı sözleri seçilen parça için kaydedilir.</string>
     <string name="music_kind_link">Bağlantısı</string>
     <string name="music_kind_both">Her iki cihazda da paylaşılan dosya</string>
     <string name="music_kind_uploaded">Yüklendi</string>
@@ -399,9 +385,6 @@
     <string name="theme_logo_light">Logo Işığı</string>
     <string name="theme_peach_blush">Şeftali Allık</string>
     <string name="theme_mint_aqua">Nane Açık Mavi</string>
-    <string name="tv_mirror">Ayna ekranı</string>
-    <string name="tv_mirroring">Yansıtma</string>
-    <string name="tv_mirror_open_failed">Ekran yansıtma ayarları açılamadı</string>
     <string name="music_added_source">Cihazdan eklendi</string>
     <string name="music_notif_channel_name">Müzik çalma</string>
     <string name="music_notif_channel_desc">Çalma kontrolleri ve mevcut müzik kuyruğu</string>

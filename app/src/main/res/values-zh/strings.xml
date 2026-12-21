@@ -236,17 +236,6 @@
     <string name="subtitle_color_green">绿色</string>
     <string name="subtitle_color_orange">橙色</string>
     <string name="subtitle_color_pink">粉色</string>
-    <string name="join_waiting_title">等待主机批准</string>
-    <string name="join_waiting_text">主人必须允许您进入房间。您可以在等待时玩贪吃蛇游戏。</string>
-    <string name="join_rejected_title">请求被拒绝</string>
-    <string name="join_rejected_text">主人不允许您进入该房间。</string>
-    <string name="join_rejected_ok">好的</string>
-    <string name="join_request_title">加盟请求</string>
-    <string name="join_request_text">%1$s 想要加入房间。</string>
-    <string name="join_allow">允许</string>
-    <string name="join_reject">拒绝</string>
-    <string name="join_requests_title">加入请求 (%1$d)</string>
-    <string name="join_requests_close">关闭</string>
     <string name="snake_title">贪吃蛇游戏</string>
     <string name="snake_score">得分：%1$d</string>
     <string name="snake_best">最佳：%1$d</string>
@@ -357,8 +346,6 @@
     <string name="shuffle">Shuffle</string>
     <string name="music_choose">Choose music</string>
     <string name="music_empty_room">No music selected yet</string>
-    <string name="lyrics_paste">Paste lyrics</string>
-    <string name="lyrics_paste_hint">Paste or write lyrics here</string>
     <string name="lyrics_save">Save lyrics</string>
     <string name="music_uploading">Uploading music...</string>
     <string name="music_uploaded">Music added to room</string>
@@ -380,7 +367,6 @@
     <string name="music_add_link_button">添加链接</string>
     <string name="music_add_both_hint">或者，如果你们都有该文件，则每个设备都会播放自己的副本（不上传，不复制）。</string>
     <string name="music_pick_device_copies">在该设备上选取音频文件</string>
-    <string name="music_lyrics_per_track_hint">歌词已保存到所选曲目。</string>
     <string name="music_kind_link">链接</string>
     <string name="music_kind_both">两台设备上共享文件</string>
     <string name="music_kind_uploaded">已上传</string>
@@ -399,9 +385,6 @@
     <string name="theme_logo_light">标志灯</string>
     <string name="theme_peach_blush">桃色腮红</string>
     <string name="theme_mint_aqua">薄荷水色</string>
-    <string name="tv_mirror">镜面屏</string>
-    <string name="tv_mirroring">镜像</string>
-    <string name="tv_mirror_open_failed">无法打开屏幕镜像设置</string>
     <string name="music_added_source">从设备添加</string>
     <string name="music_notif_channel_name">音乐播放</string>
     <string name="music_notif_channel_desc">播放控件和当前音乐队列</string>

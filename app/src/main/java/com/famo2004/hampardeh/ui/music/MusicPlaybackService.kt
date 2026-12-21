@@ -5,9 +5,11 @@ import android.app.NotificationChannel
 import android.app.NotificationManager
 import android.app.PendingIntent
 import android.app.Service
+import android.content.Context
 import android.content.Intent
 import android.content.pm.ServiceInfo
 import android.content.res.Configuration
+import android.net.Uri
 import android.os.Binder
 import android.os.Build
 import android.os.Handler
@@ -19,17 +21,33 @@ import androidx.core.app.NotificationCompat
 import androidx.core.content.ContextCompat
 import androidx.media3.common.AudioAttributes
 import androidx.media3.common.C
+import androidx.media3.common.MediaItem
+import androidx.media3.common.MediaMetadata
 import androidx.media3.common.Player
 import androidx.media3.exoplayer.ExoPlayer
 import com.famo2004.hampardeh.MainActivity
 import com.famo2004.hampardeh.R
+import com.famo2004.hampardeh.data.MusicPlaybackStore
+import com.famo2004.hampardeh.data.SavedMusicState
+import com.famo2004.hampardeh.data.SavedMusicTrack
 import com.famo2004.hampardeh.util.formatTimeMs
 import java.util.Locale
 
 /**
- * Keeps local music playing in the background and owns the expandable media notification.
- * UI is bound to this service to share one ExoPlayer instance and the same queue.
+ * Manual previous/next that always wraps around the queue (last -> first and first -> last).
+ * ExoPlayer's own seekToNext/seekToPrevious stop at queue edges, which made the buttons feel stuck.
  */
+fun skipTrackWrapped(player: Player, delta: Int) {
+    val count = player.mediaItemCount
+    if (count <= 0) return
+    var idx = player.currentMediaItemIndex
+    if (idx !in 0 until count) idx = if (delta >= 0) -1 else 0
+    val target = ((idx + delta) % count + count) % count
+    val shouldPlay = player.playWhenReady || player.playbackState == Player.STATE_ENDED
+    runCatching { player.seekTo(target, 0L) }
+    if (player.playbackState == Player.STATE_IDLE) runCatching { player.prepare() }
+    if (shouldPlay) runCatching { player.play() }
+}
 class MusicPlaybackService : Service() {
 
     inner class LocalBinder : Binder() {
@@ -46,6 +64,7 @@ class MusicPlaybackService : Service() {
     private var inForeground = false
     private var foregroundRequested = false
     private var hasBoundClient = false
+    private var restoredWasPlaying = false
 
     private val rowIds = intArrayOf(
         R.id.notif_row_0, R.id.notif_row_1, R.id.notif_row_2, R.id.notif_row_3
@@ -64,6 +83,7 @@ class MusicPlaybackService : Service() {
         override fun run() {
             tickScheduled = false
             if (player.mediaItemCount > 0 && player.isPlaying && (inForeground || foregroundRequested)) {
+                persistState()
                 postNotification()
                 scheduleTick()
             }
@@ -92,6 +112,7 @@ class MusicPlaybackService : Service() {
             .setWakeMode(C.WAKE_MODE_LOCAL)
             .build()
         player.addListener(playerListener)
+        restoreSaved(autoPlay = false)
     }
 
     override fun onBind(intent: Intent?): IBinder {
@@ -106,48 +127,63 @@ class MusicPlaybackService : Service() {
     }
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
-        when (intent?.action) {
+        if (intent == null) {
+            // System restarted the sticky service after reclaiming memory: resume the saved queue if it was playing.
+            if (player.mediaItemCount == 0) restoreSaved(autoPlay = true)
+            if (player.mediaItemCount > 0) {
+                if (restoredWasPlaying) {
+                    restoredWasPlaying = false
+                    foregroundRequested = true
+                    player.playWhenReady = true
+                    runCatching { player.play() }
+                }
+                foregroundRequested = true
+                runCatching { postNotification() }
+                updateTicker()
+                return START_STICKY
+            }
+            stopSelf()
+            return START_NOT_STICKY
+        }
+        restoredWasPlaying = false
+        when (intent.action) {
             ACTION_BEGIN -> {
                 foregroundRequested = true
                 if (player.mediaItemCount > 0) postNotification() else {
                     startForegroundCompat(buildNotification())
                 }
                 updateTicker()
-                return START_NOT_STICKY
+                return stickyResult()
             }
             ACTION_TOGGLE_PLAY -> {
                 togglePlay()
                 refreshNow()
-                return START_NOT_STICKY
+                return stickyResult()
             }
             ACTION_REWIND -> {
                 seekBy(-SEEK_STEP_MS)
                 refreshNow()
-                return START_NOT_STICKY
+                return stickyResult()
             }
             ACTION_FORWARD -> {
                 seekBy(SEEK_STEP_MS)
                 refreshNow()
-                return START_NOT_STICKY
+                return stickyResult()
             }
             ACTION_NEXT -> {
-                if (player.mediaItemCount > 0) {
-                    runCatching { player.seekToNext() }
-                }
+                skipTrackWrapped(player, 1)
                 refreshNow()
-                return START_NOT_STICKY
+                return stickyResult()
             }
             ACTION_PREVIOUS -> {
-                if (player.mediaItemCount > 0) {
-                    runCatching { player.seekToPrevious() }
-                }
+                skipTrackWrapped(player, -1)
                 refreshNow()
-                return START_NOT_STICKY
+                return stickyResult()
             }
             ACTION_TOGGLE_SHUFFLE -> {
                 player.shuffleModeEnabled = !player.shuffleModeEnabled
                 refreshNow()
-                return START_NOT_STICKY
+                return stickyResult()
             }
             ACTION_CYCLE_REPEAT -> {
                 player.repeatMode = when (player.repeatMode) {
@@ -156,7 +192,7 @@ class MusicPlaybackService : Service() {
                     else -> Player.REPEAT_MODE_OFF
                 }
                 refreshNow()
-                return START_NOT_STICKY
+                return stickyResult()
             }
             ACTION_JUMP_TRACK -> {
                 val index = intent.getIntExtra(EXTRA_TRACK_INDEX, -1)
@@ -166,25 +202,33 @@ class MusicPlaybackService : Service() {
                     player.play()
                 }
                 refreshNow()
-                return START_NOT_STICKY
+                return stickyResult()
             }
             ACTION_STOP -> {
                 stopPlaybackAndSelf()
                 return START_NOT_STICKY
             }
-            else -> return START_NOT_STICKY
+            else -> return stickyResult()
         }
-        return START_NOT_STICKY
     }
 
+    private fun stickyResult(): Int = if (player.mediaItemCount > 0) START_STICKY else START_NOT_STICKY
+
     override fun onTaskRemoved(rootIntent: Intent?) {
-        if (!player.playWhenReady || player.playbackState == Player.STATE_IDLE || player.playbackState == Player.STATE_ENDED) {
+        // Swiping the app away must not kill playback or its live notification.
+        if (player.mediaItemCount > 0) {
+            persistState()
+            foregroundRequested = true
+            if (inForeground) runCatching { postNotification() }
+            updateTicker()
+        } else {
             stopPlaybackAndSelf()
         }
         super.onTaskRemoved(rootIntent)
     }
 
     override fun onDestroy() {
+        persistState()
         handler.removeCallbacks(ticker)
         tickScheduled = false
         player.removeListener(playerListener)
@@ -197,11 +241,83 @@ class MusicPlaybackService : Service() {
         super.onDestroy()
     }
 
+    private fun persistState() {
+        if (!::player.isInitialized) return
+        val count = player.mediaItemCount
+        if (count <= 0) return
+        val tracks = ArrayList<SavedMusicTrack>(count)
+        for (i in 0 until count) {
+            val item = player.getMediaItemAt(i)
+            val uri = item.localConfiguration?.uri?.toString() ?: continue
+            val md = item.mediaMetadata
+            tracks.add(
+                SavedMusicTrack(
+                    uri = uri,
+                    title = md.title?.toString().orEmpty(),
+                    artist = md.artist?.toString().orEmpty(),
+                    album = md.albumTitle?.toString().orEmpty()
+                )
+            )
+        }
+        if (tracks.isEmpty()) return
+        val idx = player.currentMediaItemIndex.coerceIn(0, tracks.lastIndex)
+        val dur = player.duration
+        val safePos = if (player.playbackState == Player.STATE_ENDED && dur != C.TIME_UNSET && dur > 0L) {
+            dur
+        } else {
+            player.currentPosition.coerceAtLeast(0L)
+        }
+        MusicPlaybackStore.save(
+            this,
+            SavedMusicState(
+                tracks = tracks,
+                index = idx,
+                positionMs = safePos,
+                shuffle = player.shuffleModeEnabled,
+                repeatMode = player.repeatMode,
+                wasPlaying = player.playWhenReady && player.playbackState != Player.STATE_ENDED
+            )
+        )
+    }
+
+    private fun restoreSaved(autoPlay: Boolean) {
+        if (player.mediaItemCount > 0) return
+        val saved = MusicPlaybackStore.load(this) ?: return
+        if (saved.tracks.isEmpty()) return
+        val items = saved.tracks.map { t ->
+            MediaItem.Builder()
+                .setUri(Uri.parse(t.uri))
+                .setMediaMetadata(
+                    MediaMetadata.Builder()
+                        .setTitle(t.title.takeIf { it.isNotBlank() })
+                        .setArtist(t.artist.takeIf { it.isNotBlank() })
+                        .setAlbumTitle(t.album.takeIf { it.isNotBlank() })
+                        .build()
+                )
+                .build()
+        }
+        val idx = saved.index.coerceIn(0, items.lastIndex)
+        player.setMediaItems(items, idx, saved.positionMs.coerceAtLeast(0L))
+        player.shuffleModeEnabled = saved.shuffle
+        player.repeatMode = saved.repeatMode
+        player.prepare()
+        restoredWasPlaying = saved.wasPlaying
+        if (autoPlay && saved.wasPlaying) {
+            restoredWasPlaying = false
+            foregroundRequested = true
+            player.playWhenReady = true
+            runCatching { player.play() }
+        } else {
+            player.pause()
+        }
+    }
+
     private fun handlePlayerChanged() {
         if (player.mediaItemCount == 0) {
             handleQueueCleared()
             return
         }
+        persistState()
         if (inForeground || foregroundRequested) postNotification()
         updateTicker()
     }
@@ -249,8 +365,10 @@ class MusicPlaybackService : Service() {
     }
 
     private fun stopPlaybackAndSelf() {
+        persistState()
         handler.removeCallbacks(ticker)
         tickScheduled = false
+        foregroundRequested = false
         runCatching {
             player.pause()
             player.clearMediaItems()
@@ -505,5 +623,10 @@ class MusicPlaybackService : Service() {
         private const val REQ_PREVIOUS = 8
         private const val REQ_NEXT = 9
         private const val REQ_JUMP = 100
+
+        /** Stops the local-music background service when a video or room starts playing. */
+        fun stopForOtherMedia(context: Context) {
+            runCatching { context.stopService(Intent(context, MusicPlaybackService::class.java)) }
+        }
     }
 }

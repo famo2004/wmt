@@ -236,17 +236,6 @@
     <string name="subtitle_color_green">Xanh</string>
     <string name="subtitle_color_orange">Cam</string>
     <string name="subtitle_color_pink">Hồng</string>
-    <string name="join_waiting_title">Đang chờ phê duyệt máy chủ</string>
-    <string name="join_waiting_text">Người chủ trì phải cho phép bạn vào phòng. Bạn có thể chơi Snake trong khi chờ đợi.</string>
-    <string name="join_rejected_title">Yêu cầu bị từ chối</string>
-    <string name="join_rejected_text">Chủ nhà không cho phép bạn vào phòng này.</string>
-    <string name="join_rejected_ok">được rồi</string>
-    <string name="join_request_title">Yêu cầu tham gia</string>
-    <string name="join_request_text">%1$s muốn tham gia phòng.</string>
-    <string name="join_allow">Cho phép</string>
-    <string name="join_reject">Từ chối</string>
-    <string name="join_requests_title">Yêu cầu tham gia (%1$d)</string>
-    <string name="join_requests_close">Đóng\nTrò chơi rắn</string>
     <string name="snake_title">Điểm</string>
     <string name="snake_score">: %1$d</string>
     <string name="snake_best">Tốt nhất: %1$d</string>
@@ -357,8 +346,6 @@
     <string name="shuffle">Shuffle</string>
     <string name="music_choose">Choose music</string>
     <string name="music_empty_room">No music selected yet</string>
-    <string name="lyrics_paste">Paste lyrics</string>
-    <string name="lyrics_paste_hint">Paste or write lyrics here</string>
     <string name="lyrics_save">Save lyrics</string>
     <string name="music_uploading">Uploading music...</string>
     <string name="music_uploaded">Music added to room</string>
@@ -380,7 +367,6 @@
     <string name="music_add_link_button">Thêm liên kết</string>
     <string name="music_add_both_hint">Hoặc nếu cả hai bạn đều có tệp, mỗi thiết bị sẽ phát bản sao riêng của nó (không tải lên, không sao chép).</string>
     <string name="music_pick_device_copies">Chọn tệp âm thanh trên thiết bị này</string>
-    <string name="music_lyrics_per_track_hint">Lời bài hát được lưu cho bài hát đã chọn.\nLiên kết</string>
     <string name="music_kind_link">Link</string>
     <string name="music_kind_both">Tệp được chia sẻ trên cả hai thiết bị</string>
     <string name="music_kind_uploaded">đã tải lên</string>
@@ -399,9 +385,6 @@
     <string name="theme_logo_light">Má hồng đào</string>
     <string name="theme_peach_blush">Peach Blush</string>
     <string name="theme_mint_aqua">Bạc hà Aqua\nMàn hình gương</string>
-    <string name="tv_mirror">Phản chiếu</string>
-    <string name="tv_mirroring">Mirroring</string>
-    <string name="tv_mirror_open_failed">Không thể mở cài đặt phản chiếu màn hình</string>
     <string name="music_added_source">Đã thêm từ thiết bị</string>
     <string name="music_notif_channel_name">Phát nhạc</string>
     <string name="music_notif_channel_desc">Điều khiển phát lại và hàng đợi nhạc hiện tại</string>

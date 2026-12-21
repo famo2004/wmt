@@ -30,6 +30,7 @@ import com.famo2004.hampardeh.data.DeviceMediaStore
 import com.famo2004.hampardeh.data.FilmLibrary
 import com.famo2004.hampardeh.data.LibraryFilm
 import com.famo2004.hampardeh.data.RoomHistory
+import com.famo2004.hampardeh.data.VideoProgressStore
 import com.famo2004.hampardeh.net.FileUploader
 import com.famo2004.hampardeh.net.LanGuestLink
 import com.famo2004.hampardeh.net.LanHostLink
@@ -45,6 +46,7 @@ import com.famo2004.hampardeh.notify.ChatNotifier
 import com.famo2004.hampardeh.screenshare.RemoteScreenDecoder
 import com.famo2004.hampardeh.screenshare.ScreenShareHub
 import com.famo2004.hampardeh.screenshare.ScreenShareService
+import com.famo2004.hampardeh.ui.music.MusicPlaybackService
 import com.famo2004.hampardeh.util.MusicQueue
 import com.famo2004.hampardeh.util.MusicQueueState
 import com.famo2004.hampardeh.util.MusicTrackModel
@@ -136,8 +138,6 @@ data class ScreenShareUi(
 
 data class SubtitleTrackUi(val groupIndex: Int, val label: String, val selected: Boolean)
 
-data class PendingGuestUi(val id: String, val name: String)
-
 private data class ExternalSub(val uri: String, val mime: String, val name: String)
 
 data class MusicTrackUi(
@@ -195,9 +195,6 @@ data class WatchUiState(
     val subtitleTextArgb: Int = 0xFFFFFFFF.toInt(),
     val subtitleBold: Boolean = false,
     val subtitleLineSpacing: Float = 1.35f,
-    val approved: Boolean = true,
-    val joinRejected: Boolean = false,
-    val pendingGuests: List<PendingGuestUi> = emptyList(),
     val cueText: String = "",
     val jpegShare: Bitmap? = null,
     val jpegSenderName: String? = null,
@@ -207,9 +204,7 @@ data class WatchUiState(
     val musicTracks: List<MusicTrackUi> = emptyList(),
     val currentTrackId: String = "",
     val musicRev: Int = 0,
-    val musicRepeat: Int = 0,
-    val musicLyrics: Map<String, String> = emptyMap(),
-    val musicLyricsTitle: Map<String, String> = emptyMap()
+    val musicRepeat: Int = 0
 )
 
 class WatchViewModel(private val app: Application, val config: WatchConfig) {
@@ -245,8 +240,7 @@ class WatchViewModel(private val app: Application, val config: WatchConfig) {
             subtitleOpacity = prefs.getFloat("sub_opacity", 0.8f).coerceIn(0f, 1f),
             subtitleTextArgb = prefs.getInt("sub_text", 0xFFFFFFFF.toInt()),
             subtitleBold = prefs.getBoolean("sub_bold", false),
-            subtitleLineSpacing = prefs.getFloat("sub_line", 1.35f).coerceIn(0.9f, 2.5f),
-            approved = isHost
+            subtitleLineSpacing = prefs.getFloat("sub_line", 1.35f).coerceIn(0.9f, 2.5f)
         )
     )
     val ui: StateFlow<WatchUiState> = _ui.asStateFlow()
@@ -268,12 +262,7 @@ class WatchViewModel(private val app: Application, val config: WatchConfig) {
 
     private val peers = LinkedHashMap<String, Peer>()
     private val blockedIds = HashSet<String>()
-    private val pending = LinkedHashMap<String, PendingPeer>()
-    private var joinHostId: String? = null
     @Volatile private var hostId: String? = if (isHost) clientId else null
-    @Volatile private var approvedLocal = isHost
-
-    private class PendingPeer(val id: String, var name: String, var lastSeen: Long)
     @Volatile private var typingLocal = false
     private var lastHelloAt = 0L
     private var lastTickAt = 0L
@@ -284,7 +273,6 @@ class WatchViewModel(private val app: Application, val config: WatchConfig) {
     private var musicReqCounter = 0
     private val musicSeenReqIds = LinkedHashSet<String>()
     private val musicLocalUris = HashMap<String, String>()
-    private val musicLyricsVersion = HashMap<String, Int>()
     private val helloSentTs = LinkedHashSet<Long>()
     private var clockOffsetMs = 0L // remote master clock - local clock
 
@@ -308,6 +296,10 @@ class WatchViewModel(private val app: Application, val config: WatchConfig) {
     private var loadedKey: String? = null
     private var hasLoaded = false
     private var currentPlayUri: String? = null
+    private var progressKey: String? = null
+    private var resumeTargetMs: Long = 0L
+    private var resumeApplied: Boolean = true
+    private var lastProgressSaveAt = 0L
     private var externalSubtitle: ExternalSub? = null
     private var autoSelectedSubKey: String? = null
     private var lastLocalActionAt = 0L
@@ -327,6 +319,15 @@ class WatchViewModel(private val app: Application, val config: WatchConfig) {
 
     private val playerListener = object : Player.Listener {
         override fun onPlaybackStateChanged(playbackState: Int) {
+            if (playbackState == Player.STATE_READY && !isMusicRoom() && !resumeApplied) {
+                resumeApplied = true
+                if (resumeTargetMs > 0L) {
+                    runCatching { player.seekTo(resumeTargetMs) }
+                    lastLocalActionAt = SystemClock.elapsedRealtime()
+                    if (isMasterNow() && peers.isNotEmpty()) broadcastSync(resumeTargetMs, wantsToPlay(), true)
+                }
+            }
+            if (playbackState == Player.STATE_ENDED && !isMusicRoom()) saveVideoProgress(completed = true)
             updateSnapshot()
             if (playbackState == Player.STATE_ENDED && config.mediaKind == MediaKind.MUSIC && isMasterNow() && !closed) {
                 val (action, tid) = MusicQueue.onTrackEnded(musicQueueState)
@@ -449,7 +450,6 @@ class WatchViewModel(private val app: Application, val config: WatchConfig) {
             .put("name", myName)
             .put("role", if (isHost) "host" else "guest")
             .put("typing", typingLocal)
-            .put("pending", !approvedLocal)
             .put("ts", ts)
     }
 
@@ -602,65 +602,20 @@ class WatchViewModel(private val app: Application, val config: WatchConfig) {
             if (!isHost && to == clientId) _ui.update { it.copy(kicked = true) }
             return
         }
-        if (!isHost) {
-            when (type) {
-                "join_pending" -> {
-                    if (joinHostId == null) joinHostId = from
-                    return
-                }
-                "join_ok" -> {
-                    if (joinHostId != null && joinHostId != from && peers[from] == null) return
-                    joinHostId = from
-                    if (!approvedLocal) {
-                        approvedLocal = true
-                        hostId = from
-                        val hostName = msgName.ifBlank { app.getString(R.string.voice_badge_host) }
-                        if (!peers.containsKey(from)) {
-                            peers[from] = Peer(from, hostName, now, isHostRole = true)
-                        } else {
-                            peers[from]?.isHostRole = true
-                        }
-                        send(buildHello())
-                        updateParticipantsUi()
-                        _ui.update { it.copy(approved = true, joinRejected = false) }
-                    }
-                    return
-                }
-                "join_reject" -> {
-                    _ui.update { it.copy(joinRejected = true, approved = false) }
-                    return
-                }
-            }
-            if (!approvedLocal) return
-        }
         var peer = peers[from]
         if (peer == null) {
             if (isHost) {
-                if (json.optBoolean("noapproval", false)) {
-                    if (peers.size >= SyncPolicy.MAX_PARTICIPANTS - 1) {
-                        send(JSONObject().put("t", "full").put("to", from))
-                        return
-                    }
-                    val fallback = if (json.optString("role") == "host") app.getString(R.string.voice_badge_host) else app.getString(R.string.guest_name)
-                    val quick = Peer(from, msgName.ifBlank { fallback }, now)
-                    peers[from] = quick
-                    ChatNotifier.notifyMember(app, quick.name, true)
-                    send(JSONObject().put("t", "join_ok").put("to", from).put("name", myName).put("role", "host"))
-                    sendStateTo(from)
-                    updatePendingUi()
-                    updateParticipantsUi()
+                if (peers.size >= SyncPolicy.MAX_PARTICIPANTS - 1) {
+                    send(JSONObject().put("t", "full").put("to", from))
                     return
                 }
-                val pend = pending[from]
-                if (pend == null) {
-                    val fallback = if (json.optString("role") == "host") app.getString(R.string.voice_badge_host) else app.getString(R.string.guest_name)
-                    pending[from] = PendingPeer(from, msgName.ifBlank { fallback }, now)
-                    send(JSONObject().put("t", "join_pending").put("to", from).put("name", myName).put("role", "host"))
-                    updatePendingUi()
-                } else {
-                    pend.lastSeen = now
-                    if (msgName.isNotBlank()) pend.name = msgName
-                }
+                val fallback = if (json.optString("role") == "host") app.getString(R.string.voice_badge_host) else app.getString(R.string.guest_name)
+                val accepted = Peer(from, msgName.ifBlank { fallback }, now)
+                peers[from] = accepted
+                ChatNotifier.notifyMember(app, accepted.name, true)
+                send(JSONObject().put("t", "join_ok").put("to", from).put("name", myName).put("role", "host"))
+                sendStateTo(from)
+                updateParticipantsUi()
                 return
             }
             if (peers.size >= SyncPolicy.MAX_PARTICIPANTS - 1) {
@@ -694,11 +649,6 @@ class WatchViewModel(private val app: Application, val config: WatchConfig) {
             if (msgName.isNotBlank() && msgName != peer.name) {
                 peer.name = msgName
                 updateParticipantsUi()
-            }
-            if (isHost && json.optBoolean("pending", false)) {
-                // Guest still thinks it is waiting (join_ok may have been lost): resend approval.
-                send(JSONObject().put("t", "join_ok").put("to", from).put("name", myName).put("role", "host"))
-                sendStateTo(from)
             }
         }
         val p = peer
@@ -741,24 +691,6 @@ class WatchViewModel(private val app: Application, val config: WatchConfig) {
                     }
                 }
             }
-            "music_lyrics" -> {
-                val tid = json.optString("trackId", "_global").ifBlank { "_global" }
-                val text = MusicQueue.sanitizeLyrics(json.optString("text", ""))
-                val title = json.optString("title", "").trim().take(80)
-                val v = json.optInt("v", 0)
-                val old = musicLyricsVersion[tid] ?: 0
-                if (v <= 0 || v > old || (v == old && text != (_ui.value.musicLyrics[tid] ?: ""))) {
-                    if (v > 0) musicLyricsVersion[tid] = v
-                    _ui.update {
-                        it.copy(
-                            musicLyrics = it.musicLyrics + (tid to text),
-                            musicLyricsTitle = it.musicLyricsTitle + (tid to title),
-                            lyricsText = if (!isMusicRoom() || tid == it.currentTrackId || tid == "_global") text else it.lyricsText,
-                            lyricsTitle = if (!isMusicRoom() || tid == it.currentTrackId || tid == "_global") title else it.lyricsTitle
-                        )
-                    }
-                }
-            }
             "chat" -> {
                 val text = json.optString("text").trim()
                 if (text.isNotEmpty()) {
@@ -768,14 +700,10 @@ class WatchViewModel(private val app: Application, val config: WatchConfig) {
                 }
             }
             "lyrics" -> {
-                val text = normalizeLyrics(json.optString("text"))
-                val title = json.optString("title").trim().take(80)
-                _ui.update {
-                    it.copy(
-                        lyricsText = text, lyricsTitle = title,
-                        musicLyrics = if (isMusicRoom()) it.musicLyrics + ("_global" to text) else it.musicLyrics,
-                        musicLyricsTitle = if (isMusicRoom()) it.musicLyricsTitle + ("_global" to title) else it.musicLyricsTitle
-                    )
+                if (!isMusicRoom()) {
+                    val text = normalizeLyrics(json.optString("text"))
+                    val title = json.optString("title").trim().take(80)
+                    _ui.update { it.copy(lyricsText = text, lyricsTitle = title) }
                 }
             }
             "music_list" -> {
@@ -826,27 +754,7 @@ class WatchViewModel(private val app: Application, val config: WatchConfig) {
                     val parsed = parseMusicQueue(mq)
                     if (parsed.rev > musicQueueState.rev) applyMusicQueueState(parsed, pause = mq.optString("reason") in setOf("current_removed", "replaced"), reason = mq.optString("reason"))
                 }
-                val ml = json.optJSONObject("musicLyrics")
-                if (ml != null) {
-                    val keys = ml.keys()
-                    while (keys.hasNext()) {
-                        val tid = keys.next()
-                        val o = ml.optJSONObject(tid) ?: continue
-                        val text = MusicQueue.sanitizeLyrics(o.optString("text", ""))
-                        val title = o.optString("title", "").trim().take(80)
-                        val v = o.optInt("v", 0)
-                        if (v >= (musicLyricsVersion[tid] ?: 0)) {
-                            if (v > 0) musicLyricsVersion[tid] = v
-                            _ui.update {
-                                it.copy(
-                                    musicLyrics = it.musicLyrics + (tid to text),
-                                    musicLyricsTitle = it.musicLyricsTitle + (tid to title)
-                                )
-                            }
-                        }
-                    }
-                }
-                if (json.has("lyricsText")) {
+                if (json.has("lyricsText") && !isMusicRoom()) {
                     val lt = json.optString("lyricsText").take(60000)
                     val ltitle = json.optString("lyricsTitle").trim().take(80)
                     _ui.update { it.copy(lyricsText = lt, lyricsTitle = ltitle) }
@@ -941,7 +849,7 @@ class WatchViewModel(private val app: Application, val config: WatchConfig) {
             .put("pos", if (hasLoaded) player.currentPosition.coerceAtLeast(0L) else 0L)
         val src = currentSourceJson
         if (src != null) msg.put("source", src) else msg.put("source", JSONObject.NULL)
-        if (_ui.value.lyricsText.isNotEmpty()) {
+        if (!isMusicRoom() && _ui.value.lyricsText.isNotEmpty()) {
             msg.put("lyricsText", _ui.value.lyricsText).put("lyricsTitle", _ui.value.lyricsTitle)
         }
         if (_ui.value.musicTracks.isNotEmpty()) {
@@ -949,13 +857,6 @@ class WatchViewModel(private val app: Application, val config: WatchConfig) {
         }
         if (config.mediaKind == MediaKind.MUSIC) {
             msg.put("musicQ", musicQueueJson(musicQueueState))
-            val ml = JSONObject()
-            val u = _ui.value
-            val ids = (u.musicLyrics.keys + u.musicLyricsTitle.keys).distinct()
-            ids.forEach { tid ->
-                ml.put(tid, JSONObject().put("text", u.musicLyrics[tid] ?: "").put("title", u.musicLyricsTitle[tid] ?: "").put("v", musicLyricsVersion[tid] ?: 0))
-            }
-            msg.put("musicLyrics", ml)
         }
         send(msg)
     }
@@ -1013,17 +914,28 @@ class WatchViewModel(private val app: Application, val config: WatchConfig) {
                     .put("at", System.currentTimeMillis())
             )
         }
-        if (pending.isNotEmpty()) {
-            val itp = pending.values.iterator()
-            var pendChanged = false
-            while (itp.hasNext()) {
-                val p = itp.next()
-                if (now - p.lastSeen > 120_000L) { itp.remove(); pendChanged = true }
-            }
-            if (pendChanged) updatePendingUi()
+        if (!isMusicRoom() && hasLoaded && now - lastProgressSaveAt >= 1000L) {
+            saveVideoProgress()
         }
         val typingNow = peers.values.filter { it.typing && it.typingUntil > now }.map { it.name }
         if (typingNow != _ui.value.typingNames) _ui.update { it.copy(typingNames = typingNow) }
+    }
+
+    private fun saveVideoProgress(completed: Boolean = false) {
+        if (isMusicRoom()) return
+        val key = progressKey ?: return
+        if (!hasLoaded) return
+        val rawDur = player.duration
+        val dur = if (rawDur == C.TIME_UNSET || rawDur <= 0L) _ui.value.durationMs else rawDur
+        if (dur <= 0L) return
+        val pos = if (completed || player.playbackState == Player.STATE_ENDED) {
+            dur
+        } else {
+            player.currentPosition.coerceAtLeast(0L)
+        }
+        if (pos <= 0L && !completed) return
+        VideoProgressStore.save(app, key, pos, dur)
+        lastProgressSaveAt = SystemClock.elapsedRealtime()
     }
 
     // ------------------------------------------------------------------ source selection
@@ -1061,6 +973,22 @@ class WatchViewModel(private val app: Application, val config: WatchConfig) {
     }
 
     private fun setMedia(uri: String) {
+        // Any room video or room music starts here: stop local background music so they never overlap.
+        MusicPlaybackService.stopForOtherMedia(app)
+        if (!isMusicRoom()) {
+            if (progressKey != null && progressKey != uri) saveVideoProgress()
+            progressKey = uri
+            val canResume = isMasterNow()
+            val saved = if (canResume) VideoProgressStore.get(app, uri) else null
+            resumeTargetMs = saved?.let { p ->
+                if (!p.completed && p.durMs > 0L && p.posMs in 1500L until p.durMs) p.posMs else 0L
+            } ?: 0L
+            resumeApplied = !canResume
+        } else {
+            progressKey = null
+            resumeTargetMs = 0L
+            resumeApplied = true
+        }
         currentPlayUri = uri
         autoSelectedSubKey = null
         player.setMediaItem(buildMediaItem(uri))
@@ -1391,7 +1319,7 @@ class WatchViewModel(private val app: Application, val config: WatchConfig) {
         if (includeBaseRev) msg.put("baseRev", musicQueueState.rev)
         if (tracks.isNotEmpty()) msg.put("tracks", JSONArray().also { arr -> tracks.forEach { arr.put(trackJson(it)) } })
         if (ids.isNotEmpty()) msg.put("ids", JSONArray().also { arr -> ids.forEach { arr.put(it) } })
-        if (op == "set_current") msg.put("cur", cur)
+        if ((op == "set_current" || op == "add") && cur.isNotEmpty()) msg.put("cur", cur)
         if (op == "set_repeat") msg.put("repeat", repeat)
         send(msg)
     }
@@ -1422,7 +1350,7 @@ class WatchViewModel(private val app: Application, val config: WatchConfig) {
             broadcastMusicQueue(res.reason, reqId)
         } else {
             // Optimistic failure only for obvious local validation; authoritative check is on master.
-            sendMusicRequest(op, reqId, tracks, ids, cur, repeat)
+            sendMusicRequest(op, reqId, tracks, ids, cur, repeat, includeBaseRev = false)
         }
     }
 
@@ -1537,7 +1465,8 @@ class WatchViewModel(private val app: Application, val config: WatchConfig) {
                     val fpName = MusicQueue.normalizeFpName(name)
                     val id = "b" + UUID.randomUUID().toString().replace("-", "").take(12)
                     val title = name.substringBeforeLast('.').ifBlank { name }.take(MusicQueue.MAX_TITLE)
-                    val m = MusicTrackModel(id, "both", title, meta.d.take(80), "", myName, dur, fpName, size, dur)
+                    val cover = runCatching { extractAudioMetaAndCover(uri, name).coverB64 }.getOrDefault("")
+                    val m = MusicTrackModel(id, "both", title, meta.d.take(80), "", myName, dur, fpName, size, dur, cover)
                     musicLocalUris[id] = uri.toString()
                     out.add(m)
                 }
@@ -1566,29 +1495,8 @@ class WatchViewModel(private val app: Application, val config: WatchConfig) {
         }
     }
 
-    fun setTrackLyrics(raw: String, title: String = "") {
-        if (closed) return
-        val trackId = _ui.value.currentTrackId.ifBlank { "_global" }
-        val text = MusicQueue.sanitizeLyrics(raw)
-        val cleanTitle = title.trim().take(80)
-        val v = (musicLyricsVersion[trackId] ?: 0) + 1
-        musicLyricsVersion[trackId] = v
-        _ui.update {
-            it.copy(
-                musicLyrics = it.musicLyrics + (trackId to text),
-                musicLyricsTitle = it.musicLyricsTitle + (trackId to cleanTitle),
-                lyricsText = if (trackId != "_global") it.lyricsText else text,
-                lyricsTitle = if (trackId != "_global") it.lyricsTitle else cleanTitle
-            )
-        }
-        send(JSONObject().put("t", "music_lyrics").put("trackId", trackId).put("text", text).put("title", cleanTitle).put("v", v))
-    }
-
-    fun clearTrackLyrics() = setTrackLyrics("", "")
-
     fun setLyrics(raw: String, title: String = "") {
-        if (closed) return
-        if (isMusicRoom()) { setTrackLyrics(raw, title); return }
+        if (closed || isMusicRoom()) return
         val text = normalizeLyrics(raw)
         val cleanTitle = title.trim().take(80)
         _ui.update { it.copy(lyricsText = text, lyricsTitle = cleanTitle) }
@@ -1596,8 +1504,7 @@ class WatchViewModel(private val app: Application, val config: WatchConfig) {
     }
 
     fun clearLyrics() {
-        if (closed) return
-        if (isMusicRoom()) { clearTrackLyrics(); return }
+        if (closed || isMusicRoom()) return
         _ui.update { it.copy(lyricsText = "", lyricsTitle = "") }
         send(JSONObject().put("t", "lyrics").put("text", "").put("title", ""))
     }
@@ -1608,13 +1515,13 @@ class WatchViewModel(private val app: Application, val config: WatchConfig) {
         return arr
     }
 
-    fun addMusicTracks(newTracks: List<MusicTrackUi>) {
+    fun addMusicTracks(newTracks: List<MusicTrackUi>, cur: String = "") {
         if (closed || newTracks.isEmpty()) return
         val models = newTracks.map { t ->
             val fpName = if (t.kind == "both") MusicQueue.normalizeFpName(t.fpName.ifBlank { t.title }) else ""
             trackToModel(t).copy(uploader = t.uploader.ifBlank { myName }, fpName = fpName)
         }
-        requestMusic("add", tracks = models)
+        requestMusic("add", tracks = models, cur = cur)
     }
 
     fun removeMusicTrack(id: String) {
@@ -2184,42 +2091,11 @@ class WatchViewModel(private val app: Application, val config: WatchConfig) {
         }
     }
 
-    private fun updatePendingUi() {
-        _ui.update { it.copy(pendingGuests = pending.values.map { p -> PendingGuestUi(p.id, p.name) }) }
-    }
-
-    fun approveGuest(id: String) {
-        if (closed || !isHost) return
-        val p = pending.remove(id) ?: return
-        val now = SystemClock.elapsedRealtime()
-        if (peers.size >= SyncPolicy.MAX_PARTICIPANTS - 1) {
-            send(JSONObject().put("t", "join_reject").put("to", id).put("name", myName))
-            updatePendingUi()
-            return
-        }
-        val peer = Peer(id, p.name.ifBlank { app.getString(R.string.guest_name) }, now)
-        peers[id] = peer
-        ChatNotifier.notifyMember(app, peer.name, true)
-        send(JSONObject().put("t", "join_ok").put("to", id).put("name", myName).put("role", "host"))
-        sendStateTo(id)
-        updatePendingUi()
-        updateParticipantsUi()
-    }
-
     fun kickPeer(id: String) {
         if (closed || !isHost || id == clientId) return
         blockedIds.add(id)
-        pending.remove(id)
         send(JSONObject().put("t", "kick").put("to", id).put("name", myName))
         removePeer(id)
-        updatePendingUi()
-    }
-
-    fun rejectGuest(id: String) {
-        if (closed || !isHost) return
-        pending.remove(id) ?: return
-        send(JSONObject().put("t", "join_reject").put("to", id).put("name", myName))
-        updatePendingUi()
     }
 
     fun closeRoomForAll() {
@@ -2237,6 +2113,118 @@ class WatchViewModel(private val app: Application, val config: WatchConfig) {
 
     private data class AudioMeta(val title: String, val artist: String, val durMs: Long, val coverB64: String)
 
+    private fun readHeadBytes(uri: Uri, cap: Int): ByteArray {
+        return try {
+            app.contentResolver.openInputStream(uri)?.use { ins ->
+                val out = java.io.ByteArrayOutputStream()
+                val buf = ByteArray(64 * 1024)
+                var total = 0
+                while (total < cap) {
+                    val n = ins.read(buf, 0, minOf(buf.size, cap - total))
+                    if (n <= 0) break
+                    out.write(buf, 0, n)
+                    total += n
+                }
+                out.toByteArray()
+            } ?: ByteArray(0)
+        } catch (_: Throwable) { ByteArray(0) }
+    }
+
+    private fun parseId3Apic(u: ByteArray): ByteArray? {
+        if (u.size < 10 || u[0] != 0x49.toByte() || u[1] != 0x44.toByte() || u[2] != 0x33.toByte()) return null
+        val ver = u[3].toInt() and 0xFF
+        val tagSize = ((u[6].toInt() and 0x7F) shl 21) or ((u[7].toInt() and 0x7F) shl 14) or
+            ((u[8].toInt() and 0x7F) shl 7) or (u[9].toInt() and 0x7F)
+        val limit = minOf(u.size, 10 + tagSize)
+        var pos = 10
+        while (pos + 10 <= limit) {
+            val id = String(u, pos, 4, Charsets.ISO_8859_1)
+            if (!Regex("[A-Z0-9]{4}").matches(id)) break
+            val size: Long = if (ver == 4) {
+                (((u[pos + 4].toInt() and 0x7F) shl 21) or ((u[pos + 5].toInt() and 0x7F) shl 14) or
+                    ((u[pos + 6].toInt() and 0x7F) shl 7) or (u[pos + 7].toInt() and 0x7F)).toLong()
+            } else {
+                (((u[pos + 4].toInt() and 0xFF).toLong() shl 24) or ((u[pos + 5].toInt() and 0xFF).toLong() shl 16) or
+                    ((u[pos + 6].toInt() and 0xFF).toLong() shl 8) or (u[pos + 7].toInt() and 0xFF).toLong())
+            }
+            if (size <= 0L || pos + 10L + size > u.size.toLong()) break
+            val fe = (pos + 10 + size).toInt()
+            if (id == "APIC") {
+                val fs = pos + 10
+                val enc = u[fs].toInt() and 0xFF
+                var p = fs + 1
+                while (p < fe && u[p].toInt() != 0) p++
+                p += 2 // null terminator + picture type
+                if (enc == 1 || enc == 2) {
+                    while (p + 1 < fe && !(u[p].toInt() == 0 && u[p + 1].toInt() == 0)) p += 2
+                    p += 2
+                } else {
+                    while (p < fe && u[p].toInt() != 0) p++
+                    p += 1
+                }
+                if (p in 0 until fe) return u.copyOfRange(p, fe)
+            }
+            pos = fe
+        }
+        return null
+    }
+
+    private fun parseMp4Covr(u: ByteArray): ByteArray? {
+        var i = 0
+        while (i + 16 < u.size) {
+            if (u[i] == 0x63.toByte() && u[i + 1] == 0x6F.toByte() && u[i + 2] == 0x76.toByte() && u[i + 3] == 0x72.toByte()) {
+                val covrSize: Long = if (i >= 4) {
+                    (((u[i - 4].toInt() and 0xFF).toLong() shl 24) or ((u[i - 3].toInt() and 0xFF).toLong() shl 16) or
+                        ((u[i - 2].toInt() and 0xFF).toLong() shl 8) or (u[i - 1].toInt() and 0xFF).toLong())
+                } else 0L
+                val end = minOf(u.size, if (covrSize > 16L) (i - 4 + covrSize).toInt().coerceAtLeast(i + 8) else i + 512 * 1024)
+                var p = i + 4
+                while (p + 16 <= end) {
+                    val dSizeLong = (((u[p].toInt() and 0xFF).toLong() shl 24) or ((u[p + 1].toInt() and 0xFF).toLong() shl 16) or
+                        ((u[p + 2].toInt() and 0xFF).toLong() shl 8) or (u[p + 3].toInt() and 0xFF).toLong())
+                    if (dSizeLong < 16L || p + dSizeLong > end.toLong()) break
+                    val dSize = dSizeLong.toInt()
+                    val dt = String(u, p + 4, 4, Charsets.ISO_8859_1)
+                    if (dt == "data") return u.copyOfRange(p + 16, p + dSize)
+                    p += dSize
+                }
+            }
+            i++
+        }
+        return null
+    }
+
+    private fun decodeScaledCover(pic: ByteArray): String {
+        return try {
+            val bounds = android.graphics.BitmapFactory.Options().apply { inJustDecodeBounds = true }
+            android.graphics.BitmapFactory.decodeByteArray(pic, 0, pic.size, bounds)
+            if (bounds.outWidth <= 0 || bounds.outHeight <= 0) return ""
+            var sample = 1
+            val maxDim = maxOf(bounds.outWidth, bounds.outHeight)
+            while (maxDim / sample > 512) sample *= 2
+            val decoded = android.graphics.BitmapFactory.decodeByteArray(pic, 0, pic.size, android.graphics.BitmapFactory.Options().apply { inSampleSize = sample }) ?: return ""
+            var coverB64 = ""
+            val sizes = intArrayOf(180, 144, 112)
+            val quals = intArrayOf(72, 56, 42)
+            outer@ for (sz in sizes) {
+                val scaled = android.graphics.Bitmap.createScaledBitmap(decoded, sz, sz, true)
+                for (q in quals) {
+                    val baos = java.io.ByteArrayOutputStream()
+                    scaled.compress(android.graphics.Bitmap.CompressFormat.JPEG, q, baos)
+                    val b64 = android.util.Base64.encodeToString(baos.toByteArray(), android.util.Base64.NO_WRAP)
+                    if (b64.length <= MusicQueue.MAX_COVER_B64) {
+                        coverB64 = b64
+                        if (scaled !== decoded) scaled.recycle()
+                        break@outer
+                    }
+                }
+                if (scaled !== decoded) scaled.recycle()
+            }
+            if (!decoded.isRecycled) decoded.recycle()
+            coverB64
+        } catch (_: Throwable) { "" }
+    }
+
     private fun extractAudioMetaAndCover(uri: Uri, fallbackName: String): AudioMeta {
         val baseName = fallbackName.substringAfterLast('/').substringBeforeLast('.').replace('_', ' ').trim().ifBlank { "Music" }
         var title = baseName
@@ -2250,28 +2238,17 @@ class WatchViewModel(private val app: Application, val config: WatchConfig) {
             mmr.extractMetadata(MediaMetadataRetriever.METADATA_KEY_ARTIST)?.trim()?.takeIf { it.isNotEmpty() }?.let { artist = it }
             mmr.extractMetadata(MediaMetadataRetriever.METADATA_KEY_DURATION)?.toLongOrNull()?.let { durMs = it.coerceAtLeast(0L) }
             val pic = mmr.embeddedPicture
-            if (pic != null && pic.isNotEmpty()) {
-                val decoded = BitmapFactory.decodeByteArray(pic, 0, pic.size)
-                if (decoded != null) {
-                    val sizes = intArrayOf(180, 144, 112)
-                    val quals = intArrayOf(72, 56, 42)
-                    outer@ for (sz in sizes) {
-                        val scaled = Bitmap.createScaledBitmap(decoded, sz, sz, true)
-                        for (q in quals) {
-                            val baos = java.io.ByteArrayOutputStream()
-                            scaled.compress(Bitmap.CompressFormat.JPEG, q, baos)
-                            val b64 = android.util.Base64.encodeToString(baos.toByteArray(), android.util.Base64.NO_WRAP)
-                            if (b64.length <= MusicQueue.MAX_COVER_B64) {
-                                coverB64 = b64
-                                break@outer
-                            }
-                        }
-                    }
-                }
-            }
+            if (pic != null && pic.isNotEmpty()) coverB64 = decodeScaledCover(pic)
         } catch (_: Throwable) {
         } finally {
             runCatching { mmr.release() }
+        }
+        if (coverB64.isEmpty()) {
+            try {
+                val head = readHeadBytes(uri, 4 * 1024 * 1024)
+                val pic = parseId3Apic(head) ?: parseMp4Covr(head)
+                if (pic != null && pic.size >= 32) coverB64 = decodeScaledCover(pic)
+            } catch (_: Throwable) {}
         }
         if (artist.isEmpty() && title.contains(" - ")) {
             artist = title.substringBefore(" - ").trim()
@@ -2307,7 +2284,7 @@ class WatchViewModel(private val app: Application, val config: WatchConfig) {
                                 durMs = meta.durMs,
                                 coverB64 = meta.coverB64
                             )
-                            addMusicTracks(listOf(track))
+                            addMusicTracks(listOf(track), cur = track.id)
                             playMusicTrack(track)
                             Toast.makeText(app, R.string.upload_done, Toast.LENGTH_LONG).show()
                         }.onFailure {
@@ -2403,6 +2380,7 @@ class WatchViewModel(private val app: Application, val config: WatchConfig) {
         link = null
         runCatching { videoServer?.stop() }
         videoServer = null
+        runCatching { saveVideoProgress() }
         runCatching { player.removeListener(playerListener) }
         runCatching { player.release() }
         scope.cancel()

@@ -236,17 +236,6 @@
     <string name="subtitle_color_green">Πράσινο</string>
     <string name="subtitle_color_orange">Πορτοκαλί</string>
     <string name="subtitle_color_pink">Ροζ</string>
-    <string name="join_waiting_title">Αναμονή για έγκριση κεντρικού υπολογιστή</string>
-    <string name="join_waiting_text">Ο οικοδεσπότης πρέπει να σας επιτρέψει να εισέλθετε στο δωμάτιο. Μπορείτε να παίξετε Snake όσο περιμένετε.</string>
-    <string name="join_rejected_title">Το αίτημα απορρίφθηκε</string>
-    <string name="join_rejected_text">Ο οικοδεσπότης δεν σας επέτρεψε να μπείτε σε αυτό το δωμάτιο.</string>
-    <string name="join_rejected_ok">ΟΚ</string>
-    <string name="join_request_title">Αίτημα συμμετοχής</string>
-    <string name="join_request_text">Το %1$s θέλει να συμμετάσχει στο δωμάτιο.</string>
-    <string name="join_allow">Να επιτρέπεται</string>
-    <string name="join_reject">Απόρριψη</string>
-    <string name="join_requests_title">Αιτήματα συμμετοχής (%1$d)</string>
-    <string name="join_requests_close">Κλείσιμο</string>
     <string name="snake_title">παιχνίδι φιδιών\nΒαθμολογία</string>
     <string name="snake_score">: %1$d</string>
     <string name="snake_best">Καλύτερο: %1$d</string>
@@ -357,8 +346,6 @@
     <string name="shuffle">Shuffle</string>
     <string name="music_choose">Choose music</string>
     <string name="music_empty_room">No music selected yet</string>
-    <string name="lyrics_paste">Paste lyrics</string>
-    <string name="lyrics_paste_hint">Paste or write lyrics here</string>
     <string name="lyrics_save">Save lyrics</string>
     <string name="music_uploading">Uploading music...</string>
     <string name="music_uploaded">Music added to room</string>
@@ -380,7 +367,6 @@
     <string name="music_add_link_button">Προσθήκη συνδέσμου</string>
     <string name="music_add_both_hint">Ή αν έχετε και οι δύο το αρχείο, κάθε συσκευή παίζει το δικό της αντίγραφο (χωρίς μεταφόρτωση, χωρίς αντίγραφο).</string>
     <string name="music_pick_device_copies">Επιλέξτε αρχεία ήχου σε αυτήν τη συσκευή</string>
-    <string name="music_lyrics_per_track_hint">Οι στίχοι αποθηκεύονται για το επιλεγμένο κομμάτι.\nΣύνδεσμος</string>
     <string name="music_kind_link">Link</string>
     <string name="music_kind_both">Κοινόχρηστο αρχείο και στις δύο συσκευές</string>
     <string name="music_kind_uploaded">Μεταφορτώθηκε</string>
@@ -399,9 +385,6 @@
     <string name="theme_logo_light">Logo Light</string>
     <string name="theme_peach_blush">Ρουζ ροδακινί</string>
     <string name="theme_mint_aqua">Mint Aqua</string>
-    <string name="tv_mirror">Οθόνη καθρέφτη</string>
-    <string name="tv_mirroring">Καθρέφτης</string>
-    <string name="tv_mirror_open_failed">Δεν ήταν δυνατό το άνοιγμα των ρυθμίσεων κατοπτρισμού οθόνης</string>
     <string name="music_added_source">Προστέθηκε από τη συσκευή</string>
     <string name="music_notif_channel_name">Αναπαραγωγή μουσικής</string>
     <string name="music_notif_channel_desc">Στοιχεία ελέγχου αναπαραγωγής και τρέχουσα ουρά μουσικής</string>

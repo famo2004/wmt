@@ -246,17 +246,6 @@
     <string name="subtitle_color_green">Green</string>
     <string name="subtitle_color_orange">Orange</string>
     <string name="subtitle_color_pink">Pink</string>
-    <string name="join_waiting_title">Waiting for host approval</string>
-    <string name="join_waiting_text">The host must allow you to enter the room. You can play Snake while you wait.</string>
-    <string name="join_rejected_title">Request rejected</string>
-    <string name="join_rejected_text">The host did not allow you to enter this room.</string>
-    <string name="join_rejected_ok">OK</string>
-    <string name="join_request_title">Join request</string>
-    <string name="join_request_text">%1$s wants to join the room.</string>
-    <string name="join_allow">Allow</string>
-    <string name="join_reject">Reject</string>
-    <string name="join_requests_title">Join requests (%1$d)</string>
-    <string name="join_requests_close">Close</string>
     <string name="snake_title">Snake game</string>
     <string name="snake_score">Score: %1$d</string>
     <string name="snake_best">Best: %1$d</string>
@@ -367,8 +356,6 @@
     <string name="shuffle">Shuffle</string>
     <string name="music_choose">Choose music</string>
     <string name="music_empty_room">No music selected yet</string>
-    <string name="lyrics_paste">Paste lyrics</string>
-    <string name="lyrics_paste_hint">Paste or write lyrics here</string>
     <string name="lyrics_save">Save lyrics</string>
     <string name="music_uploading">Uploading music...</string>
     <string name="music_uploaded">Music added to room</string>
@@ -390,7 +377,6 @@
     <string name="music_add_link_button">Add link</string>
     <string name="music_add_both_hint">Or if you both have the file, each device plays its own copy (no upload, no copy).</string>
     <string name="music_pick_device_copies">Pick audio files on this device</string>
-    <string name="music_lyrics_per_track_hint">Lyrics are saved for the selected track.</string>
     <string name="music_kind_link">Link</string>
     <string name="music_kind_both">Shared file on both devices</string>
     <string name="music_kind_uploaded">Uploaded</string>
@@ -409,9 +395,6 @@
     <string name="theme_pink">Pink</string>
     <string name="theme_blue">Blue</string>
     <string name="theme_yellow">Yellow</string>
-    <string name="tv_mirror">Mirror screen</string>
-    <string name="tv_mirroring">Mirroring</string>
-    <string name="tv_mirror_open_failed">Could not open screen mirroring settings</string>
     <string name="music_added_source">Added from device</string>
     <string name="music_notif_channel_name">Music playback</string>
     <string name="music_notif_channel_desc">Playback controls and current music queue</string>

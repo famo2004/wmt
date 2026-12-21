@@ -236,17 +236,6 @@
     <string name="subtitle_color_green">グリーン</string>
     <string name="subtitle_color_orange">オレンジ</string>
     <string name="subtitle_color_pink">ピンク</string>
-    <string name="join_waiting_title">ホストの承認を待っています</string>
-    <string name="join_waiting_text">ホストはあなたの入室を許可する必要があります。待っている間にスネークをプレイできます。</string>
-    <string name="join_rejected_title">リクエストが拒否されました</string>
-    <string name="join_rejected_text">ホストは、この部屋への入室を許可しませんでした。</string>
-    <string name="join_rejected_ok">OK</string>
-    <string name="join_request_title">参加リクエスト</string>
-    <string name="join_request_text">%1$s がルームへの参加を希望しています。</string>
-    <string name="join_allow">許可</string>
-    <string name="join_reject">拒否</string>
-    <string name="join_requests_title">参加リクエスト (%1$d)</string>
-    <string name="join_requests_close">Close</string>
     <string name="snake_title">スネーク ゲーム</string>
     <string name="snake_score">スコア: %1$d</string>
     <string name="snake_best">ベスト: %1$d</string>
@@ -357,8 +346,6 @@
     <string name="shuffle">Shuffle</string>
     <string name="music_choose">Choose music</string>
     <string name="music_empty_room">No music selected yet</string>
-    <string name="lyrics_paste">Paste lyrics</string>
-    <string name="lyrics_paste_hint">Paste or write lyrics here</string>
     <string name="lyrics_save">Save lyrics</string>
     <string name="music_uploading">Uploading music...</string>
     <string name="music_uploaded">Music added to room</string>
@@ -380,7 +367,6 @@
     <string name="music_add_link_button">リンクを追加</string>
     <string name="music_add_both_hint">または、両方がファイルを持っている場合、各デバイスは独自のコピーを再生します (アップロードもコピーもありません)。</string>
     <string name="music_pick_device_copies">このデバイス上のオーディオ ファイルを選択します</string>
-    <string name="music_lyrics_per_track_hint">選択したトラックの歌詞が保存されます。</string>
     <string name="music_kind_link">リンク</string>
     <string name="music_kind_both">両方のデバイスでファイルを共有</string>
     <string name="music_kind_uploaded">Uploaded</string>
@@ -399,9 +385,6 @@
     <string name="theme_logo_light">ロゴライト</string>
     <string name="theme_peach_blush">ピーチ ブラッシュ</string>
     <string name="theme_mint_aqua">ミントアクア</string>
-    <string name="tv_mirror">ミラースクリーン</string>
-    <string name="tv_mirroring">ミラーリング</string>
-    <string name="tv_mirror_open_failed">画面ミラーリング設定を開けませんでした</string>
     <string name="music_added_source">デバイスから追加されました</string>
     <string name="music_notif_channel_name">音楽再生</string>
     <string name="music_notif_channel_desc">再生コントロールと現在の音楽キュー</string>

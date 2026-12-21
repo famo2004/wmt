@@ -236,17 +236,6 @@
     <string name="subtitle_color_green">সবুজ</string>
     <string name="subtitle_color_orange">কমলা</string>
     <string name="subtitle_color_pink">গোলাপী</string>
-    <string name="join_waiting_title">হোস্ট অনুমোদনের জন্য অপেক্ষা করছে</string>
-    <string name="join_waiting_text">হোস্ট অবশ্যই আপনাকে রুমে প্রবেশের অনুমতি দেবে। আপনি অপেক্ষা করার সময় স্নেক খেলতে পারেন।</string>
-    <string name="join_rejected_title">অনুরোধ প্রত্যাখ্যান করা হয়েছে৷</string>
-    <string name="join_rejected_text">হোস্ট আপনাকে এই ঘরে প্রবেশ করতে দেয়নি।</string>
-    <string name="join_rejected_ok">ঠিক আছে</string>
-    <string name="join_request_title">যোগদানের অনুরোধ</string>
-    <string name="join_request_text">%1$s রুমে যোগ দিতে চায়।</string>
-    <string name="join_allow">অনুমতি দিন</string>
-    <string name="join_reject">প্রত্যাখ্যান করুন</string>
-    <string name="join_requests_title">যোগদানের অনুরোধ (%1$d)</string>
-    <string name="join_requests_close">বন্ধ</string>
     <string name="snake_title">সাপের খেলা</string>
     <string name="snake_score">স্কোর: %1$d</string>
     <string name="snake_best">সেরা: %1$d</string>
@@ -357,8 +346,6 @@
     <string name="shuffle">Shuffle</string>
     <string name="music_choose">Choose music</string>
     <string name="music_empty_room">No music selected yet</string>
-    <string name="lyrics_paste">Paste lyrics</string>
-    <string name="lyrics_paste_hint">Paste or write lyrics here</string>
     <string name="lyrics_save">Save lyrics</string>
     <string name="music_uploading">Uploading music...</string>
     <string name="music_uploaded">Music added to room</string>
@@ -380,7 +367,6 @@
     <string name="music_add_link_button">লিঙ্ক যোগ করুন</string>
     <string name="music_add_both_hint">অথবা যদি আপনার উভয়েরই ফাইল থাকে, প্রতিটি ডিভাইস তার নিজস্ব অনুলিপি চালায় (কোন আপলোড নেই, কোন অনুলিপি নেই)।</string>
     <string name="music_pick_device_copies">এই ডিভাইসে অডিও ফাইল বাছাই করুন</string>
-    <string name="music_lyrics_per_track_hint">লিরিক্স নির্বাচিত ট্র্যাকের জন্য সংরক্ষিত হয়৷</string>
     <string name="music_kind_link">লিঙ্ক</string>
     <string name="music_kind_both">উভয় ডিভাইসে শেয়ার করা ফাইল</string>
     <string name="music_kind_uploaded">আপলোড করা হয়েছে</string>
@@ -399,9 +385,6 @@
     <string name="theme_logo_light">লোগো লাইট</string>
     <string name="theme_peach_blush">পীচ ব্লাশ</string>
     <string name="theme_mint_aqua">মিন্ট অ্যাকোয়া</string>
-    <string name="tv_mirror">মিরর স্ক্রীন</string>
-    <string name="tv_mirroring">মিররিং</string>
-    <string name="tv_mirror_open_failed">স্ক্রীন মিররিং সেটিংস খুলতে পারেনি৷</string>
     <string name="music_added_source">ডিভাইস থেকে যোগ করা হয়েছে</string>
     <string name="music_notif_channel_name">মিউজিক প্লেব্যাক</string>
     <string name="music_notif_channel_desc">প্লেব্যাক নিয়ন্ত্রণ এবং বর্তমান সঙ্গীত সারি</string>

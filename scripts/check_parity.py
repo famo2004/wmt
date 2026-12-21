@@ -4,32 +4,45 @@ This is a lightweight static inventory; runtime checks live in the unit/node tes
 import os, re, sys
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 errors = []
+
+
 def read(rel):
     p = os.path.join(ROOT, rel)
     if not os.path.exists(p):
-        errors.append('missing ' + rel); return ''
+        errors.append('missing ' + rel)
+        return ''
     return open(p, encoding='utf-8').read()
+
+
 def must(rel, pattern, label):
     text = read(rel)
-    if not re.search(pattern, text, re.S): errors.append(f'{rel}: missing {label}')
+    if not re.search(pattern, text, re.S):
+        errors.append(f'{rel}: missing {label}')
+
+
 def must_not(rel, pattern, label):
     text = read(rel)
-    if re.search(pattern, text, re.S): errors.append(f'{rel}: forbidden {label}')
+    if re.search(pattern, text, re.S):
+        errors.append(f'{rel}: forbidden {label}')
+
 
 for rel in ['web/core.js', 'desktop/renderer/core.js']:
     must(rel, r'reduceQueue', 'queue reducer')
 for rel in ['web/subtitles.js', 'desktop/renderer/subtitles.js']:
     must(rel, r'parseSRT', 'shared subtitle parser')
     must(rel, r'normalizeLyrics', 'lyrics normalizer')
-# No decorative emoji in web/desktop HTML controls (only allowed functional places are verified by audit).
+
+# No decorative emoji in web/desktop HTML controls (functional reaction icons are in JS/class names).
 for rel in ['web/index.html', 'desktop/renderer/index.html']:
     text = read(rel)
-    if re.search(r'[🎬💬🎵🕘➕📝📜✕▶⏸🎞️⏱️⛶⧉📜]', text):
+    if re.search(r'[🎬💬🎵🕘➕📝📜✕▶⏸🎞️⏱️⛶⧉]', text):
         errors.append(rel + ': decorative emoji found')
+
 # Music room must not fall back to video source/upload UI.
 must('web/app.js', r"dialog-music-add|dialog-music", 'music-only dialog')
 must('desktop/renderer/app.js', r"dialog-music-add|dialog-music", 'music-only dialog')
 must('app/src/main/java/com/famo2004/hampardeh/ui/watch/WatchScreen.kt', r'MusicSourceDialog|MusicAddDialog', 'Android music-only dialog')
+
 # Theme sets: 6 color themes + dark/light on web & desktop, 6 color themes on Android.
 must('web/style.css', r'data-theme="purple"', 'Purple web theme')
 must('web/style.css', r'data-theme="dark"', 'Dark web theme')
@@ -40,20 +53,87 @@ must('desktop/renderer/style.css', r'data-theme="yellow"', 'Yellow desktop theme
 must('desktop/renderer/app.js', r"id:\s*'purple'", 'desktop theme list')
 must('app/src/main/java/com/famo2004/hampardeh/ui/theme/Theme.kt', r'Purple', 'Android Purple theme')
 must('app/src/main/java/com/famo2004/hampardeh/ui/theme/Theme.kt', r'Yellow', 'Android Yellow theme')
-# TV mirror option on video and music screens.
-must('app/src/main/java/com/famo2004/hampardeh/ui/video/VideoPlayerScreen.kt', r'Mirror|cast|wireless', 'Android video mirror')
-must('app/src/main/java/com/famo2004/hampardeh/ui/music/MusicScreen.kt', r'Mirror|cast|wireless', 'Android music mirror')
-must('app/src/main/AndroidManifest.xml', r'FOREGROUND_SERVICE_MEDIA_PLAYBACK', 'Android music notification permission')
-must('app/src/main/AndroidManifest.xml', r'MusicPlaybackService[\s\S]*?foregroundServiceType="mediaPlayback"', 'Android music playback service')
-must('app/src/main/java/com/famo2004/hampardeh/ui/music/MusicPlaybackService.kt', r'ACTION_TOGGLE_SHUFFLE', 'Android notification shuffle')
-must('app/src/main/java/com/famo2004/hampardeh/ui/music/MusicPlaybackService.kt', r'ACTION_CYCLE_REPEAT', 'Android notification repeat')
-must('app/src/main/java/com/famo2004/hampardeh/ui/music/MusicPlaybackService.kt', r'ACTION_STOP', 'Android notification stop')
+
+# Android playback service, notification and persisted local-music state.
+manifest = 'app/src/main/AndroidManifest.xml'
+must(manifest, r'FOREGROUND_SERVICE_MEDIA_PLAYBACK', 'Android music notification permission')
+must(manifest, r'MusicPlaybackService[\s\S]*?foregroundServiceType="mediaPlayback"', 'Android music playback service')
+must(manifest, r'MusicPlaybackService[\s\S]*?stopWithTask="false"', 'Android music service survives task removal')
+must(manifest, r'FileProvider', 'Android FileProvider for video sharing')
+service = 'app/src/main/java/com/famo2004/hampardeh/ui/music/MusicPlaybackService.kt'
+must(service, r'ACTION_TOGGLE_SHUFFLE', 'Android notification shuffle')
+must(service, r'ACTION_CYCLE_REPEAT', 'Android notification repeat')
+must(service, r'ACTION_STOP', 'Android notification stop')
+must(service, r'skipTrackWrapped', 'Android wrapped previous/next')
+must(service, r'MusicPlaybackStore', 'Android saved playback queue')
+must(service, r'onTaskRemoved', 'Android notification survives closing the app')
+must(service, r'stopForOtherMedia', 'Android playback conflict prevention')
 must('app/src/main/res/layout/notification_music_big.xml', r'notif_row_3', 'Android notification queue rows')
-# Per-track lyrics + timestamped sync.
-must('web/app.js', r'music_lyrics', 'web per-track lyrics')
-must('desktop/renderer/app.js', r'music_lyrics', 'desktop per-track lyrics')
-must('app/src/main/java/com/famo2004/hampardeh/ui/watch/WatchViewModel.kt', r'music_lyrics', 'Android per-track lyrics')
-must('app/src/main/java/com/famo2004/hampardeh/util/TimeUtils.kt', r'estimateClockOffset|tickTargetAt|clockOffset', 'Android clock offset')
+
+# Android local music and video UX parity.
+music = 'app/src/main/java/com/famo2004/hampardeh/ui/music/MusicScreen.kt'
+must(music, r'removeFromOpenedPlaylist', 'Android playlist membership-only removal')
+must(music, r'playlistPickerId', 'Android add songs inside playlist')
+must(music, r'GlassDropdownMenu', 'Android glass sort/row menus')
+must(music, r'skipTrackWrapped', 'Android wrapped local music buttons')
+must(music, r'detectHorizontalDragGestures', 'Android music tab/cover swipe')
+must(music, r'MusicPlaybackStore\.clear', 'Android clear saved music only on deletion')
+video = 'app/src/main/java/com/famo2004/hampardeh/ui/video/VideoPlayerScreen.kt'
+must(video, r'FileProvider\.getUriForFile', 'Android single/multi video share')
+must(video, r'ACTION_SEND_MULTIPLE', 'Android multi-video share')
+must(video, r'Icons\.Rounded\.Speed', 'Android video bottom speed control')
+must(video, r'GlassDropdownMenu', 'Android glass video sort menu')
+must(video, r'detectHorizontalDragGestures', 'Android video tab swipe')
+must(video, r'MusicPlaybackService\.stopForOtherMedia', 'Android video stops local music')
+must(video, r'fontFamily = VazirFamily', 'Android bold subtitle font')
+must(video, r'VideoProgressStore', 'Android video resume progress')
+
+# Android room video resume and playback conflict handling.
+watchvm = 'app/src/main/java/com/famo2004/hampardeh/ui/watch/WatchViewModel.kt'
+must(watchvm, r'VideoProgressStore', 'Android room video resume store')
+must(watchvm, r'stopForOtherMedia', 'Android room playback stops local music')
+must(watchvm, r'saveVideoProgress', 'Android room video progress saving')
+must(watchvm, r'resumeTargetMs', 'Android room video resume seek')
+must(watchvm, r'if \(json\.has\("lyricsText"\) && !isMusicRoom\(\)\)', 'Android room lyrics stay video-only')
+must(watchvm, r'if \(!isMusicRoom\(\) && _ui\.value\.lyricsText\.isNotEmpty\(\)\)', 'Android music room never sends lyrics')
+watch = 'app/src/main/java/com/famo2004/hampardeh/ui/watch/WatchScreen.kt'
+must(watch, r'GlassDropdownMenu', 'Android glass room menu')
+must(watch, r'fontFamily = VazirFamily', 'Android room bold subtitle font')
+must(watch, r'vm\.config\.mediaKind != MediaKind\.MUSIC', 'Android room lyrics hidden in music rooms')
+
+# Mirroring is removed everywhere except the preserved screen-share service helper.
+if os.path.exists(os.path.join(ROOT, 'app/src/main/java/com/famo2004/hampardeh/ui/components/TvMirror.kt')):
+    errors.append('TvMirror.kt should be removed')
+if os.path.exists(os.path.join(ROOT, 'app/src/main/java/com/famo2004/hampardeh/ui/watch/WaitingApprovalScreen.kt')):
+    errors.append('WaitingApprovalScreen.kt should be removed')
+must('app/src/main/java/com/famo2004/hampardeh/screenshare/ScreenShareService.kt', r'class ScreenShareService', 'preserved ScreenShareService')
+
+# Web / Windows parity: resume, swipe tabs, music-room lyrics hidden, subtitle font, swipe cover.
+for rel, web_flag in [('web/app.js', 'web: true'), ('desktop/renderer/app.js', 'web: false')]:
+    must(rel, r'PROGRESS_STORE_KEY', 'video resume progress key')
+    must(rel, r'applyPendingVideoResume', 'video resume seek')
+    must(rel, r'saveVideoProgressNow', 'video progress saving')
+    must(rel, r'bindTabSwipe', 'horizontal tab swipe')
+    must(rel, r'applyLyrics\(', 'video-room lyrics support')
+    must(rel, r"if \(isMusicRoom\(\)\) \{ state\.lyricsText = '';", 'music room hides lyrics')
+    must(rel, r"case 'lyrics': if \(!isMusicRoom\(\)\) applyLyrics", 'room lyrics ignored in music rooms')
+    must(rel, web_flag, 'shared core web/native validation mode')
+    must(rel, r'skipMusic', 'wrapped music previous/next')
+    must(rel, r'detectHorizontalDrag|bindCoverflowSwipe', 'cover horizontal swipe')
+    must(rel, r'pointerdown', 'swipe pointer handling')
+
+for rel, font_path in [('web/style.css', 'assets/fonts/vazirmatn_bold.ttf'), ('desktop/renderer/style.css', 'fonts/vazirmatn_bold.ttf')]:
+    must(rel, r'font-weight: 800', 'bold subtitle font face')
+    must(rel, r'\.subtitle-overlay \{[^}]*font-family:\s*"Vazirmatn"', 'subtitle font-family')
+    must(rel, r'touch-action:\s*pan-y', 'safe horizontal swipe')
+
+# Docs must describe the new parity behavior.
+parity_doc = read('docs/PARITY.md')
+for marker in ['MusicPlaybackStore', 'skipTrackWrapped', 'PROGRESS_STORE_KEY', 'bindTabSwipe', 'FileProvider', 'vazirmatn_bold.ttf']:
+    if marker not in parity_doc:
+        errors.append(f'docs/PARITY.md: missing {marker}')
+
 if errors:
-    print('\n'.join(errors[:60])); sys.exit(1)
+    print('\n'.join(errors[:80]))
+    sys.exit(1)
 print('parity checks passed')

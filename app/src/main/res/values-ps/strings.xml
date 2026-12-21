@@ -236,17 +236,6 @@
     <string name="subtitle_color_green">شنه</string>
     <string name="subtitle_color_orange">نارنجي</string>
     <string name="subtitle_color_pink">ګلابي</string>
-    <string name="join_waiting_title">د کوربه تصویب ته انتظار باسي</string>
-    <string name="join_waiting_text">کوربه باید تاسو ته اجازه درکړي چې خونې ته ننوځي. تاسو کولی شئ سانپ لوبه وکړئ پداسې حال کې چې تاسو انتظار کوئ.</string>
-    <string name="join_rejected_title">غوښتنه رد شوه</string>
-    <string name="join_rejected_text">کوربه تاسو ته اجازه نه وه ورکړې چې دې خونې ته ننوځي.</string>
-    <string name="join_rejected_ok">سمه ده</string>
-    <string name="join_request_title">د یوځای کیدو غوښتنه</string>
-    <string name="join_request_text">%1$s غواړي په کوټه کې یوځای شي.</string>
-    <string name="join_allow">اجازه راکړئ</string>
-    <string name="join_reject">رد کړه</string>
-    <string name="join_requests_title">د ګډون غوښتنې (%1$d)</string>
-    <string name="join_requests_close">تړل</string>
     <string name="snake_title">سانپ لوبه</string>
     <string name="snake_score">نمرې: %1$d</string>
     <string name="snake_best">غوره: %1$d</string>
@@ -357,8 +346,6 @@
     <string name="shuffle">Shuffle</string>
     <string name="music_choose">Choose music</string>
     <string name="music_empty_room">No music selected yet</string>
-    <string name="lyrics_paste">Paste lyrics</string>
-    <string name="lyrics_paste_hint">Paste or write lyrics here</string>
     <string name="lyrics_save">Save lyrics</string>
     <string name="music_uploading">Uploading music...</string>
     <string name="music_uploaded">Music added to room</string>
@@ -380,7 +367,6 @@
     <string name="music_add_link_button">لینک اضافه کړئ</string>
     <string name="music_add_both_hint">یا که تاسو دواړه فایل ولرئ، هر وسیله خپل کاپي لوبوي (نه اپلوډ، نه کاپي).</string>
     <string name="music_pick_device_copies">په دې وسیله آډیو فایلونه غوره کړئ</string>
-    <string name="music_lyrics_per_track_hint">سندرې د ټاکل شوي ټریک لپاره خوندي شوي.</string>
     <string name="music_kind_link">لینک</string>
     <string name="music_kind_both">په دواړو وسیلو کې شریک شوی فایل</string>
     <string name="music_kind_uploaded">پورته شوی</string>
@@ -399,9 +385,6 @@
     <string name="theme_logo_light">لوګو رڼا</string>
     <string name="theme_peach_blush">پیچ بلش</string>
     <string name="theme_mint_aqua">Mint Aqua</string>
-    <string name="tv_mirror">عکس سکرین</string>
-    <string name="tv_mirroring">عکس العمل</string>
-    <string name="tv_mirror_open_failed">نشي کولی د سکرین عکس العمل تنظیمات خلاص کړي</string>
     <string name="music_added_source">د آلې څخه اضافه شوی</string>
     <string name="music_notif_channel_name">میوزیک پلے بیک</string>
     <string name="music_notif_channel_desc">پلے بیک کنټرولونه او اوسني میوزیک قطار</string>

@@ -1,4 +1,4 @@
-const { app, BrowserWindow, ipcMain, dialog, shell, Notification, clipboard, desktopCapturer } = require('electron');
+const { app, BrowserWindow, ipcMain, dialog, shell, Notification, clipboard, desktopCapturer, nativeImage } = require('electron');
 const path = require('path');
 const fs = require('fs');
 const os = require('os');
@@ -242,6 +242,102 @@ function uploadToHost(filePath, service) {
   });
 }
 
+
+function readFileHead(filePath, cap) {
+  let fd;
+  try {
+    fd = fs.openSync(filePath, 'r');
+    const buf = Buffer.alloc(cap);
+    const n = fs.readSync(fd, buf, 0, cap, 0);
+    return buf.subarray(0, n);
+  } catch (_) {
+    return Buffer.alloc(0);
+  } finally {
+    if (fd !== undefined) { try { fs.closeSync(fd); } catch (_) {} }
+  }
+}
+
+function parseId3ApicBuffer(u8) {
+  if (!u8 || u8.length < 10 || u8[0] !== 0x49 || u8[1] !== 0x44 || u8[2] !== 0x33) return null;
+  const ver = u8[3];
+  const tagSize = ((u8[6] & 0x7F) << 21) | ((u8[7] & 0x7F) << 14) | ((u8[8] & 0x7F) << 7) | (u8[9] & 0x7F);
+  const limit = Math.min(u8.length, 10 + tagSize);
+  let pos = 10;
+  while (pos + 10 <= limit) {
+    const id = u8.toString('latin1', pos, pos + 4);
+    if (!/^[A-Z0-9]{4}$/.test(id)) break;
+    const size = ver === 4
+      ? (((u8[pos + 4] & 0x7F) << 21) | ((u8[pos + 5] & 0x7F) << 14) | ((u8[pos + 6] & 0x7F) << 7) | (u8[pos + 7] & 0x7F))
+      : (((u8[pos + 4] << 24) >>> 0) + (u8[pos + 5] << 16) + (u8[pos + 6] << 8) + u8[pos + 7]);
+    if (size <= 0 || pos + 10 + size > u8.length) break;
+    const fe = pos + 10 + size;
+    if (id === 'APIC') {
+      const fsPos = pos + 10;
+      const enc = u8[fsPos];
+      let p = fsPos + 1;
+      while (p < fe && u8[p] !== 0) p++;
+      p += 2;
+      if (enc === 1 || enc === 2) {
+        while (p + 1 < fe && !(u8[p] === 0 && u8[p + 1] === 0)) p += 2;
+        p += 2;
+      } else {
+        while (p < fe && u8[p] !== 0) p++;
+        p += 1;
+      }
+      if (p < fe) return { bytes: u8.subarray(p, fe) };
+    }
+    pos = fe;
+  }
+  return null;
+}
+
+function parseMp4CovrBuffer(u8) {
+  for (let i = 0; i + 16 < u8.length; i++) {
+    if (u8[i] === 0x63 && u8[i + 1] === 0x6F && u8[i + 2] === 0x76 && u8[i + 3] === 0x72) {
+      const covrSize = i >= 4 ? (((u8[i - 4] << 24) >>> 0) + (u8[i - 3] << 16) + (u8[i - 2] << 8) + u8[i - 1]) : 0;
+      const end = Math.min(u8.length, covrSize > 16 ? (i - 4 + covrSize) : (i + 512 * 1024));
+      let p = i + 4;
+      while (p + 16 <= end) {
+        const dSize = ((u8[p] << 24) >>> 0) + (u8[p + 1] << 16) + (u8[p + 2] << 8) + u8[p + 3];
+        const dt = u8.toString('latin1', p + 4, p + 8);
+        if (dSize < 16 || p + dSize > end) break;
+        if (dt === 'data') return { bytes: u8.subarray(p + 16, p + dSize) };
+        p += dSize;
+      }
+    }
+  }
+  return null;
+}
+
+function extractCoverB64(filePath) {
+  try {
+    const head = readFileHead(filePath, 4 * 1024 * 1024);
+    const pic = parseId3ApicBuffer(head) || parseMp4CovrBuffer(head);
+    if (!pic || !pic.bytes || pic.bytes.length < 32) return '';
+    let img = nativeImage.createFromBuffer(Buffer.from(pic.bytes));
+    if (!img || img.isEmpty()) return '';
+    const sz = img.getSize();
+    const side = Math.min(sz.width || 0, sz.height || 0);
+    if (side <= 0) return '';
+    img = img.crop({ x: Math.floor((sz.width - side) / 2), y: Math.floor((sz.height - side) / 2), width: side, height: side });
+    for (const dim of [180, 144, 112]) {
+      const scaled = img.resize({ width: dim, height: dim, quality: 'good' });
+      for (const q of [72, 56, 42]) {
+        const b64 = scaled.toJPEG(q).toString('base64');
+        if (b64.length <= 15500) return b64;
+      }
+    }
+  } catch (_) {}
+  return '';
+}
+
+function parseMusicTrackName(fileName) {
+  const base = String(fileName || 'music').replace(/\.[^.]+$/, '').replace(/_/g, ' ').trim();
+  const m = base.match(/^(.+?)\s*[-–—]\s*(.+)$/);
+  if (m) return { artist: m[1].trim(), title: m[2].trim() };
+  return { artist: '', title: base || 'music' };
+}
+
 ipcMain.handle('upload:file', async (_e, service) => {
   const res = await dialog.showOpenDialog(win, {
     title: 'انتخاب فیلم برای آپلود',
@@ -251,6 +347,25 @@ ipcMain.handle('upload:file', async (_e, service) => {
   if (res.canceled || !res.filePaths.length) return { canceled: true };
   const result = await uploadToHost(res.filePaths[0], service);
   return Object.assign({ canceled: false }, result);
+});
+
+ipcMain.handle('music:upload', async () => {
+  const res = await dialog.showOpenDialog(win, {
+    title: 'انتخاب موزیک برای آپلود',
+    properties: ['openFile', 'multiSelections'],
+    filters: [{ name: 'فایل صوتی', extensions: ['mp3', 'm4a', 'wav', 'ogg', 'oga', 'flac', 'aac', 'opus'] }]
+  });
+  if (res.canceled || !res.filePaths.length) return { canceled: true, files: [] };
+  const files = [];
+  for (const filePath of res.filePaths) {
+    const base = path.basename(filePath);
+    const meta = parseMusicTrackName(base);
+    const coverB64 = extractCoverB64(filePath);
+    const up = await uploadToHost(filePath, 'pomf2.lain.la');
+    if (up && up.ok) files.push({ ok: true, url: up.url, service: up.service, name: base, title: meta.title, artist: meta.artist, coverB64 });
+    else files.push({ ok: false, name: base, error: (up && up.error) || 'upload failed' });
+  }
+  return { canceled: false, files };
 });
 
 const WMT_ANDROID_VERSION = '1.0.0';

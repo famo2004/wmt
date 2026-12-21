@@ -236,17 +236,6 @@
     <string name="subtitle_color_green">Grön</string>
     <string name="subtitle_color_orange">Orange</string>
     <string name="subtitle_color_pink">Rosa</string>
-    <string name="join_waiting_title">Väntar på värdens godkännande</string>
-    <string name="join_waiting_text">Värden måste tillåta dig att komma in i rummet. Du kan spela Snake medan du väntar.</string>
-    <string name="join_rejected_title">Begäran avvisad</string>
-    <string name="join_rejected_text">Värden tillät dig inte komma in i det här rummet.</string>
-    <string name="join_rejected_ok">OK</string>
-    <string name="join_request_title">Anslutningsbegäran</string>
-    <string name="join_request_text">%1$s vill gå med i rummet.</string>
-    <string name="join_allow">Tillåt</string>
-    <string name="join_reject">Avvisa</string>
-    <string name="join_requests_title">Anslutningsbegäranden (%1$d)</string>
-    <string name="join_requests_close">Stäng</string>
     <string name="snake_title">Snake-spel</string>
     <string name="snake_score">Poäng: %1$d</string>
     <string name="snake_best">Bäst: %1$d</string>
@@ -357,8 +346,6 @@
     <string name="shuffle">Shuffle</string>
     <string name="music_choose">Choose music</string>
     <string name="music_empty_room">No music selected yet</string>
-    <string name="lyrics_paste">Paste lyrics</string>
-    <string name="lyrics_paste_hint">Paste or write lyrics here</string>
     <string name="lyrics_save">Save lyrics</string>
     <string name="music_uploading">Uploading music...</string>
     <string name="music_uploaded">Music added to room</string>
@@ -380,7 +367,6 @@
     <string name="music_add_link_button">Lägg till länk</string>
     <string name="music_add_both_hint">Eller om ni båda har filen, spelar varje enhet sin egen kopia (ingen uppladdning, ingen kopia).</string>
     <string name="music_pick_device_copies">Välj ljudfiler på den här enheten</string>
-    <string name="music_lyrics_per_track_hint">Texter sparas för det valda spåret.</string>
     <string name="music_kind_link">Länk</string>
     <string name="music_kind_both">Delad fil på båda enheterna</string>
     <string name="music_kind_uploaded">Uppladdad</string>
@@ -399,9 +385,6 @@
     <string name="theme_logo_light">logotypljus</string>
     <string name="theme_peach_blush">Peach Blush</string>
     <string name="theme_mint_aqua">Mint Aqua</string>
-    <string name="tv_mirror">Spegelskärm</string>
-    <string name="tv_mirroring">Spegling</string>
-    <string name="tv_mirror_open_failed">Det gick inte att öppna inställningarna för skärmspegling</string>
     <string name="music_added_source">Tillagd från enhet</string>
     <string name="music_notif_channel_name">Musikuppspelning</string>
     <string name="music_notif_channel_desc">Uppspelningskontroller och aktuell musikkö</string>

@@ -236,17 +236,6 @@
     <string name="subtitle_color_green">Зелений</string>
     <string name="subtitle_color_orange">Помаранчевий</string>
     <string name="subtitle_color_pink">Рожевий</string>
-    <string name="join_waiting_title">Очікування схвалення хоста</string>
-    <string name="join_waiting_text">Господар має дозволити вам увійти до кімнати. Ви можете грати в Snake, поки чекаєте.</string>
-    <string name="join_rejected_title">Запит відхилено</string>
-    <string name="join_rejected_text">Господар не дозволив вам увійти в цю кімнату.</string>
-    <string name="join_rejected_ok">Добре</string>
-    <string name="join_request_title">Запит на приєднання</string>
-    <string name="join_request_text">%1$s хоче приєднатися до кімнати.</string>
-    <string name="join_allow">Дозволити</string>
-    <string name="join_reject">Відхилити</string>
-    <string name="join_requests_title">Запити на приєднання (%1$d)</string>
-    <string name="join_requests_close">Закрити</string>
     <string name="snake_title">Гра Змійка</string>
     <string name="snake_score">Оцінка: %1$d</string>
     <string name="snake_best">Найкраще: %1$d</string>
@@ -357,8 +346,6 @@
     <string name="shuffle">Shuffle</string>
     <string name="music_choose">Choose music</string>
     <string name="music_empty_room">No music selected yet</string>
-    <string name="lyrics_paste">Paste lyrics</string>
-    <string name="lyrics_paste_hint">Paste or write lyrics here</string>
     <string name="lyrics_save">Save lyrics</string>
     <string name="music_uploading">Uploading music...</string>
     <string name="music_uploaded">Music added to room</string>
@@ -380,7 +367,6 @@
     <string name="music_add_link_button">Додати посилання</string>
     <string name="music_add_both_hint">Або, якщо файл є у вас обох, кожен пристрій відтворює свою копію (без завантаження, без копіювання).</string>
     <string name="music_pick_device_copies">Виберіть аудіофайли на цьому пристрої</string>
-    <string name="music_lyrics_per_track_hint">Тексти пісень зберігаються для вибраного треку.</string>
     <string name="music_kind_link">Посилання</string>
     <string name="music_kind_both">Спільний файл на обох пристроях</string>
     <string name="music_kind_uploaded">Завантажено</string>
@@ -399,9 +385,6 @@
     <string name="theme_logo_light">Logo Light</string>
     <string name="theme_peach_blush">Персикові рум\'яна</string>
     <string name="theme_mint_aqua">Mint Aqua</string>
-    <string name="tv_mirror">Дзеркальний екран</string>
-    <string name="tv_mirroring">Дзеркалювання</string>
-    <string name="tv_mirror_open_failed">Не вдалося відкрити налаштування дублювання екрана</string>
     <string name="music_added_source">Додано з пристрою</string>
     <string name="music_notif_channel_name">Відтворення музики</string>
     <string name="music_notif_channel_desc">Елементи керування відтворенням і поточна черга музики</string>

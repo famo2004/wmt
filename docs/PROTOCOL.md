@@ -15,12 +15,20 @@ The encrypted JSON room transport is unchanged: AES-256-GCM with a key derived f
 - Legacy `music_list { tracks }` is converted to `replace_all` requests by the master. Old clients still receive a compatible list while legacy peers are present.
 - `music_nack` is shown as one short localized line; it never blocks chat or playback.
 
-## Source and per-track lyrics
+## Source and lyrics rules
 
 - `source` for music carries `trackId`. URL tracks carry `{ kind: "url", trackId, url, title }`; both-have-file tracks carry `{ kind: "both", trackId, title, fp: { name, size, durMs } }` and never carry a local or blob URL.
-- `music_lyrics { trackId, text, title, v }` stores lyrics per track. `v` increases on each edit; receivers ignore older versions. Text is sanitized (BOM stripped, line endings normalized, control characters removed, Arabic `ي`/`ك` normalized, 50 KB cap) and rendered with `textContent` / Compose `Text`.
-- Legacy `lyrics` is applied to the current track when in a music room (stored as `_global` if no track is selected).
-- `music_ready { trackId }` is emitted by Android when a local copy is bound; Readiness barrier waits are not yet enforced everywhere (see `AUDIT_R4.md`).
+- Song lyrics are removed from music rooms on all clients: music rooms neither send nor display `lyrics` / `music_lyrics`, and playback of old messages is ignored and hidden in music rooms.
+- Video rooms keep the legacy `lyrics { text, title }` flow. Android local music keeps manual lyrics on-device only (not room protocol).
+- Text sent as video-room lyrics is sanitized (BOM stripped, line endings normalized, control characters removed, Arabic `ي`/`ك` normalized, 50 KB cap) and rendered with `textContent` / Compose `Text`.
+- `music_ready { trackId }` is emitted when a local copy is bound; readiness barrier waits are not yet enforced everywhere (see `AUDIT_R4.md`).
+- Manual next/previous wrap is a client-side concern: Web/Windows use `C.nextIndex`, Android uses `skipTrackWrapped`; no new room message is required.
+
+## Local playback state (outside the room protocol)
+
+- Android persists the last local-music queue, current index, position, shuffle, repeat and `wasPlaying` in `hampardeh_prefs` under `music_last_playback_v1` via `MusicPlaybackStore`. A normal app reopen restores paused; only a null-intent sticky service restart with `wasPlaying=true` auto-resumes.
+- Android room/local video progress is stored in `VideoProgressStore`; the room host restores the saved position and broadcasts a seek so guests follow. Web/Windows use `PROGRESS_STORE_KEY` in `localStorage` with the same host-only resume rule.
+- Android starts local video or room video/music after stopping the local music foreground service (`MusicPlaybackService.stopForOtherMedia`).
 
 ## Playback sync and clocks
 
