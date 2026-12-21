@@ -2634,16 +2634,17 @@ private fun MusicSettingsDialog(
     onDismiss: () -> Unit
 ) {
     val themeColor = MaterialTheme.colorScheme.primary
+    val ink = if (themeColor == Color(0xFFFFC933) || themeColor == Color(0xFFD97706)) Color.Black else Color.White
     GlassAlertDialog(
         onDismissRequest = onDismiss,
         containerColor = MaterialTheme.colorScheme.surface,
         shape = RoundedCornerShape(26.dp),
-        title = { Text(stringResource(R.string.music_settings), color = Color.White, fontWeight = FontWeight.Bold) },
+        title = { Text(stringResource(R.string.music_settings), color = ink, fontWeight = FontWeight.Bold) },
         text = {
             Column(verticalArrangement = Arrangement.spacedBy(12.dp), modifier = Modifier.verticalScroll(rememberScrollState())) {
                 Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    Icon(Icons.Rounded.GraphicEq, contentDescription = null, tint = Color.White, modifier = Modifier.size(18.dp))
-                    Text(stringResource(R.string.equalizer_title), color = Color.White, fontWeight = FontWeight.Bold)
+                    Icon(Icons.Rounded.GraphicEq, contentDescription = null, tint = ink, modifier = Modifier.size(18.dp))
+                    Text(stringResource(R.string.equalizer_title), color = ink, fontWeight = FontWeight.Bold)
                 }
                 if (equalizer != null) {
                     val range = runCatching { equalizer.bandLevelRange }.getOrNull() ?: shortArrayOf(-1500, 1500)
@@ -2654,7 +2655,7 @@ private fun MusicSettingsDialog(
                         }
                         val hz = runCatching { equalizer.getCenterFreq(b.toShort()) / 1000 }.getOrDefault(0)
                         Column {
-                            Text(if (hz >= 1000) "${hz / 1000} kHz" else "$hz Hz", color = Color.White.copy(alpha = 0.85f), style = MaterialTheme.typography.labelSmall)
+                            Text(if (hz >= 1000) "${hz / 1000} kHz" else "$hz Hz", color = ink.copy(alpha = 0.85f), style = MaterialTheme.typography.labelSmall)
                             Slider(
                                 value = level,
                                 valueRange = range[0].toFloat()..range[1].toFloat(),
@@ -2671,15 +2672,15 @@ private fun MusicSettingsDialog(
                         }
                     }
                 } else {
-                    Text(stringResource(R.string.equalizer_unsupported), color = Color.White.copy(alpha = 0.78f), style = MaterialTheme.typography.bodySmall)
+                    Text(stringResource(R.string.equalizer_unsupported), color = ink.copy(alpha = 0.78f), style = MaterialTheme.typography.bodySmall)
                 }
 
                 Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    Icon(Icons.Rounded.Timer, contentDescription = null, tint = Color.White, modifier = Modifier.size(18.dp))
-                    Text(stringResource(R.string.sleep_timer), color = Color.White, fontWeight = FontWeight.Bold)
+                    Icon(Icons.Rounded.Timer, contentDescription = null, tint = ink, modifier = Modifier.size(18.dp))
+                    Text(stringResource(R.string.sleep_timer), color = ink, fontWeight = FontWeight.Bold)
                 }
                 Row(horizontalArrangement = Arrangement.spacedBy(6.dp), modifier = Modifier.fillMaxWidth()) {
-                    listOf(0, 15, 30, 60).forEach { mins ->
+                    listOf(0, 15, 30, 45, 60).forEach { mins ->
                         val active = if (mins == 0) sleepEndMs <= 0L else sleepEndMs > 0L
                         Surface(
                             shape = RoundedCornerShape(12.dp),
@@ -2689,7 +2690,7 @@ private fun MusicSettingsDialog(
                         ) {
                             Text(
                                 text = if (mins == 0) stringResource(R.string.sleep_off) else "${mins}m",
-                                color = Color.White,
+                                color = ink,
                                 style = MaterialTheme.typography.labelSmall,
                                 textAlign = TextAlign.Center,
                                 maxLines = 1,
@@ -2702,7 +2703,7 @@ private fun MusicSettingsDialog(
             }
         },
         confirmButton = {
-            TextButton(onClick = onDismiss) { Text(stringResource(R.string.watch_ok), color = Color.White) }
+            TextButton(onClick = onDismiss) { Text(stringResource(R.string.watch_ok), color = ink) }
         }
     )
 }
