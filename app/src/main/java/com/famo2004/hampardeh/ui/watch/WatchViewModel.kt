@@ -777,7 +777,7 @@ class WatchViewModel(private val app: Application, val config: WatchConfig) {
                     val parsed = parseMusicQueue(mq)
                     if (parsed.rev > musicQueueState.rev) applyMusicQueueState(parsed, pause = mq.optString("reason") in setOf("current_removed", "replaced"), reason = mq.optString("reason"))
                 }
-                if (json.has("lyricsText") && isMusicRoom()) {
+                if (json.has("lyricsText") && !isMusicRoom()) {
                     val lt = json.optString("lyricsText").take(60000)
                     val ltitle = json.optString("lyricsTitle").trim().take(80)
                     _ui.update { it.copy(lyricsText = lt, lyricsTitle = ltitle) }
@@ -872,7 +872,7 @@ class WatchViewModel(private val app: Application, val config: WatchConfig) {
             .put("pos", if (hasLoaded) player.currentPosition.coerceAtLeast(0L) else 0L)
         val src = currentSourceJson
         if (src != null) msg.put("source", src) else msg.put("source", JSONObject.NULL)
-        if (isMusicRoom() && _ui.value.lyricsText.isNotEmpty()) {
+        if (!isMusicRoom() && _ui.value.lyricsText.isNotEmpty()) {
             msg.put("lyricsText", _ui.value.lyricsText).put("lyricsTitle", _ui.value.lyricsTitle)
         }
         if (_ui.value.musicTracks.isNotEmpty()) {
@@ -1556,7 +1556,7 @@ class WatchViewModel(private val app: Application, val config: WatchConfig) {
     }
 
     fun setLyrics(raw: String, title: String = "") {
-        if (closed || !isMusicRoom()) return
+        if (closed || isMusicRoom()) return
         val text = normalizeLyrics(raw)
         val cleanTitle = title.trim().take(80)
         _ui.update { it.copy(lyricsText = text, lyricsTitle = cleanTitle) }
@@ -1564,7 +1564,7 @@ class WatchViewModel(private val app: Application, val config: WatchConfig) {
     }
 
     fun clearLyrics() {
-        if (closed || !isMusicRoom()) return
+        if (closed || isMusicRoom()) return
         _ui.update { it.copy(lyricsText = "", lyricsTitle = "") }
         send(JSONObject().put("t", "lyrics").put("text", "").put("title", ""))
     }

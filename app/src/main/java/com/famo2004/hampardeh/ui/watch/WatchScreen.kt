@@ -2652,6 +2652,24 @@ private fun TopOverlay(
                             }
                         )
                         GlassDropdownDivider()
+                        DropdownMenuItem(
+                            text = { Text(stringResource(R.string.lyrics_pick)) },
+                            leadingIcon = { Icon(Icons.Rounded.Subtitles, contentDescription = null) },
+                            onClick = {
+                                onMoreExpandedChange(false)
+                                onOpenLyrics()
+                            }
+                        )
+                        if (ui.lyricsText.isNotBlank()) {
+                            DropdownMenuItem(
+                                text = { Text(stringResource(R.string.lyrics_clear)) },
+                                leadingIcon = { Icon(Icons.Rounded.Close, contentDescription = null) },
+                                onClick = {
+                                    onMoreExpandedChange(false)
+                                    onClearLyrics()
+                                }
+                            )
+                        }
                     }
                     DropdownMenuItem(
                         text = { Text(stringResource(if (ui.iAmSharingScreen) R.string.share_screen_stop else R.string.share_screen)) },

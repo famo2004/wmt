@@ -468,7 +468,7 @@
     const el = $('lyrics-overlay');
     if (!el) return;
     el.innerHTML = '';
-    if (!isMusicRoom()) { state.lyricsText = ''; state.lyricsTitle = ''; el.classList.add('hidden'); return; }
+    if (isMusicRoom()) { state.lyricsText = ''; state.lyricsTitle = ''; el.classList.add('hidden'); return; }
     const t = state.lyricsText.trim();
     if (!t) { el.classList.add('hidden'); return; }
     if (state.lyricsTitle) {
@@ -1313,7 +1313,7 @@
         }
         break;
       }
-      case 'lyrics': if (isMusicRoom()) applyLyrics(msg.text, msg.title); break;
+      case 'lyrics': if (!isMusicRoom()) applyLyrics(msg.text, msg.title); break;
       case 'reaction': {
         const emoji = REACTION_EMOJI[String(msg.emoji || '')];
         const text = String(msg.text || '');
@@ -1503,7 +1503,7 @@
     if ($('music-panel')) $('music-panel').classList.toggle('hidden', !music);
     if ($('btn-source')) $('btn-source').classList.toggle('hidden', !!music);
     if ($('btn-subs')) $('btn-subs').classList.toggle('hidden', !!music);
-    if ($('btn-lyrics')) $('btn-lyrics').classList.add('hidden');
+    if ($('btn-lyrics')) $('btn-lyrics').classList.toggle('hidden', !!music);
     renderMusicPanel();
     state.bothLocal = !!bothLocal;
     state.localCopyUrl = '';
@@ -2429,7 +2429,7 @@
   if ($('btn-subs-bar')) $('btn-subs-bar').addEventListener('click', () => { renderSubsDialog(); showModal('dialog-subs', true); });
   if ($('btn-lyrics') && $('lyrics-input')) {
     $('btn-lyrics').addEventListener('click', () => {
-      if (state.mediaKind === 'music') $('lyrics-input').click();
+      if (state.mediaKind !== 'music') $('lyrics-input').click();
     });
     $('lyrics-input').addEventListener('change', (e) => {
       const f = e.target.files && e.target.files[0];
