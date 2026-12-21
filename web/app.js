@@ -96,6 +96,7 @@
     localCopyFile: null,
     controlsVisible: true,
     controlsTimer: null,
+    focusMode: false,
     subSize: Number(localStorage.getItem('wmt_sub_size') || 20),
     subBg: localStorage.getItem('wmt_sub_bg') || 'rgba(0,0,0,1)',
     subOpacity: Number(localStorage.getItem('wmt_sub_opacity') || 0.8),
@@ -1711,7 +1712,11 @@
     state.helloSentTs = new Set();
     state.lyricsText = '';
     state.lyricsTitle = '';
-    if ($('screen-room')) $('screen-room').classList.toggle('music-room-active', !!music);
+    state.focusMode = false;
+    if ($('screen-room')) {
+      $('screen-room').classList.toggle('music-room-active', !!music);
+      $('screen-room').classList.remove('film-focus-mode');
+    }
     if ($('music-panel')) $('music-panel').classList.toggle('hidden', !music);
     if ($('btn-source')) $('btn-source').classList.toggle('hidden', !!music);
     if ($('btn-subs')) $('btn-subs').classList.toggle('hidden', !!music);
@@ -1786,7 +1791,8 @@
     state.drawerOpen = false;
     destroyVideo();
     state.blocked = new Set();
-    if ($('screen-room')) $('screen-room').classList.remove('music-room-active');
+    state.focusMode = false;
+    if ($('screen-room')) $('screen-room').classList.remove('music-room-active', 'film-focus-mode');
     showScreen('home');
     renderRecent();
     setTimeout(() => { state.closed = false; }, 50);
@@ -1978,7 +1984,27 @@
   video.addEventListener('seeked', updateSubtitleOverlay);
   video.addEventListener('play', updateSubtitleOverlay);
   setInterval(() => { updateTimes(); updateSubtitleOverlay(); }, 200);
+  function applyFocusMode() {
+    const room = $('screen-room');
+    if (room) room.classList.toggle('film-focus-mode', !!state.focusMode);
+    if (state.focusMode) {
+      state.controlsVisible = false;
+      $('controls-layer').classList.add('dim');
+    } else {
+      state.controlsVisible = true;
+      $('controls-layer').classList.remove('dim');
+      syncRailVisibility();
+      resetControlsTimer();
+    }
+    updateControls();
+  }
+  function exitFocusMode() {
+    state.focusMode = false;
+    applyFocusMode();
+    if (document.fullscreenElement) document.exitFullscreen().catch(() => {});
+  }
   function showControls() {
+    if (state.focusMode) return;
     state.controlsVisible = true;
     $('controls-layer').classList.remove('dim');
     syncRailVisibility();
@@ -2005,12 +2031,14 @@
   $('stage').addEventListener('dblclick', (e) => {
     if (!state.loaded) return;
     if (e.target.closest('button, input, .panel, .modal, .room-top, .room-bottom')) return;
+    if (state.focusMode) { e.preventDefault(); exitFocusMode(); return; }
     const rect = $('stage').getBoundingClientRect();
     const right = (e.clientX - rect.left) >= rect.width / 2;
     skipBy(right ? 10000 : -10000);
   });
   $('stage').addEventListener('click', (e) => {
     if (!state.loaded) return;
+    if (state.focusMode) return;
     if (e.target.closest('button, input, .panel, .modal, .room-top, .room-bottom')) return;
     state.controlsVisible = !state.controlsVisible;
     $('controls-layer').classList.toggle('dim', !state.controlsVisible);
@@ -2979,10 +3007,19 @@
     }
   });
   $('btn-fullscreen').addEventListener('click', () => {
+    if (state.focusMode) { exitFocusMode(); return; }
+    state.focusMode = true;
+    applyFocusMode();
+    const el = document.getElementById('screen-room');
     if (!document.fullscreenElement) {
-      const el = document.getElementById('screen-room');
       (el.requestFullscreen ? el.requestFullscreen() : Promise.reject()).catch(() => {});
-    } else document.exitFullscreen().catch(() => {});
+    }
+  });
+  document.addEventListener('fullscreenchange', () => {
+    if (!document.fullscreenElement && state.focusMode) {
+      state.focusMode = false;
+      applyFocusMode();
+    }
   });
   $('full-ok').addEventListener('click', () => { showModal('room-full', false); leaveRoom(); });
   $('seek-slider').addEventListener('input', () => { sliderDragging = true; updateTimes(); });

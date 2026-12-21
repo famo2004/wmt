@@ -1,6 +1,8 @@
 # Changelog
 
 ## [Unreleased] - 2026-12-21 (Room names, transfer flow, gallery grids and subtitle safety)
+- Android local video resume fixed: the saved position is now passed as the player's start position before prepare (instead of a late seek after READY), and final progress writes use synchronous commit for Back/dispose/ended so reopening continues from the last stop point.
+- Web/Windows film room fullscreen focus mode: pressing the enlarge/fullscreen button hides controls, rails, messages, typing and panels so only the film remains (subtitles stay visible); double-clicking the picture exits fullscreen and restores all UI.
 - Android subtitle settings crash mitigation: removed the new delay-control composable from both room and local-player subtitle dialogs (restoring the previously stable dialog content).
 - Transfer from Android local music library now uses the room upload path for the already-selected audio, uploads it to the server as a shared URL track, preserves all previous queue tracks, and starts it only when the room has no current track. New uploads in an active room no longer interrupt the current playing track on Android/Web/Windows.
 - Transfer dialog now lists recent rooms by media type with their custom names, and selecting the active minimized room uploads directly into it without recreating the room.

@@ -1275,3 +1275,21 @@ body { background: var(--bg) !important; color: var(--on-surface) !important; }
     rgba(18, 16, 36, .64) 55%,
     color-mix(in srgb, var(--primary) 15%, rgba(18, 16, 36, .72)) 100%) !important;
 }
+
+
+/* Fullscreen film focus mode: hide all UI chrome and keep only the picture (subtitles stay visible). */
+#screen-room.film-focus-mode .controls-layer,
+#screen-room.film-focus-mode .reaction-rail,
+#screen-room.film-focus-mode .live-feed,
+#screen-room.film-focus-mode .typing-banner,
+#screen-room.film-focus-mode .panel,
+#screen-room.film-focus-mode .hud,
+#screen-room.film-focus-mode #remote-share-label {
+  opacity: 0 !important;
+  visibility: hidden !important;
+  pointer-events: none !important;
+  transition: opacity .25s ease, visibility .25s ease;
+}
+#screen-room.film-focus-mode .subtitle-overlay {
+  z-index: 20;
+}

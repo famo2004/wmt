@@ -31,6 +31,7 @@ WMT ships three clients (Android, Web PWA, Windows Electron). Shared rules live 
 | Bold subtitles | Explicit `VazirFamily` + bold weight for local and room cues | `vazirmatn_bold.ttf` registered at weight 800 + `.subtitle-overlay` font family | `vazirmatn_bold.ttf` at weight 800 + `.subtitle-overlay` font family |
 | Horizontal swipe tabs + cover | `detectHorizontalDragGestures` on music/video sections and music cover | `bindTabSwipe` on main/drawer tabs + coverflow swipe | `bindTabSwipe` + coverflow swipe |
 | Interaction animations | Tab color/scale, crossfade, cover drag/tilt, play/shuffle/repeat motion | Tab/button/glass transitions and coverflow motion | Same as Web |
+| Film fullscreen focus mode | N/A | Fullscreen button hides all UI chrome; double-click picture restores UI and exits fullscreen | Same as Web |
 | Glass dialogs + theme stroke | `GlassAlertDialog` wrapper for every Android dialog | `.modal-box`, `.panel`, `#music-sheet` frosted theme border | Same as Web |
 | Typing indicator | Transparent glass pill with theme-colored stroke | Transparent glass pill with `--primary` stroke | Same as Web |
 | Rejoin / late-join music sync | `state_req` asks host for queue + source + position; host restores current playing track | Same (`state_req` + `applyRoomPlayback`) | Same |
