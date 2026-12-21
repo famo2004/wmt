@@ -10,11 +10,13 @@ import android.content.pm.ActivityInfo
 import android.content.pm.PackageManager
 import android.graphics.Bitmap
 import android.graphics.BitmapFactory
+import android.hardware.display.DisplayManager
 import android.media.AudioManager
 import android.media.ThumbnailUtils
 import android.net.Uri
 import android.os.Build
 import android.provider.OpenableColumns
+import android.view.Display
 import android.widget.Toast
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
@@ -64,8 +66,11 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.ArrowBack
 import androidx.compose.material.icons.rounded.Add
+import androidx.compose.material.icons.rounded.Cast
+import androidx.compose.material.icons.rounded.CastConnected
 import androidx.compose.material.icons.rounded.CheckCircle
 import androidx.compose.material.icons.rounded.Close
+import androidx.compose.material.icons.rounded.ContentCopy
 import androidx.compose.material.icons.rounded.CreateNewFolder
 import androidx.compose.material.icons.rounded.DeleteOutline
 import androidx.compose.material.icons.rounded.Edit
@@ -87,6 +92,7 @@ import androidx.compose.material.icons.rounded.SkipPrevious
 import androidx.compose.material.icons.rounded.Sort
 import androidx.compose.material.icons.rounded.Speed
 import androidx.compose.material.icons.rounded.Subtitles
+import androidx.compose.material.icons.rounded.Tv
 import androidx.compose.material.icons.rounded.Upload
 import androidx.compose.material.icons.rounded.VideoLibrary
 import androidx.compose.material.icons.rounded.VolumeUp
@@ -113,6 +119,7 @@ import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -126,12 +133,14 @@ import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.layout.onGloballyPositioned
+import androidx.compose.ui.platform.LocalClipboardManager
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.style.TextAlign
@@ -166,7 +175,9 @@ import com.famo2004.hampardeh.ui.LocalFloatingNavPadding
 import com.famo2004.hampardeh.ui.components.GlassDropdownDivider
 import com.famo2004.hampardeh.ui.components.GlassDropdownMenu
 import com.famo2004.hampardeh.ui.components.GlassIconButton
+import com.famo2004.hampardeh.ui.components.GradientButton
 import com.famo2004.hampardeh.ui.components.KeepScreenOnWhile
+import com.famo2004.hampardeh.ui.components.SubtitleDelayControl
 import com.famo2004.hampardeh.ui.components.TransferDialog
 import com.famo2004.hampardeh.ui.components.TransferTarget
 import com.famo2004.hampardeh.ui.components.wmtFieldColors
@@ -177,9 +188,12 @@ import com.famo2004.hampardeh.ui.theme.glassBorderColor
 import com.famo2004.hampardeh.ui.theme.glassFillColor
 import com.famo2004.hampardeh.ui.watch.MediaKind
 import com.famo2004.hampardeh.ui.watch.WatchConfig
+import com.famo2004.hampardeh.util.SubtitleCue
+import com.famo2004.hampardeh.util.SubtitleParser
 import com.famo2004.hampardeh.util.formatTimeMs
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import java.io.File
 import kotlin.math.abs
@@ -1721,21 +1735,41 @@ private fun LocalVideoPlayer(
     }
 
     // Subtitle state (shared with room player through the same prefs keys).
+    val coroutineScope = rememberCoroutineScope()
     var subUri by remember(item.key) { mutableStateOf<Uri?>(null) }
     var subMime by remember(item.key) { mutableStateOf<String?>(null) }
     var subName by remember(item.key) { mutableStateOf<String?>(null) }
+    var externalCues by remember(item.key) { mutableStateOf<List<SubtitleCue>>(emptyList()) }
+    val bufferedEmbeddedCues = remember(item.key) { ArrayList<SubtitleCue>(512) }
     var subSize by remember { mutableFloatStateOf(prefs.getFloat("sub_size", 18f).coerceIn(10f, 40f)) }
     var subBg by remember { mutableIntStateOf(prefs.getInt("sub_bg", 0xCC000000.toInt())) }
     var subOpacity by remember { mutableFloatStateOf(prefs.getFloat("sub_opacity", 0.8f).coerceIn(0f, 1f)) }
     var subText by remember { mutableIntStateOf(prefs.getInt("sub_text", 0xFFFFFFFF.toInt())) }
     var subBold by remember { mutableStateOf(prefs.getBoolean("sub_bold", false)) }
     var subLine by remember { mutableFloatStateOf(prefs.getFloat("sub_line", 1.35f).coerceIn(0.9f, 2.5f)) }
+    var subOffsetMs by remember { mutableIntStateOf(prefs.getInt("sub_offset_ms", 0).coerceIn(-300_000, 300_000)) }
     var showSubtitleDialog by remember { mutableStateOf(false) }
+
+    // Smart View / TV Casting state (Wireless Display Presentation + TV Browser HTTP server).
+    var tvDisplay by remember { mutableStateOf<Display?>(findPresentationDisplay(context)) }
+    var tvPresentation by remember { mutableStateOf<WmtTvPresentation?>(null) }
+    val tvCastServer = remember(context) { SmartTvCastServer(context.applicationContext) }
+    var tvWebUrl by remember { mutableStateOf<String?>(null) }
+    var showCastDialog by remember { mutableStateOf(false) }
+
+    fun evalCueAt(posMs: Long) {
+        val next = when {
+            externalCues.isNotEmpty() -> SubtitleParser.findTextAt(externalCues, posMs + subOffsetMs.toLong())
+            subOffsetMs != 0 && bufferedEmbeddedCues.isNotEmpty() -> SubtitleParser.findTextAt(bufferedEmbeddedCues, posMs + subOffsetMs.toLong())
+            else -> return
+        }
+        if (next != cueText) cueText = next
+    }
 
     fun buildItem(): MediaItem {
         val u = subUri
         val m = subMime
-        if (u != null && m != null) {
+        if (u != null && m != null && externalCues.isEmpty()) {
             val config = MediaItem.SubtitleConfiguration.Builder(u)
                 .setMimeType(m)
                 .setLanguage("und")
@@ -1754,7 +1788,7 @@ private fun LocalVideoPlayer(
         player.playWhenReady = wasPlaying
         if (wasPlaying) player.play()
         player.trackSelectionParameters = player.trackSelectionParameters.buildUpon()
-            .setTrackTypeDisabled(C.TRACK_TYPE_TEXT, false)
+            .setTrackTypeDisabled(C.TRACK_TYPE_TEXT, externalCues.isNotEmpty())
             .setSelectUndeterminedTextLanguage(true)
             .setPreferredTextLanguages("fa", "per", "fas", "en", "eng")
             .build()
@@ -1772,12 +1806,33 @@ private fun LocalVideoPlayer(
             if (mime == null) {
                 Toast.makeText(context, R.string.subtitle_unsupported, Toast.LENGTH_LONG).show()
             } else {
-                val wasPlaying = player.playWhenReady
-                val pos = player.currentPosition.coerceAtLeast(0L)
-                subUri = uri
-                subMime = mime
-                subName = name
-                reloadWithSubtitle(wasPlaying, pos)
+                coroutineScope.launch {
+                    val bytes = withContext(Dispatchers.IO) {
+                        runCatching { context.contentResolver.openInputStream(uri)?.use { it.readBytes() } }.getOrNull()
+                    }
+                    if (bytes == null) {
+                        Toast.makeText(context, R.string.subtitle_unsupported, Toast.LENGTH_LONG).show()
+                        return@launch
+                    }
+                    val parsed = withContext(Dispatchers.Default) {
+                        SubtitleParser.parse(SubtitleParser.decodeBytes(bytes))
+                    }
+                    subUri = uri
+                    subMime = mime
+                    subName = name
+                    if (parsed.isNotEmpty()) {
+                        externalCues = parsed
+                        player.trackSelectionParameters = player.trackSelectionParameters.buildUpon()
+                            .setTrackTypeDisabled(C.TRACK_TYPE_TEXT, true)
+                            .build()
+                        evalCueAt(player.currentPosition.coerceAtLeast(0L))
+                    } else {
+                        externalCues = emptyList()
+                        val wasPlaying = player.playWhenReady
+                        val pos = player.currentPosition.coerceAtLeast(0L)
+                        reloadWithSubtitle(wasPlaying, pos)
+                    }
+                }
             }
         }
     }
@@ -1787,15 +1842,67 @@ private fun LocalVideoPlayer(
         onDispose { onPlayingChanged(false) }
     }
 
+    DisposableEffect(context) {
+        val dm = context.getSystemService(DisplayManager::class.java)
+        val listener = object : DisplayManager.DisplayListener {
+            override fun onDisplayAdded(displayId: Int) { tvDisplay = findPresentationDisplay(context) }
+            override fun onDisplayRemoved(displayId: Int) { tvDisplay = findPresentationDisplay(context) }
+            override fun onDisplayChanged(displayId: Int) { tvDisplay = findPresentationDisplay(context) }
+        }
+        dm?.registerDisplayListener(listener, null)
+        onDispose { dm?.unregisterDisplayListener(listener) }
+    }
+
+    DisposableEffect(tvDisplay, item.key) {
+        val disp = tvDisplay
+        var pres: WmtTvPresentation? = null
+        if (disp != null) {
+            runCatching {
+                pres = WmtTvPresentation(activity ?: context, disp, player).apply { show() }
+            }
+        }
+        tvPresentation = pres
+        onDispose {
+            runCatching { pres?.releasePlayerSurface() }
+            runCatching { pres?.dismiss() }
+            if (tvPresentation === pres) tvPresentation = null
+        }
+    }
+
+    LaunchedEffect(tvPresentation, cueText, subSize, subText, subBg, subOpacity, subBold, subLine) {
+        tvPresentation?.updateSubtitle(cueText, subSize, subText, subBg, subOpacity, subBold, subLine)
+    }
+
+    LaunchedEffect(item.key, externalCues, subOffsetMs, cueText, subSize, subText, subBg, subOpacity, subBold) {
+        tvCastServer.configureMedia(item.uri.toString(), item.name)
+        tvCastServer.webVttBytes = if (externalCues.isNotEmpty()) {
+            SubtitleParser.toWebVtt(externalCues, subOffsetMs).toByteArray(Charsets.UTF_8)
+        } else {
+            "WEBVTT\n\n".toByteArray(Charsets.UTF_8)
+        }
+        tvCastServer.cueText = cueText
+        tvCastServer.subSizeSp = subSize
+        tvCastServer.subTextArgb = subText
+        tvCastServer.subBgArgb = subBg
+        tvCastServer.subOpacity = subOpacity
+        tvCastServer.subBold = subBold
+    }
+
     // Load & AUTO-PLAY immediately whenever item changes.
     LaunchedEffect(item.key) {
         MusicPlaybackService.stopForOtherMedia(context)
+        bufferedEmbeddedCues.clear()
         cueText = ""
         position = 0L
         duration = 0L
         restored[0] = false
         player.setMediaItem(MediaItem.fromUri(item.uri))
         player.setPlaybackSpeed(speeds[speedIdx])
+        player.trackSelectionParameters = player.trackSelectionParameters.buildUpon()
+            .setTrackTypeDisabled(C.TRACK_TYPE_TEXT, false)
+            .setSelectUndeterminedTextLanguage(true)
+            .setPreferredTextLanguages("fa", "per", "fas", "en", "eng")
+            .build()
         player.prepare()
         player.playWhenReady = true
         player.play()
@@ -1823,8 +1930,25 @@ private fun LocalVideoPlayer(
                 }
             }
             override fun onCues(cueGroup: CueGroup) {
+                if (externalCues.isNotEmpty()) return
                 val text = cueGroup.cues.mapNotNull { it.text?.toString()?.trim() }.filter { it.isNotEmpty() }.joinToString("\n")
-                if (text != cueText) cueText = text
+                val pos = player.currentPosition.coerceAtLeast(0L)
+                val lastIdx = bufferedEmbeddedCues.lastIndex
+                if (lastIdx >= 0) {
+                    val prev = bufferedEmbeddedCues[lastIdx]
+                    if (pos > prev.startMs && prev.endMs > pos) {
+                        bufferedEmbeddedCues[lastIdx] = prev.copy(endMs = pos)
+                    }
+                }
+                if (text.isNotEmpty()) {
+                    if (bufferedEmbeddedCues.size >= 4000) bufferedEmbeddedCues.removeAt(0)
+                    bufferedEmbeddedCues.add(SubtitleCue(pos, pos + 4500L, text))
+                }
+                if (subOffsetMs == 0) {
+                    if (text != cueText) cueText = text
+                } else {
+                    evalCueAt(pos)
+                }
             }
         }
         player.addListener(listener)
@@ -1833,6 +1957,9 @@ private fun LocalVideoPlayer(
             val d = player.duration
             val safeDur = if (d != C.TIME_UNSET && d > 0) d else duration
             if (safeDur > 0L) VideoProgressStore.save(context, currentKeyState.value, player.currentPosition.coerceAtLeast(0L), safeDur)
+            runCatching { tvPresentation?.releasePlayerSurface() }
+            runCatching { tvPresentation?.dismiss() }
+            tvCastServer.stop()
             player.removeListener(listener)
             player.release()
             runCatching { activity?.requestedOrientation = ActivityInfo.SCREEN_ORIENTATION_UNSPECIFIED }
@@ -1845,12 +1972,16 @@ private fun LocalVideoPlayer(
             position = player.currentPosition.coerceAtLeast(0L)
             val d = player.duration
             if (d != C.TIME_UNSET && d > 0) duration = d
+            evalCueAt(position)
+            tvCastServer.posMs = position
+            tvCastServer.durMs = duration
+            tvCastServer.isPlaying = playing
             val now = System.currentTimeMillis()
             if (duration > 0L && now - lastSave > 1000L) {
                 VideoProgressStore.save(context, item.key, position, duration)
                 lastSave = now
             }
-            delay(400)
+            delay(250)
         }
     }
 
@@ -2028,17 +2159,39 @@ private fun LocalVideoPlayer(
             factory = { ctx ->
                 PlayerView(ctx).apply {
                     useController = false
-                    this.player = exo
+                    this.player = if (tvPresentation != null) null else exo
                     resizeMode = AspectRatioFrameLayout.RESIZE_MODE_FIT
                     setShutterBackgroundColor(android.graphics.Color.BLACK)
                 }
             },
             update = { pv ->
-                pv.player = exo
+                pv.player = if (tvPresentation != null) null else exo
                 pv.subtitleView?.visibility = android.view.View.GONE
             },
             modifier = Modifier.fillMaxSize()
         )
+        if (tvPresentation != null) {
+            Surface(
+                shape = RoundedCornerShape(18.dp),
+                color = Color(0xCC12121F),
+                border = BorderStroke(1.dp, themeColor.copy(alpha = 0.65f)),
+                modifier = Modifier.align(Alignment.Center).padding(horizontal = 24.dp)
+            ) {
+                Row(
+                    modifier = Modifier.padding(horizontal = 18.dp, vertical = 14.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(10.dp)
+                ) {
+                    Icon(Icons.Rounded.Tv, contentDescription = null, tint = themeColor, modifier = Modifier.size(26.dp))
+                    Text(
+                        text = stringResource(R.string.smart_view_tv_playing),
+                        color = Color.White,
+                        style = MaterialTheme.typography.titleSmall,
+                        fontWeight = FontWeight.SemiBold
+                    )
+                }
+            }
+        }
 
         // Rounded Compose subtitle overlay.
         if (cueText.isNotBlank()) {
@@ -2139,6 +2292,14 @@ private fun LocalVideoPlayer(
                 )
                 IconButton(onClick = { showSubtitleDialog = true }, modifier = Modifier.size(40.dp)) {
                     Icon(Icons.Rounded.Subtitles, contentDescription = stringResource(R.string.subtitle_title), tint = Color.White)
+                }
+                IconButton(onClick = { showCastDialog = true }, modifier = Modifier.size(40.dp)) {
+                    val casting = tvPresentation != null || tvWebUrl != null
+                    Icon(
+                        if (casting) Icons.Rounded.CastConnected else Icons.Rounded.Cast,
+                        contentDescription = stringResource(R.string.smart_view_title),
+                        tint = if (casting) themeColor else Color.White
+                    )
                 }
                 IconButton(onClick = { saveNow(); onTransfer(item) }, modifier = Modifier.size(40.dp)) {
                     Icon(Icons.Rounded.Send, contentDescription = stringResource(R.string.transfer_title), tint = Color.White)
@@ -2310,15 +2471,26 @@ private fun LocalVideoPlayer(
             textArgb = subText,
             bold = subBold,
             lineSpacing = subLine,
+            offsetMs = subOffsetMs,
             onPickFile = { runCatching { subtitlePicker.launch(arrayOf("*/*")) } },
             onRemove = {
+                val hadExternalCues = externalCues.isNotEmpty()
                 val wasPlaying = player.playWhenReady
                 val pos = player.currentPosition.coerceAtLeast(0L)
                 subUri = null
                 subMime = null
                 subName = null
+                externalCues = emptyList()
                 cueText = ""
-                reloadWithSubtitle(wasPlaying, pos)
+                if (hadExternalCues) {
+                    player.trackSelectionParameters = player.trackSelectionParameters.buildUpon()
+                        .setTrackTypeDisabled(C.TRACK_TYPE_TEXT, false)
+                        .setSelectUndeterminedTextLanguage(true)
+                        .setPreferredTextLanguages("fa", "per", "fas", "en", "eng")
+                        .build()
+                } else {
+                    reloadWithSubtitle(wasPlaying, pos)
+                }
             },
             onSetSize = { v -> subSize = v; prefs.edit().putFloat("sub_size", v).apply() },
             onSetBg = { v -> subBg = v; prefs.edit().putInt("sub_bg", v).apply() },
@@ -2326,7 +2498,27 @@ private fun LocalVideoPlayer(
             onSetText = { v -> subText = v; prefs.edit().putInt("sub_text", v).apply() },
             onSetBold = { v -> subBold = v; prefs.edit().putBoolean("sub_bold", v).apply() },
             onSetLine = { v -> subLine = v; prefs.edit().putFloat("sub_line", v).apply() },
+            onSetOffsetMs = { ms ->
+                subOffsetMs = ms
+                prefs.edit().putInt("sub_offset_ms", ms).apply()
+                evalCueAt(player.currentPosition.coerceAtLeast(0L))
+            },
             onDismiss = { showSubtitleDialog = false }
+        )
+    }
+
+    if (showCastDialog) {
+        SmartViewCastDialog(
+            hasPresentation = tvPresentation != null,
+            hasSubs = subName != null || cueText.isNotBlank() || externalCues.isNotEmpty(),
+            webUrl = tvWebUrl,
+            onOpenPhoneCast = { openSmartViewSettings(context) },
+            onStartWeb = { tvWebUrl = tvCastServer.start() },
+            onStopWeb = {
+                tvCastServer.stop()
+                tvWebUrl = null
+            },
+            onDismiss = { showCastDialog = false }
         )
     }
 }
@@ -2377,6 +2569,7 @@ private fun LocalSubtitleDialog(
     textArgb: Int,
     bold: Boolean,
     lineSpacing: Float,
+    offsetMs: Int,
     onPickFile: () -> Unit,
     onRemove: () -> Unit,
     onSetSize: (Float) -> Unit,
@@ -2385,6 +2578,7 @@ private fun LocalSubtitleDialog(
     onSetText: (Int) -> Unit,
     onSetBold: (Boolean) -> Unit,
     onSetLine: (Float) -> Unit,
+    onSetOffsetMs: (Int) -> Unit,
     onDismiss: () -> Unit
 ) {
     val themeColor = MaterialTheme.colorScheme.primary
@@ -2419,6 +2613,10 @@ private fun LocalSubtitleDialog(
                         }
                     }
                 }
+                SubtitleDelayControl(
+                    offsetMs = offsetMs,
+                    onOffsetChange = onSetOffsetMs
+                )
                 Text(
                     text = stringResource(R.string.subtitle_size) + "  " + sizeSp.toInt(),
                     style = MaterialTheme.typography.labelMedium,
@@ -2539,6 +2737,147 @@ private fun LocalSubtitleDialog(
         },
         confirmButton = {
             TextButton(onClick = onDismiss) { Text(stringResource(R.string.watch_ok), color = Color.White, fontWeight = FontWeight.Bold) }
+        }
+    )
+}
+
+@Composable
+private fun SmartViewCastDialog(
+    hasPresentation: Boolean,
+    hasSubs: Boolean,
+    webUrl: String?,
+    onOpenPhoneCast: () -> Unit,
+    onStartWeb: () -> Unit,
+    onStopWeb: () -> Unit,
+    onDismiss: () -> Unit
+) {
+    val context = LocalContext.current
+    val clipboard = LocalClipboardManager.current
+    val themeColor = MaterialTheme.colorScheme.primary
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        containerColor = Color(0xFF14141F),
+        shape = RoundedCornerShape(24.dp),
+        title = {
+            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                Icon(Icons.Rounded.Cast, contentDescription = null, tint = themeColor, modifier = Modifier.size(22.dp))
+                Text(stringResource(R.string.smart_view_title), color = Color.White, fontWeight = FontWeight.Bold)
+            }
+        },
+        text = {
+            Column(verticalArrangement = Arrangement.spacedBy(12.dp), modifier = Modifier.verticalScroll(rememberScrollState())) {
+                if (hasPresentation) {
+                    Surface(
+                        shape = RoundedCornerShape(14.dp),
+                        color = themeColor.copy(alpha = 0.20f),
+                        border = BorderStroke(1.dp, themeColor.copy(alpha = 0.65f))
+                    ) {
+                        Row(
+                            modifier = Modifier.fillMaxWidth().padding(10.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(8.dp)
+                        ) {
+                            Icon(Icons.Rounded.Tv, contentDescription = null, tint = Color.White, modifier = Modifier.size(20.dp))
+                            Text(
+                                text = stringResource(R.string.smart_view_display_connected),
+                                color = Color.White,
+                                style = MaterialTheme.typography.bodySmall
+                            )
+                        }
+                    }
+                }
+                if (hasSubs) {
+                    Surface(
+                        shape = RoundedCornerShape(12.dp),
+                        color = Color(0xFF16A34A).copy(alpha = 0.20f),
+                        border = BorderStroke(1.dp, Color(0xFF4ADE80).copy(alpha = 0.45f))
+                    ) {
+                        Row(
+                            modifier = Modifier.fillMaxWidth().padding(horizontal = 10.dp, vertical = 7.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(8.dp)
+                        ) {
+                            Icon(Icons.Rounded.Subtitles, contentDescription = null, tint = Color(0xFF86EFAC), modifier = Modifier.size(18.dp))
+                            Text(
+                                text = stringResource(R.string.smart_view_subs_ready),
+                                color = Color.White,
+                                style = MaterialTheme.typography.labelMedium
+                            )
+                        }
+                    }
+                }
+                GradientButton(
+                    text = stringResource(R.string.smart_view_open_settings),
+                    icon = Icons.Rounded.Cast,
+                    onClick = onOpenPhoneCast,
+                    modifier = Modifier.fillMaxWidth()
+                )
+                Text(
+                    text = stringResource(R.string.smart_view_settings_hint),
+                    style = MaterialTheme.typography.bodySmall,
+                    color = Color.White.copy(alpha = 0.78f)
+                )
+                androidx.compose.material3.HorizontalDivider(color = Color.White.copy(alpha = 0.14f))
+                Text(
+                    text = stringResource(R.string.smart_view_web_cast),
+                    style = MaterialTheme.typography.titleSmall,
+                    color = Color.White,
+                    fontWeight = FontWeight.Bold
+                )
+                Text(
+                    text = stringResource(R.string.smart_view_web_hint),
+                    style = MaterialTheme.typography.bodySmall,
+                    color = Color.White.copy(alpha = 0.78f)
+                )
+                if (webUrl == null) {
+                    GradientButton(
+                        text = stringResource(R.string.smart_view_web_start),
+                        icon = Icons.Rounded.Tv,
+                        onClick = onStartWeb,
+                        modifier = Modifier.fillMaxWidth()
+                    )
+                } else {
+                    Surface(
+                        shape = RoundedCornerShape(14.dp),
+                        color = Color.White.copy(alpha = 0.08f),
+                        border = BorderStroke(1.dp, themeColor.copy(alpha = 0.55f))
+                    ) {
+                        CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Ltr) {
+                            Text(
+                                text = webUrl,
+                                color = Color.White,
+                                style = MaterialTheme.typography.bodyMedium,
+                                fontWeight = FontWeight.Bold,
+                                modifier = Modifier.fillMaxWidth().padding(12.dp)
+                            )
+                        }
+                    }
+                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
+                        TextButton(
+                            onClick = {
+                                clipboard.setText(AnnotatedString(webUrl))
+                                Toast.makeText(context, R.string.copied, Toast.LENGTH_SHORT).show()
+                            },
+                            modifier = Modifier.weight(1f)
+                        ) {
+                            Icon(Icons.Rounded.ContentCopy, contentDescription = null, tint = Color.White, modifier = Modifier.size(16.dp))
+                            Spacer(Modifier.width(4.dp))
+                            Text(stringResource(R.string.copy_selected), color = Color.White)
+                        }
+                        TextButton(
+                            onClick = onStopWeb,
+                            modifier = Modifier.weight(1f)
+                        ) {
+                            Text(stringResource(R.string.smart_view_web_stop), color = Color(0xFFFCA5A5))
+                        }
+                    }
+                }
+            }
+        },
+        confirmButton = {
+            TextButton(onClick = onDismiss) {
+                Text(stringResource(R.string.watch_ok), color = Color.White, fontWeight = FontWeight.Bold)
+            }
         }
     )
 }

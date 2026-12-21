@@ -219,6 +219,7 @@ import com.famo2004.hampardeh.ui.components.GlassDropdownMenu
 import com.famo2004.hampardeh.ui.components.GradientButton
 import com.famo2004.hampardeh.ui.components.KeepScreenOnWhile
 import com.famo2004.hampardeh.ui.components.IconBadge
+import com.famo2004.hampardeh.ui.components.SubtitleDelayControl
 import com.famo2004.hampardeh.ui.components.wmtFieldColors
 import com.famo2004.hampardeh.ui.theme.brandGradient
 import com.famo2004.hampardeh.ui.theme.glassBorderColor
@@ -1139,7 +1140,8 @@ fun WatchScreen(vm: WatchViewModel, onLeave: () -> Unit) {
             onSetBg = vm::setSubtitleBg,
             onSetOpacity = vm::setSubtitleOpacity,
             onSetTextColor = vm::setSubtitleTextColor,
-            onSetBold = vm::setSubtitleBold
+            onSetBold = vm::setSubtitleBold,
+            onSetOffsetMs = vm::setSubtitleOffsetMs
         )
     }
     if (showUrlDialog) {
@@ -3415,7 +3417,8 @@ private fun SubtitleDialog(
     onSetBg: (Int) -> Unit,
     onSetOpacity: (Float) -> Unit,
     onSetTextColor: (Int) -> Unit,
-    onSetBold: (Boolean) -> Unit
+    onSetBold: (Boolean) -> Unit,
+    onSetOffsetMs: (Int) -> Unit
 ) {
     AlertDialog(
         onDismissRequest = onDismiss,
@@ -3490,6 +3493,10 @@ private fun SubtitleDialog(
                     text = stringResource(R.string.subtitle_add_help),
                     style = MaterialTheme.typography.labelSmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+                SubtitleDelayControl(
+                    offsetMs = ui.subtitleOffsetMs,
+                    onOffsetChange = onSetOffsetMs
                 )
                 HorizontalDivider()
                 Text(

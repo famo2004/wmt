@@ -135,6 +135,58 @@ function contrast(a, b) {
   assert.ok(recs.length > 0);
   assert.deepStrictEqual(global.WMTWebAI.matchLikedIds('Inception, Friends'), [1, 45]);
 
+  // ---- embedded-subs: MKV trailing Tracks via SeekHead + lowercase codecId ----
+  require('./embedded-subs.js');
+  const ES = global.WMEmbeddedSubs;
+  function ebmlEl(idBytes, body) {
+    const len = body.length;
+    let sz;
+    if (len < 127) sz = Buffer.from([0x80 | len]);
+    else if (len < 16383) sz = Buffer.from([0x40 | (len >> 8), len & 0xFF]);
+    else throw new Error('size too large for test helper');
+    return Buffer.concat([Buffer.from(idBytes), sz, body]);
+  }
+  const infoEl = ebmlEl([0x15, 0x49, 0xA9, 0x66], ebmlEl([0x2A, 0xD7, 0xB1], Buffer.from([0x0F, 0x42, 0x40])));
+  const trEntry = ebmlEl([0xAE], Buffer.concat([
+    ebmlEl([0xD7], Buffer.from([0x02])),
+    ebmlEl([0x83], Buffer.from([0x11])),
+    ebmlEl([0x86], Buffer.from('s_text/utf8', 'ascii')),
+    ebmlEl([0x22, 0xB5, 0x9C], Buffer.from('fas', 'ascii')),
+    ebmlEl([0x53, 0x6E], Buffer.from('Persian', 'utf8'))
+  ]));
+  const tracksEl = ebmlEl([0x16, 0x54, 0xAE, 0x6B], trEntry);
+  const subBytes = Buffer.from('سلام از داخل MKV', 'utf8');
+  const blkBody = Buffer.concat([Buffer.from([0x82, 0x05, 0xDC, 0x00]), subBytes]); // track 2, +1500ms, flags 0
+  const clusterEl = ebmlEl([0x1F, 0x43, 0xB6, 0x75], Buffer.concat([
+    ebmlEl([0xE7], Buffer.from([0x03, 0xE8])), // cluster tc = 1000ms
+    ebmlEl([0xA3], blkBody)
+  ]));
+  // Compute SeekHead size using fixed 4-byte SeekPosition values (so size is deterministic!)
+  function mkSeekHead(posInfo, posTracks) {
+    const pBuf = (v) => Buffer.from([(v >> 24) & 0xFF, (v >> 16) & 0xFF, (v >> 8) & 0xFF, v & 0xFF]);
+    const s1 = ebmlEl([0x4D, 0xBB], Buffer.concat([ebmlEl([0x53, 0xAB], Buffer.from([0x15, 0x49, 0xA9, 0x66])), ebmlEl([0x53, 0xAC], pBuf(posInfo))]));
+    const s2 = ebmlEl([0x4D, 0xBB], Buffer.concat([ebmlEl([0x53, 0xAB], Buffer.from([0x16, 0x54, 0xAE, 0x6B])), ebmlEl([0x53, 0xAC], pBuf(posTracks))]));
+    return ebmlEl([0x11, 0x4D, 0x9B, 0x74], Buffer.concat([s1, s2]));
+  }
+  const shDummy = mkSeekHead(0, 0);
+  const posInfo = shDummy.length + clusterEl.length;
+  const posTracks = posInfo + infoEl.length;
+  const shReal = mkSeekHead(posInfo, posTracks);
+  assert.strictEqual(shReal.length, shDummy.length);
+  const segBody = Buffer.concat([shReal, clusterEl, infoEl, tracksEl]);
+  const mkvBuf = Buffer.concat([
+    ebmlEl([0x1A, 0x45, 0xDF, 0xA3], Buffer.from([0x42, 0x86, 0x81, 0x01])),
+    ebmlEl([0x18, 0x53, 0x80, 0x67], segBody)
+  ]);
+  const exRes = await ES.extractFromBuffer(mkvBuf);
+  assert.ok(exRes && exRes.format === 'mkv');
+  assert.strictEqual(exRes.tracks.length, 1);
+  assert.strictEqual(exRes.tracks[0].codecId, 'S_TEXT/UTF8');
+  assert.strictEqual(exRes.tracks[0].isText, true);
+  assert.strictEqual(exRes.cuesByTrack[2].length, 1);
+  assert.strictEqual(exRes.cuesByTrack[2][0].start, 2500);
+  assert.strictEqual(exRes.cuesByTrack[2][0].text, 'سلام از داخل MKV');
+
   console.log('web heavy tests passed (' + bigCues.length + ' cues parsed in ' + parseMs + 'ms)');
 })().catch((e) => { console.error(e); process.exit(1); });
 // Shared core queue/sync tests are loaded below.

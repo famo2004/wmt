@@ -50,8 +50,11 @@ import com.famo2004.hampardeh.ui.music.MusicPlaybackService
 import com.famo2004.hampardeh.util.MusicQueue
 import com.famo2004.hampardeh.util.MusicQueueState
 import com.famo2004.hampardeh.util.MusicTrackModel
+import com.famo2004.hampardeh.util.SubtitleCue
+import com.famo2004.hampardeh.util.SubtitleParser
 import com.famo2004.hampardeh.util.SyncPolicy
 import com.famo2004.hampardeh.util.normalizeLyrics
+import kotlinx.coroutines.withContext
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
@@ -195,6 +198,7 @@ data class WatchUiState(
     val subtitleTextArgb: Int = 0xFFFFFFFF.toInt(),
     val subtitleBold: Boolean = false,
     val subtitleLineSpacing: Float = 1.35f,
+    val subtitleOffsetMs: Int = 0,
     val cueText: String = "",
     val jpegShare: Bitmap? = null,
     val jpegSenderName: String? = null,
@@ -240,7 +244,8 @@ class WatchViewModel(private val app: Application, val config: WatchConfig) {
             subtitleOpacity = prefs.getFloat("sub_opacity", 0.8f).coerceIn(0f, 1f),
             subtitleTextArgb = prefs.getInt("sub_text", 0xFFFFFFFF.toInt()),
             subtitleBold = prefs.getBoolean("sub_bold", false),
-            subtitleLineSpacing = prefs.getFloat("sub_line", 1.35f).coerceIn(0.9f, 2.5f)
+            subtitleLineSpacing = prefs.getFloat("sub_line", 1.35f).coerceIn(0.9f, 2.5f),
+            subtitleOffsetMs = prefs.getInt("sub_offset_ms", 0).coerceIn(-300_000, 300_000)
         )
     )
     val ui: StateFlow<WatchUiState> = _ui.asStateFlow()
@@ -301,6 +306,8 @@ class WatchViewModel(private val app: Application, val config: WatchConfig) {
     private var resumeApplied: Boolean = true
     private var lastProgressSaveAt = 0L
     private var externalSubtitle: ExternalSub? = null
+    @Volatile private var externalCues: List<SubtitleCue> = emptyList()
+    private val bufferedEmbeddedCues = ArrayList<SubtitleCue>(512)
     private var autoSelectedSubKey: String? = null
     private var lastLocalActionAt = 0L
     private var lastRemoteSeekAt = 0L
@@ -366,8 +373,28 @@ class WatchViewModel(private val app: Application, val config: WatchConfig) {
         }
 
         override fun onCues(cueGroup: CueGroup) {
+            if (externalCues.isNotEmpty() || _ui.value.subtitlesOff) return
             val text = cueGroup.cues.mapNotNull { it.text?.toString()?.trim() }.filter { it.isNotEmpty() }.joinToString("\n")
-            if (text != _ui.value.cueText) _ui.update { it.copy(cueText = text) }
+            val pos = player.currentPosition.coerceAtLeast(0L)
+            if (hasLoaded) {
+                val lastIdx = bufferedEmbeddedCues.lastIndex
+                if (lastIdx >= 0) {
+                    val prev = bufferedEmbeddedCues[lastIdx]
+                    if (pos > prev.startMs && prev.endMs > pos) {
+                        bufferedEmbeddedCues[lastIdx] = prev.copy(endMs = pos)
+                    }
+                }
+                if (text.isNotEmpty()) {
+                    if (bufferedEmbeddedCues.size >= 4000) bufferedEmbeddedCues.removeAt(0)
+                    bufferedEmbeddedCues.add(SubtitleCue(pos, pos + 4500L, text))
+                }
+            }
+            val off = _ui.value.subtitleOffsetMs
+            if (off == 0) {
+                if (text != _ui.value.cueText) _ui.update { it.copy(cueText = text) }
+            } else {
+                refreshCueText(pos)
+            }
         }
     }
 
@@ -957,7 +984,7 @@ class WatchViewModel(private val app: Application, val config: WatchConfig) {
     private fun buildMediaItem(uri: String): MediaItem {
         val builder = MediaItem.Builder().setUri(uri)
         val sub = externalSubtitle
-        if (sub != null) {
+        if (sub != null && externalCues.isEmpty()) {
             val config = MediaItem.SubtitleConfiguration.Builder(Uri.parse(sub.uri))
                 .setMimeType(sub.mime)
                 .setLanguage("und")
@@ -985,6 +1012,7 @@ class WatchViewModel(private val app: Application, val config: WatchConfig) {
             resumeTargetMs = 0L
             resumeApplied = true
         }
+        bufferedEmbeddedCues.clear()
         currentPlayUri = uri
         autoSelectedSubKey = null
         player.setMediaItem(buildMediaItem(uri))
@@ -1046,22 +1074,26 @@ class WatchViewModel(private val app: Application, val config: WatchConfig) {
         if (groupIndex !in groups.indices) return
         val g = groups[groupIndex]
         if (g.type != C.TRACK_TYPE_TEXT || g.length <= 0) return
+        externalCues = emptyList()
+        externalSubtitle = null
         player.trackSelectionParameters = player.trackSelectionParameters.buildUpon()
             .setTrackTypeDisabled(C.TRACK_TYPE_TEXT, false)
             .setOverrideForType(TrackSelectionOverride(g.mediaTrackGroup, 0))
             .build()
-        _ui.update { it.copy(subtitlesOff = false) }
+        _ui.update { it.copy(subtitlesOff = false, externalSubtitleName = null) }
     }
 
     fun enableSubtitlesAuto() {
         autoSelectedSubKey = null
+        externalCues = emptyList()
+        externalSubtitle = null
         player.trackSelectionParameters = player.trackSelectionParameters.buildUpon()
             .setTrackTypeDisabled(C.TRACK_TYPE_TEXT, false)
             .setSelectUndeterminedTextLanguage(true)
             .setPreferredTextLanguages("fa", "per", "fas", "en", "eng")
             .clearOverridesOfType(C.TRACK_TYPE_TEXT)
             .build()
-        _ui.update { it.copy(subtitlesOff = false) }
+        _ui.update { it.copy(subtitlesOff = false, externalSubtitleName = null) }
         updateSubtitleTracks(player.currentTracks)
     }
 
@@ -1075,21 +1107,51 @@ class WatchViewModel(private val app: Application, val config: WatchConfig) {
                 return
             }
         }
-        val readable = runCatching { app.contentResolver.openInputStream(uri)?.use { } != null }.getOrDefault(false)
-        if (!readable) {
-            Toast.makeText(app, R.string.subtitle_unsupported, Toast.LENGTH_LONG).show()
-            return
+        scope.launch {
+            val bytes = withContext(Dispatchers.IO) {
+                runCatching { app.contentResolver.openInputStream(uri)?.use { it.readBytes() } }.getOrNull()
+            }
+            if (bytes == null) {
+                Toast.makeText(app, R.string.subtitle_unsupported, Toast.LENGTH_LONG).show()
+                return@launch
+            }
+            val parsed = withContext(Dispatchers.Default) {
+                SubtitleParser.parse(SubtitleParser.decodeBytes(bytes))
+            }
+            externalSubtitle = ExternalSub(uri.toString(), mime, name)
+            if (parsed.isNotEmpty()) {
+                externalCues = parsed
+                player.trackSelectionParameters = player.trackSelectionParameters.buildUpon()
+                    .setTrackTypeDisabled(C.TRACK_TYPE_TEXT, true)
+                    .build()
+                _ui.update { it.copy(externalSubtitleName = name, subtitlesOff = false) }
+                refreshCueText(player.currentPosition.coerceAtLeast(0L))
+            } else {
+                externalCues = emptyList()
+                _ui.update { it.copy(externalSubtitleName = name, subtitlesOff = false) }
+                reloadCurrentMedia(enableSubtitles = true)
+            }
         }
-        externalSubtitle = ExternalSub(uri.toString(), mime, name)
-        _ui.update { it.copy(externalSubtitleName = name, subtitlesOff = false) }
-        reloadCurrentMedia(enableSubtitles = true)
     }
 
     fun removeExternalSubtitle() {
-        if (externalSubtitle == null) return
+        if (externalSubtitle == null && externalCues.isEmpty()) return
+        val hadLoadedCues = externalCues.isNotEmpty()
         externalSubtitle = null
-        _ui.update { it.copy(externalSubtitleName = null) }
-        reloadCurrentMedia(enableSubtitles = false)
+        externalCues = emptyList()
+        _ui.update { it.copy(externalSubtitleName = null, cueText = "") }
+        if (hadLoadedCues) {
+            autoSelectedSubKey = null
+            player.trackSelectionParameters = player.trackSelectionParameters.buildUpon()
+                .setTrackTypeDisabled(C.TRACK_TYPE_TEXT, false)
+                .setSelectUndeterminedTextLanguage(true)
+                .setPreferredTextLanguages("fa", "per", "fas", "en", "eng")
+                .clearOverridesOfType(C.TRACK_TYPE_TEXT)
+                .build()
+            updateSubtitleTracks(player.currentTracks)
+        } else {
+            reloadCurrentMedia(enableSubtitles = false)
+        }
     }
 
     private fun reloadCurrentMedia(enableSubtitles: Boolean) {
@@ -1882,6 +1944,23 @@ class WatchViewModel(private val app: Application, val config: WatchConfig) {
         }
     }
 
+    private fun refreshCueText(posMs: Long) {
+        if (closed || !hasLoaded) return
+        val cur = _ui.value
+        if (cur.subtitlesOff) {
+            if (cur.cueText.isNotEmpty()) _ui.update { it.copy(cueText = "") }
+            return
+        }
+        val cues = externalCues
+        val off = cur.subtitleOffsetMs.toLong()
+        val next = when {
+            cues.isNotEmpty() -> SubtitleParser.findTextAt(cues, posMs + off)
+            off != 0L && bufferedEmbeddedCues.isNotEmpty() -> SubtitleParser.findTextAt(bufferedEmbeddedCues, posMs + off)
+            else -> return
+        }
+        if (next != cur.cueText) _ui.update { it.copy(cueText = next) }
+    }
+
     private fun updateSnapshot() {
         if (closed) return
         val state = player.playbackState
@@ -1890,6 +1969,7 @@ class WatchViewModel(private val app: Application, val config: WatchConfig) {
         val pos = if (hasLoaded) player.currentPosition.coerceAtLeast(0L) else 0L
         val buffering = hasLoaded && (state == Player.STATE_BUFFERING || (state == Player.STATE_IDLE && player.playWhenReady))
         val playing = hasLoaded && player.playWhenReady && !ended
+        refreshCueText(pos)
         _ui.update {
             it.copy(
                 isPlaying = playing,
@@ -2395,6 +2475,13 @@ class WatchViewModel(private val app: Application, val config: WatchConfig) {
         val v = value.coerceIn(0.9f, 2.5f)
         prefs.edit().putFloat("sub_line", v).apply()
         _ui.update { it.copy(subtitleLineSpacing = v) }
+    }
+
+    fun setSubtitleOffsetMs(offsetMs: Int) {
+        val clamped = offsetMs.coerceIn(-300_000, 300_000)
+        prefs.edit().putInt("sub_offset_ms", clamped).apply()
+        _ui.update { it.copy(subtitleOffsetMs = clamped) }
+        refreshCueText(player.currentPosition.coerceAtLeast(0L))
     }
 
     fun close() {

@@ -10,7 +10,7 @@
 <link rel="manifest" href="manifest.webmanifest">
 <link rel="icon" href="assets/icon-192.png">
 <link rel="apple-touch-icon" href="assets/icon-192.png">
-<link rel="stylesheet" href="style.css?v=22">
+<link rel="stylesheet" href="style.css?v=23">
 </head>
 <body>
 <div id="toast" class="toast hidden"></div>
@@ -318,8 +318,23 @@
       <option value="rgba(180,83,9,1)">زرد</option>
       <option value="rgba(29,78,216,1)">آبی</option>
     </select>
-    <label class="field-label" for="sub-offset">جابجایی زمان زیرنویس: <span id="sub-offset-val">0</span> میلی‌ثانیه</label>
-    <input id="sub-offset" class="slider" type="range" min="-1000" max="1000" step="50" value="0">
+    <label class="field-label" for="sub-offset-input">جابجایی زمان زیرنویس: <span id="sub-offset-val">0 ثانیه</span></label>
+    <div class="sub-offset-box">
+      <div class="sub-offset-row">
+        <input id="sub-offset-input" class="input" type="text" inputmode="decimal" dir="ltr" placeholder="مثلاً -2.5 یا 3" value="0">
+        <span class="muted small">ثانیه</span>
+      </div>
+      <div class="sub-nudge-row">
+        <button type="button" class="sub-nudge-btn" data-sub-delta="-5000">-5s</button>
+        <button type="button" class="sub-nudge-btn" data-sub-delta="-1000">-1s</button>
+        <button type="button" class="sub-nudge-btn" data-sub-delta="-500">-0.5s</button>
+        <button type="button" class="sub-nudge-btn reset" data-sub-delta="0">0</button>
+        <button type="button" class="sub-nudge-btn" data-sub-delta="500">+0.5s</button>
+        <button type="button" class="sub-nudge-btn" data-sub-delta="1000">+1s</button>
+        <button type="button" class="sub-nudge-btn" data-sub-delta="5000">+5s</button>
+      </div>
+      <input id="sub-offset" class="slider" type="range" min="-60000" max="60000" step="100" value="0">
+    </div>
     <label class="field-label" for="sub-opacity">شفافیت پس‌زمینه: <span id="sub-opacity-val">80</span>٪</label>
     <input id="sub-opacity" class="slider" type="range" min="0" max="100" value="80">
     <label class="field-label" for="sub-color">رنگ متن</label>
@@ -370,9 +385,9 @@
 
 <input id="music-copy-input" type="file" accept="audio/*" class="hidden">
 <script src="subtitles.js?v=2"></script>
-<script src="embedded-subs.js?v=1"></script>
+<script src="embedded-subs.js?v=2"></script>
 <script src="core.js?v=1"></script>
 <script src="room.js?v=10"></script>
-<script src="app.js?v=18"></script>
+<script src="app.js?v=19"></script>
 </body>
 </html>

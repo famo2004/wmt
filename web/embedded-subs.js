@@ -4,7 +4,7 @@
 (function (root) {
   'use strict';
 
-  const TEXT_CODECS = new Set(['S_TEXT/UTF8', 'S_TEXT/ASS', 'S_TEXT/SSA', 'S_TEXT/WEBVTT']);
+  const TEXT_CODECS = new Set(['S_TEXT/UTF8', 'S_TEXT/ASCII', 'S_TEXT/SRT', 'S_TEXT/ASS', 'S_TEXT/SSA', 'S_TEXT/WEBVTT']);
   const BITMAP_CODECS = new Set(['S_VOBSUB', 'S_HDMV/PGS', 'S_DVBSUB', 'S_IMAGE/BMP']);
   const DEFAULT_CUE_DURATION_MS = 4000;
 
@@ -66,7 +66,8 @@
   function cleanTextPayload(codecId, bytes) {
     let s = decodeUtf8(bytes).replace(/^\uFEFF/, '').replace(/\0+$/g, '').replace(/\r\n?/g, '\n').trim();
     if (!s) return '';
-    if (codecId === 'S_TEXT/ASS' || codecId === 'S_TEXT/SSA') return cleanAssText(s);
+    const cid = String(codecId || '').trim().toUpperCase();
+    if (cid === 'S_TEXT/ASS' || cid === 'S_TEXT/SSA') return cleanAssText(s);
     return s
       .replace(/\{\\[^}]*\}/g, '')
       .replace(/<\s*br\s*\/?>/gi, '\n')
@@ -321,6 +322,31 @@
     return { timecodeScale };
   }
 
+  function parseMkvSeekHead(bytes, start, end) {
+    const out = [];
+    let pos = start;
+    while (pos < end) {
+      const id = readVintId(bytes, pos); if (!id) break; pos += id.len;
+      const sz = readVintSize(bytes, pos); if (!sz || sz.val < 0) break; pos += sz.len;
+      const elEnd = Math.min(end, pos + sz.val);
+      if (id.val === 0x4DBB) {
+        let p2 = pos;
+        let seekId = 0, seekPos = -1;
+        while (p2 < elEnd) {
+          const i2 = readVintId(bytes, p2); if (!i2) break; p2 += i2.len;
+          const s2 = readVintSize(bytes, p2); if (!s2 || s2.val < 0) break; p2 += s2.len;
+          const e2 = Math.min(elEnd, p2 + s2.val);
+          if (i2.val === 0x53AB && s2.val > 0 && s2.val <= 4) seekId = readUintBE(bytes, p2, s2.val);
+          else if (i2.val === 0x53AC && s2.val > 0 && s2.val <= 8) seekPos = readUintBE(bytes, p2, s2.val);
+          p2 = e2;
+        }
+        if (seekId > 0 && seekPos >= 0) out.push({ id: seekId, pos: seekPos });
+      }
+      pos = elEnd;
+    }
+    return out;
+  }
+
   function parseMkvTracks(bytes, start, end) {
     const out = [];
     let pos = start;
@@ -330,9 +356,11 @@
       const elEnd = Math.min(end, pos + sz.val);
       if (id.val === 0xAE) {
         const tr = parseMkvTrackEntry(bytes, pos, elEnd);
+        const cid = String(tr.codecId || '').trim().toUpperCase();
+        tr.codecId = cid;
         if (tr.trackType === 0x11 && tr.trackNumber > 0) {
-          tr.isText = TEXT_CODECS.has(tr.codecId);
-          tr.isBitmap = BITMAP_CODECS.has(tr.codecId);
+          tr.isText = TEXT_CODECS.has(cid);
+          tr.isBitmap = BITMAP_CODECS.has(cid);
           tr.label = tr.name || tr.language || tr.codecId || ('Track ' + tr.trackNumber);
           out.push(tr);
         }
@@ -394,11 +422,13 @@
     const segDataStart = pos + segId.len + segSz.len;
     const segEnd = segSz.val >= 0 ? Math.min(reader.size, segDataStart + segSz.val) : reader.size;
 
-    // 2. Scan top-level Segment children for Info + Tracks + first Cluster position
+    // 2. Scan top-level Segment children for Info + Tracks + SeekHead + first Cluster position
     let timecodeScale = 1000000;
+    let infoFound = false;
     let tracks = [];
     let firstClusterPos = -1;
     let scanPos = segDataStart;
+    const seekEntries = [];
 
     // Limit header search hops to stay fast
     for (let step = 0; step < 256 && scanPos < segEnd; step++) {
@@ -416,14 +446,45 @@
       }
       if (sz.val < 0) break;
       const nextPos = Math.min(segEnd, dataStart + sz.val);
-      if (id.val === 0x1549A966 && sz.val <= 256 * 1024) {
+      if (id.val === 0x114D9B74 && sz.val <= 256 * 1024) {
+        const shBytes = await buf.readBytes(dataStart, sz.val);
+        const list = parseMkvSeekHead(shBytes, 0, shBytes.length);
+        for (const it of list) seekEntries.push(it);
+      } else if (id.val === 0x1549A966 && sz.val <= 256 * 1024) {
         const infoBytes = await buf.readBytes(dataStart, sz.val);
         timecodeScale = parseMkvInfo(infoBytes, 0, infoBytes.length).timecodeScale;
+        infoFound = true;
       } else if (id.val === 0x1654AE6B && sz.val <= 4 * 1024 * 1024) {
         const trBytes = await buf.readBytes(dataStart, sz.val);
         tracks = parseMkvTracks(trBytes, 0, trBytes.length);
       }
       scanPos = nextPos;
+    }
+
+    // Fallback: follow SeekHead pointers if Tracks or Info were written at the end of the file after Clusters
+    if ((!tracks.length || !infoFound) && seekEntries.length) {
+      for (const se of seekEntries) {
+        if (isCancelled()) return null;
+        if (se.id !== 0x1654AE6B && se.id !== 0x1549A966) continue;
+        if (se.id === 0x1654AE6B && tracks.length) continue;
+        if (se.id === 0x1549A966 && infoFound) continue;
+        const absPos = segDataStart + se.pos;
+        if (absPos < segDataStart || absPos >= segEnd) continue;
+        const hdr = await reader.read(absPos, 16);
+        if (hdr.length < 4) continue;
+        const id = readVintId(hdr, 0);
+        const sz = id ? readVintSize(hdr, id.len) : null;
+        if (!id || !sz || sz.val <= 0) continue;
+        const dStart = absPos + id.len + sz.len;
+        if (id.val === 0x1549A966 && sz.val <= 256 * 1024) {
+          const infoBytes = await reader.read(dStart, sz.val);
+          timecodeScale = parseMkvInfo(infoBytes, 0, infoBytes.length).timecodeScale;
+          infoFound = true;
+        } else if (id.val === 0x1654AE6B && sz.val <= 4 * 1024 * 1024) {
+          const trBytes = await reader.read(dStart, sz.val);
+          tracks = parseMkvTracks(trBytes, 0, trBytes.length);
+        }
+      }
     }
 
     if (!tracks.length) {
@@ -890,7 +951,7 @@
   }
 
   async function extractFromUrl(url, opts) {
-    if (!url || !/^https?:\/\//i.test(url)) return null;
+    if (!url || !/^(https?:\/\/|\/)/i.test(url)) return null;
     const reader = await makeUrlReader(url);
     if (!reader) return null;
     return await extractFromReader(reader, opts);

@@ -453,4 +453,20 @@
     <string name="track_saved">مشخصات ذخیره شد</string>
     <string name="music_room_add_hint">افزودن یا جایگزینی آهنگ</string>
     <string name="search_hint">جستجو...</string>
+    <string name="subtitle_delay">جابجایی زمان زیرنویس</string>
+    <string name="subtitle_delay_hint">ثانیه (مثلاً -2.5 یا 3)</string>
+    <string name="subtitle_delay_sec">ثانیه</string>
+    <string name="subtitle_delay_earlier">جلوتر</string>
+    <string name="subtitle_delay_later">عقب‌تر</string>
+    <string name="smart_view_title">اتصال به تلویزیون (Smart View)</string>
+    <string name="smart_view_display_connected">تلویزیون متصل است — فیلم و زیرنویس روی تلویزیون پخش می‌شوند</string>
+    <string name="smart_view_open_settings">باز کردن Smart View / Cast گوشی</string>
+    <string name="smart_view_settings_hint">از طریق Smart View یا کابل به تلویزیون وصل شو تا فیلم همراه با زیرنویس خودکار روی تلویزیون نمایش داده شود.</string>
+    <string name="smart_view_web_cast">پخش در مرورگر تلویزیون (با زیرنویس)</string>
+    <string name="smart_view_web_start">ساخت لینک تلویزیون</string>
+    <string name="smart_view_web_stop">توقف لینک تلویزیون</string>
+    <string name="smart_view_web_hint">این آدرس را در مرورگر تلویزیون (روی همین وای‌فای) باز کن؛ زیرنویس داخلی و جداگانه با تنظیم دیلی روی تلویزیون می‌آید.</string>
+    <string name="smart_view_subs_ready">زیرنویس فعال روی تلویزیون هم نمایش داده می‌شود</string>
+    <string name="smart_view_tv_playing">در حال پخش روی تلویزیون — کنترل از همین‌جا</string>
+    <string name="copied">کپی شد</string>
 </resources>

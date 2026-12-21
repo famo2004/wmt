@@ -108,7 +108,7 @@ private fun glassScheme(
     surface = surface,
     onSurface = Color.White,
     surfaceVariant = surfaceVariant,
-    onSurfaceVariant = Color.Black,
+    onSurfaceVariant = Color(0xFFECEAF5),
     outline = primary,
     outlineVariant = primary.copy(alpha = 0.55f),
     error = Color(0xFFFF6B81),

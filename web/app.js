@@ -290,8 +290,8 @@
     applyActiveSubtitle();
     updateTimes();
     applyPendingVideoResume();
-    if (!isMusicRoom() && state.source && state.source.url && !state.localCopyFile && /^https?:\/\//i.test(state.source.url) && !state.extractedSubs) {
-      const scanUrl = state.triedProxy ? ('/api/proxy?url=' + encodeURIComponent(state.source.url)) : state.source.url;
+    if (!isMusicRoom() && state.source && state.source.url && !state.localCopyFile && /^(https?:\/\/|\/)/i.test(state.source.url) && !state.extractedSubs) {
+      const scanUrl = state.triedProxy && /^https?:\/\//i.test(state.source.url) ? ('/api/proxy?url=' + encodeURIComponent(state.source.url)) : state.source.url;
       startEmbeddedSubExtraction(null, scanUrl);
     }
   });
@@ -364,7 +364,7 @@
     state.selectedExtractedTrack = -1;
     if (isMusicRoom() || !window.WMEmbeddedSubs) return;
     const isHls = url && /\.m3u8(\?|$)/i.test(url);
-    if (!file && (!url || isHls || !/^https?:\/\//i.test(url))) return;
+    if (!file && (!url || isHls || !/^(https?:\/\/|\/)/i.test(url))) return;
     const ctrl = typeof AbortController === 'function' ? new AbortController() : null;
     state.extractAbort = ctrl;
     state.extractedSubs = { format: '', tracks: [], cuesByTrack: {}, scanning: true, done: false, progress: 0, count: 0 };
@@ -389,6 +389,7 @@
           progress: 0,
           count: 0
         };
+        applyActiveSubtitle();
         refreshDialog();
       },
       onProgress: (info) => {
@@ -406,10 +407,21 @@
         refreshDialog();
       }
     };
-    const promise = file
-      ? window.WMEmbeddedSubs.extractFromFile(file, opts)
-      : window.WMEmbeddedSubs.extractFromUrl(url, opts);
-    Promise.resolve(promise).then((res) => {
+    const runExtract = async () => {
+      if (file) return await window.WMEmbeddedSubs.extractFromFile(file, opts);
+      let res = null;
+      try { res = await window.WMEmbeddedSubs.extractFromUrl(url, opts); } catch (_) { res = null; }
+      if ((!res || !(res.tracks && res.tracks.length)) && /^https?:\/\//i.test(url) && !/^\/api\/proxy\?/i.test(url) && typeof location !== 'undefined' && location.protocol && location.protocol.startsWith('http')) {
+        if (state.extractAbort !== ctrl) return null;
+        try {
+          const proxied = '/api/proxy?url=' + encodeURIComponent(url);
+          const r2 = await window.WMEmbeddedSubs.extractFromUrl(proxied, opts);
+          if (r2) res = r2;
+        } catch (_) {}
+      }
+      return res;
+    };
+    Promise.resolve(runExtract()).then((res) => {
       if (state.extractAbort !== ctrl) return;
       if (res && !res.cancelled) {
         state.extractedSubs = {
@@ -426,7 +438,7 @@
         state.extractedSubs = { format: '', tracks: [], cuesByTrack: {}, scanning: false, done: true, progress: 1, count: 0 };
       }
       state.extractAbort = null;
-      updateSubtitleOverlay();
+      applyActiveSubtitle();
       refreshDialog();
     }).catch(() => {
       if (state.extractAbort !== ctrl) return;
@@ -461,7 +473,7 @@
       const list = embeddedSubtitleTracks();
       const target = (!state.externalSub && !state.subtitlesOff) ? pickPreferredEmbeddedTrack(list) : -1;
       for (const item of list) {
-        item.track.mode = (item.index === target) ? 'showing' : 'disabled';
+        item.track.mode = (item.index === target) ? 'hidden' : 'disabled';
       }
       if (hls && Array.isArray(hls.subtitleTracks) && hls.subtitleTracks.length > 0) {
         if (!state.externalSub && !state.subtitlesOff) {
@@ -547,6 +559,7 @@
     state.videoResumeDone = true;
     state.selectedEmbeddedTrack = -1;
     state.selectedExtractedTrack = -1;
+    state.subtitlesOff = false;
     state.triedProxy = false;
     stopEmbeddedSubExtraction();
     destroyHls();
@@ -577,8 +590,12 @@
     } else {
       video.src = playUrl;
       video.load();
-      if (!isMusicRoom() && (localUrl || /^blob:/i.test(url)) && state.localCopyFile) {
-        startEmbeddedSubExtraction(state.localCopyFile, '');
+      if (!isMusicRoom()) {
+        if (state.localCopyFile) {
+          startEmbeddedSubExtraction(state.localCopyFile, '');
+        } else if (/^(https?:\/\/|\/)/i.test(playUrl)) {
+          startEmbeddedSubExtraction(null, playUrl);
+        }
       }
     }
     if (video.readyState >= 1) seekVideo(0);
@@ -1643,9 +1660,10 @@
     updateControls();
   }
   function skipBy(delta) { if (state.loaded) seekTo(currentPosMs() + delta); }
-  function setUrlSource(raw) {
+  function setUrlSource(raw, opts) {
     const url = String(raw || '').trim();
     if (!/^https?:\/\//i.test(url)) return false;
+    if (!(opts && opts.keepLocalFile)) state.localCopyFile = null;
     const title = url.split('?')[0].replace(/\/+$/, '').split('/').pop() || url;
     const src = { kind: 'url', url, title };
     applySource({ ...src, _autoPlay: true });
@@ -1739,14 +1757,25 @@
       try {
         const tracks = video.textTracks;
         if (tracks && !state.externalSub) {
+          const targetSec = Math.max(0, (Number(video.currentTime) || 0) + (Number(state.subOffset) || 0) / 1000);
           for (let i = 0; i < tracks.length; i++) {
             const t = tracks[i];
             if (t.kind !== 'subtitles' && t.kind !== 'captions') continue;
-            if (t.mode !== 'showing' || !t.activeCues) continue;
-            for (let j = 0; j < t.activeCues.length; j++) {
-              const c = t.activeCues[j];
-              const txt = String(c.text || '').replace(/<[^>]+>/g, '').trim();
-              if (txt) texts.push(txt);
+            if (t.mode !== 'showing' && t.mode !== 'hidden') continue;
+            if (t.cues && t.cues.length) {
+              for (let j = 0; j < t.cues.length; j++) {
+                const c = t.cues[j];
+                if (c.startTime <= targetSec && c.endTime >= targetSec) {
+                  const txt = String(c.text || '').replace(/<[^>]+>/g, '').trim();
+                  if (txt) texts.push(txt);
+                }
+              }
+            } else if (t.activeCues) {
+              for (let j = 0; j < t.activeCues.length; j++) {
+                const c = t.activeCues[j];
+                const txt = String(c.text || '').replace(/<[^>]+>/g, '').trim();
+                if (txt) texts.push(txt);
+              }
             }
           }
         }
@@ -2225,7 +2254,8 @@
         status.textContent = 'در حال آپلود... ' + pct + '%';
       });
       status.textContent = 'لینک آماده شد: ' + link;
-      setUrlSource(link);
+      state.localCopyFile = file;
+      setUrlSource(link, { keepLocalFile: true });
       toast('آپلود تمام شد و لینک به عنوان فیلم اتاق تنظیم شد.');
     } catch (e) {
       status.textContent = 'آپلود نشد. از لینک مستقیم یا حالت «هر دو فیلم را داریم» استفاده کن.';
@@ -2278,7 +2308,7 @@
       embedded.forEach((item, n) => {
         const t = item.track;
         const label = (t.label && String(t.label).trim()) || (t.language && String(t.language).trim()) || ('زیرنویس ' + (n + 1));
-        mkBtn(label, !state.subtitlesOff && !state.externalSub && exTracks.length === 0 && t.mode === 'showing', () => {
+        mkBtn(label, !state.subtitlesOff && !state.externalSub && exTracks.length === 0 && (t.mode === 'showing' || t.mode === 'hidden'), () => {
           state.externalSub = null;
           state.subtitlesOff = false;
           state.selectedEmbeddedTrack = item.index;
@@ -2312,7 +2342,31 @@
     const alpha = Math.max(0, Math.min(1, baseA * state.subOpacity));
     return 'rgba(' + m[1] + ',' + m[2] + ',' + m[3] + ',' + alpha.toFixed(3) + ')';
   }
-  function applySubSettings() {
+  function formatOffsetLabel(ms) {
+    const n = Math.round(Number(ms) || 0);
+    if (!n) return '0 ثانیه';
+    const sec = (n / 1000).toFixed(Math.abs(n) % 1000 === 0 ? 0 : 1).replace(/\.0$/, '');
+    return (n > 0 ? '+' : '') + sec + ' ثانیه' + (n > 0 ? ' (جلوتر)' : ' (عقب‌تر)');
+  }
+  function parseOffsetSecToMs(raw) {
+    const digits = String(raw || '').trim()
+      .replace(/[۰-۹]/g, ch => String(ch.charCodeAt(0) - 0x06F0))
+      .replace(/[٠-٩]/g, ch => String(ch.charCodeAt(0) - 0x0660))
+      .replace(/[−–—]/g, '-')
+      .replace(/[,٫،/]/g, '.');
+    if (!digits || digits === '-' || digits === '+') return null;
+    const sec = Number(digits);
+    if (!Number.isFinite(sec)) return null;
+    return Math.max(-300000, Math.min(300000, Math.round(sec * 1000)));
+  }
+  function setSubOffsetMs(ms, skipInputSync) {
+    const clamped = Math.max(-300000, Math.min(300000, Math.round(Number(ms) || 0)));
+    state.subOffset = clamped;
+    localStorage.setItem('wmt_sub_offset', String(clamped));
+    applySubSettings(skipInputSync);
+    updateSubtitleOverlay();
+  }
+  function applySubSettings(skipInputSync) {
     document.documentElement.style.setProperty('--cue-size', state.subSize + 'px');
     document.documentElement.style.setProperty('--cue-bg', cueBackground());
     document.documentElement.style.setProperty('--cue-color', state.subColor);
@@ -2324,7 +2378,13 @@
     $('sub-opacity-val').textContent = String(Math.round(state.subOpacity * 100));
     $('sub-color').value = state.subColor;
     $('sub-bold').checked = !!state.subBold;
-    if ($('sub-offset')) { $('sub-offset').value = String(state.subOffset || 0); $('sub-offset-val').textContent = String(state.subOffset || 0); }
+    const offMs = Math.round(Number(state.subOffset) || 0);
+    if ($('sub-offset')) $('sub-offset').value = String(Math.max(-60000, Math.min(60000, offMs)));
+    if ($('sub-offset-val')) $('sub-offset-val').textContent = formatOffsetLabel(offMs);
+    if ($('sub-offset-input') && !skipInputSync && document.activeElement !== $('sub-offset-input')) {
+      const s = (offMs / 1000).toFixed(offMs % 1000 === 0 ? 0 : 2).replace(/0+$/, '').replace(/\.$/, '');
+      $('sub-offset-input').value = s || '0';
+    }
   }
 
   // ---------------------------------------------------------------- events
@@ -2641,6 +2701,26 @@
     state.subBold = !!e.target.checked;
     localStorage.setItem('wmt_sub_bold', state.subBold ? '1' : '0');
     applySubSettings();
+  });
+  if ($('sub-offset')) {
+    $('sub-offset').addEventListener('input', (e) => setSubOffsetMs(Number(e.target.value) || 0, false));
+  }
+  if ($('sub-offset-input')) {
+    $('sub-offset-input').addEventListener('input', (e) => {
+      const ms = parseOffsetSecToMs(e.target.value);
+      if (ms != null) setSubOffsetMs(ms, true);
+    });
+    $('sub-offset-input').addEventListener('change', (e) => {
+      const ms = parseOffsetSecToMs(e.target.value);
+      setSubOffsetMs(ms != null ? ms : 0, false);
+    });
+  }
+  document.querySelectorAll('#dialog-subs .sub-nudge-btn').forEach((btn) => {
+    btn.addEventListener('click', () => {
+      const d = Number(btn.dataset.subDelta || 0);
+      if (d === 0) setSubOffsetMs(0, false);
+      else setSubOffsetMs((Number(state.subOffset) || 0) + d, false);
+    });
   });
   $('btn-play').addEventListener('click', togglePlay);
   $('btn-back10').addEventListener('click', () => skipBy(-10000));

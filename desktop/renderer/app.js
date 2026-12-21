@@ -339,7 +339,7 @@
           const t = tracks[i];
           if (t.kind === 'subtitles' || t.kind === 'captions') {
             const showEmbedded = !state.externalSub && !state.subtitlesOff;
-            t.mode = showEmbedded ? 'showing' : 'disabled';
+            t.mode = showEmbedded ? 'hidden' : 'disabled';
           }
         }
       }
@@ -1679,14 +1679,25 @@
       try {
         const tracks = video.textTracks;
         if (tracks && !state.externalSub) {
+          const targetSec = Math.max(0, (Number(video.currentTime) || 0) + (Number(state.subOffset) || 0) / 1000);
           for (let i = 0; i < tracks.length; i++) {
             const t = tracks[i];
             if (t.kind !== 'subtitles' && t.kind !== 'captions') continue;
-            if (t.mode !== 'showing' || !t.activeCues) continue;
-            for (let j = 0; j < t.activeCues.length; j++) {
-              const c = t.activeCues[j];
-              const txt = String(c.text || '').replace(/<[^>]+>/g, '').trim();
-              if (txt) texts.push(txt);
+            if (t.mode !== 'showing' && t.mode !== 'hidden') continue;
+            if (t.cues && t.cues.length) {
+              for (let j = 0; j < t.cues.length; j++) {
+                const c = t.cues[j];
+                if (c.startTime <= targetSec && c.endTime >= targetSec) {
+                  const txt = String(c.text || '').replace(/<[^>]+>/g, '').trim();
+                  if (txt) texts.push(txt);
+                }
+              }
+            } else if (t.activeCues) {
+              for (let j = 0; j < t.activeCues.length; j++) {
+                const c = t.activeCues[j];
+                const txt = String(c.text || '').replace(/<[^>]+>/g, '').trim();
+                if (txt) texts.push(txt);
+              }
             }
           }
         }
@@ -2500,7 +2511,31 @@
     const alpha = Math.max(0, Math.min(1, baseA * state.subOpacity));
     return 'rgba(' + m[1] + ',' + m[2] + ',' + m[3] + ',' + alpha.toFixed(3) + ')';
   }
-  function applySubSettings() {
+  function formatOffsetLabel(ms) {
+    const n = Math.round(Number(ms) || 0);
+    if (!n) return '0 ثانیه';
+    const sec = (n / 1000).toFixed(Math.abs(n) % 1000 === 0 ? 0 : 1).replace(/\.0$/, '');
+    return (n > 0 ? '+' : '') + sec + ' ثانیه' + (n > 0 ? ' (جلوتر)' : ' (عقب‌تر)');
+  }
+  function parseOffsetSecToMs(raw) {
+    const digits = String(raw || '').trim()
+      .replace(/[۰-۹]/g, ch => String(ch.charCodeAt(0) - 0x06F0))
+      .replace(/[٠-٩]/g, ch => String(ch.charCodeAt(0) - 0x0660))
+      .replace(/[−–—]/g, '-')
+      .replace(/[,٫،/]/g, '.');
+    if (!digits || digits === '-' || digits === '+') return null;
+    const sec = Number(digits);
+    if (!Number.isFinite(sec)) return null;
+    return Math.max(-300000, Math.min(300000, Math.round(sec * 1000)));
+  }
+  function setSubOffsetMs(ms, skipInputSync) {
+    const clamped = Math.max(-300000, Math.min(300000, Math.round(Number(ms) || 0)));
+    state.subOffset = clamped;
+    localStorage.setItem('wmt_sub_offset', String(clamped));
+    applySubSettings(skipInputSync);
+    updateSubtitleOverlay();
+  }
+  function applySubSettings(skipInputSync) {
     document.documentElement.style.setProperty('--cue-size', state.subSize + 'px');
     document.documentElement.style.setProperty('--cue-bg', cueBackground());
     document.documentElement.style.setProperty('--cue-color', state.subColor);
@@ -2512,6 +2547,13 @@
     if ($('sub-opacity-val')) $('sub-opacity-val').textContent = String(Math.round(state.subOpacity * 100));
     if ($('sub-color')) $('sub-color').value = state.subColor;
     if ($('sub-bold')) $('sub-bold').checked = !!state.subBold;
+    const offMs = Math.round(Number(state.subOffset) || 0);
+    if ($('sub-offset')) $('sub-offset').value = String(Math.max(-60000, Math.min(60000, offMs)));
+    if ($('sub-offset-val')) $('sub-offset-val').textContent = formatOffsetLabel(offMs);
+    if ($('sub-offset-input') && !skipInputSync && document.activeElement !== $('sub-offset-input')) {
+      const s = (offMs / 1000).toFixed(offMs % 1000 === 0 ? 0 : 2).replace(/0+$/, '').replace(/\.$/, '');
+      $('sub-offset-input').value = s || '0';
+    }
   }
   if ($('sub-size')) $('sub-size').addEventListener('input', (e) => {
     state.subSize = Number(e.target.value) || 20;
@@ -2537,6 +2579,26 @@
     state.subBold = !!e.target.checked;
     localStorage.setItem('wmt_sub_bold', state.subBold ? '1' : '0');
     applySubSettings();
+  });
+  if ($('sub-offset')) {
+    $('sub-offset').addEventListener('input', (e) => setSubOffsetMs(Number(e.target.value) || 0, false));
+  }
+  if ($('sub-offset-input')) {
+    $('sub-offset-input').addEventListener('input', (e) => {
+      const ms = parseOffsetSecToMs(e.target.value);
+      if (ms != null) setSubOffsetMs(ms, true);
+    });
+    $('sub-offset-input').addEventListener('change', (e) => {
+      const ms = parseOffsetSecToMs(e.target.value);
+      setSubOffsetMs(ms != null ? ms : 0, false);
+    });
+  }
+  document.querySelectorAll('#dialog-subs .sub-nudge-btn').forEach((btn) => {
+    btn.addEventListener('click', () => {
+      const d = Number(btn.dataset.subDelta || 0);
+      if (d === 0) setSubOffsetMs(0, false);
+      else setSubOffsetMs((Number(state.subOffset) || 0) + d, false);
+    });
   });
   applySubSettings();
   renderRecent();

@@ -394,12 +394,58 @@ body { background: var(--bg) !important; color: var(--on-surface) !important; }
 .logo-img { width: 38px !important; height: 38px !important; border-radius: 0 !important; box-shadow: none !important; object-fit: contain; }
 .empty-logo-img { width: 64px !important; height: 64px !important; border-radius: 0 !important; box-shadow: none !important; object-fit: contain; }
 .card, .modal-box, .panel { background: var(--card) !important; backdrop-filter: blur(22px) saturate(135%); -webkit-backdrop-filter: blur(22px) saturate(135%); border: 1.2px solid var(--border) !important; border-radius: 24px !important; color: var(--on-surface) !important; box-shadow: none !important; }
+.modal-box { background: rgba(18, 16, 36, 0.92) !important; color: #FFFFFF !important; }
 .home-header, h1, h2, h3, .card-head h3, .logo h1, .panel-head h3, .music-now-title, .music-row-name { color: var(--on-surface) !important; }
-.logo p, .card-head p, .muted, .small, .note, .field-label, .room-card-hint, .empty-chat, .person-sub, .lib-size, .ai-result p, .panel .muted.small { color: #000000 !important; }
+#screen-home .card .card-head p,
+#screen-home .card .muted,
+#screen-home .card .small,
+#screen-home .card .note,
+#screen-home .card .field-label,
+#screen-home .card .room-card-hint,
+#screen-home .card .lib-size,
+#screen-home .card .ai-result p { color: #000000 !important; }
+.logo p,
+#screen-room #room-top,
+#screen-room #room-top *,
+#screen-room #status-row,
+#screen-room .status-pill,
+#screen-room .empty-room,
+#screen-room .empty-room .muted,
+#screen-room .empty-room .small,
+#screen-room .empty-room .room-code-big,
+#screen-room .btn.ghost,
+#screen-room .glass-chip,
+#screen-room .panel,
+#screen-room .panel .muted,
+#screen-room .panel .small,
+#screen-room .panel .empty-chat,
+#screen-room .panel .person-sub,
+#screen-room .music-panel,
+#screen-room .music-panel .muted,
+#screen-room .music-sheet,
+#screen-room .modal-box,
+#screen-room .modal-box h3,
+#screen-room .modal-box .muted,
+#screen-room .modal-box .small,
+#screen-room .modal-box .note,
+#screen-room .modal-box .field-label,
+#screen-room .modal-box .lib-size,
+#screen-room .modal-box .btn.ghost,
+.modal-box,
+.modal-box h3,
+.modal-box .muted,
+.modal-box .small,
+.modal-box .field-label,
+.modal-box .btn.ghost { color: #FFFFFF !important; }
+#screen-room .modal-box .check-row,
+.modal-box .check-row { color: #FFFFFF !important; background: rgba(255,255,255,.10) !important; }
+#screen-room .room-top .btn.ghost { background: rgba(255,255,255,.14) !important; border: 1px solid rgba(255,255,255,.22) !important; color: #FFFFFF !important; }
 .music-now-sub, .cf-sub, .music-time { color: rgba(255,255,255,.92) !important; }
-.input, .composer .input { background: rgba(255,255,255,.36) !important; border: 1.1px solid var(--border) !important; border-radius: 16px !important; color: #000000 !important; backdrop-filter: blur(14px); box-shadow: none !important; }
+#screen-home .card .input { background: rgba(255,255,255,.36) !important; border: 1.1px solid var(--border) !important; border-radius: 16px !important; color: #000000 !important; backdrop-filter: blur(14px); box-shadow: none !important; }
+#screen-home .card .input::placeholder { color: rgba(0,0,0,.75) !important; opacity: 1 !important; }
+.modal-box .input, #screen-room .input, .composer .input { background: rgba(255,255,255,.14) !important; border: 1.1px solid var(--border) !important; border-radius: 16px !important; color: #FFFFFF !important; backdrop-filter: blur(14px); box-shadow: none !important; }
+.modal-box .input::placeholder, #screen-room .input::placeholder, .composer .input::placeholder { color: rgba(255,255,255,.72) !important; opacity: 1 !important; }
 .input:focus, .composer .input:focus { border-color: var(--primary) !important; box-shadow: none !important; outline: none !important; }
-.input::placeholder, .composer .input::placeholder { color: rgba(0,0,0,.75) !important; opacity: 1 !important; }
 .btn.primary, .main-tab.active, .tab.active, .play-btn { background: var(--primary) !important; border: 1.2px solid rgba(255,255,255,.32) !important; color: var(--on-primary, #fff) !important; box-shadow: none !important; }
 .btn.rejoin-btn { background: var(--primary) !important; color: #FFFFFF !important; border: 1.2px solid rgba(255,255,255,.38) !important; box-shadow: none !important; }
 .btn.outline { border: 1.2px solid var(--border) !important; color: var(--on-surface) !important; background: rgba(255,255,255,.14) !important; box-shadow: none !important; }
@@ -407,6 +453,12 @@ body { background: var(--bg) !important; color: var(--on-surface) !important; }
 .main-tab { border-radius: 22px !important; color: var(--on-surface) !important; }
 .theme-select { min-height: 36px; border-radius: 16px; border: 1.2px solid var(--border); background: var(--card); color: var(--on-surface); font-family: inherit; font-size: 12px; padding: 0 10px; cursor: pointer; backdrop-filter: blur(14px); }
 .theme-select option, select.input option { background: #1e1630; color: #FFFFFF; }
+.sub-offset-box { display: flex; flex-direction: column; gap: 6px; padding: 10px 12px; border-radius: 16px; background: rgba(255,255,255,.07); border: 1px solid rgba(255,255,255,.16); }
+.sub-offset-row { display: flex; align-items: center; gap: 8px; }
+.sub-offset-row .input { min-height: 38px !important; text-align: center; font-weight: 700; direction: ltr; }
+.sub-nudge-row { display: flex; flex-wrap: wrap; gap: 5px; direction: ltr; justify-content: center; }
+.sub-nudge-btn { min-height: 30px !important; padding: 4px 9px !important; border-radius: 10px !important; font-size: 12px !important; font-weight: 700; border: 1px solid rgba(255,255,255,.24) !important; background: rgba(255,255,255,.12) !important; color: #FFFFFF !important; cursor: pointer; font-family: inherit; }
+.sub-nudge-btn.reset { background: var(--primary) !important; border-color: rgba(255,255,255,.35) !important; color: var(--on-primary, #fff) !important; }
 /* ---- Music room: no quick word chips, luminous frosted glass pill & coverflow backdrop ---- */
 #screen-room.music-room-active .word-chips { display: none !important; }
 #screen-room.music-room-active #reaction-rail { z-index: 12; }

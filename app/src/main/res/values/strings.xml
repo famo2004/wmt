@@ -453,4 +453,20 @@
     <string name="track_saved">Details saved</string>
     <string name="music_room_add_hint">Add or replace a song</string>
     <string name="search_hint">Search...</string>
+    <string name="subtitle_delay">Subtitle delay</string>
+    <string name="subtitle_delay_hint">Seconds (e.g. -2.5 or 3)</string>
+    <string name="subtitle_delay_sec">s</string>
+    <string name="subtitle_delay_earlier">Earlier</string>
+    <string name="subtitle_delay_later">Later</string>
+    <string name="smart_view_title">Smart View / TV Cast</string>
+    <string name="smart_view_display_connected">TV display connected — video &amp; subtitles are shown on TV</string>
+    <string name="smart_view_open_settings">Open Phone Smart View / Cast</string>
+    <string name="smart_view_settings_hint">Connect wirelessly via Smart View or HDMI; video and subtitles automatically appear on the TV.</string>
+    <string name="smart_view_web_cast">Cast to TV Browser (with subtitles)</string>
+    <string name="smart_view_web_start">Start TV Link</string>
+    <string name="smart_view_web_stop">Stop TV Link</string>
+    <string name="smart_view_web_hint">Open this address in your TV browser on the same Wi-Fi. Embedded &amp; external subtitles and delay sync automatically.</string>
+    <string name="smart_view_subs_ready">Active subtitles will appear on TV</string>
+    <string name="smart_view_tv_playing">Playing on TV — control playback here</string>
+    <string name="copied">Copied</string>
 </resources>
