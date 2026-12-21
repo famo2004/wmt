@@ -43,10 +43,9 @@ must('web/app.js', r"dialog-music-add|dialog-music", 'music-only dialog')
 must('desktop/renderer/app.js', r"dialog-music-add|dialog-music", 'music-only dialog')
 must('app/src/main/java/com/famo2004/hampardeh/ui/watch/WatchScreen.kt', r'MusicSourceDialog|MusicAddDialog', 'Android music-only dialog')
 
-# Theme sets: 6 color themes + dark/light on web & desktop, 6 color themes on Android.
+# Theme sets: 6 color themes on web & Android, 6 color themes + dark/light on desktop.
 must('web/style.css', r'data-theme="purple"', 'Purple web theme')
-must('web/style.css', r'data-theme="dark"', 'Dark web theme')
-must('web/style.css', r'data-theme="light"', 'Light web theme')
+must('web/style.css', r'data-theme="yellow"', 'Yellow web theme')
 must('web/app.js', r"id:\s*'purple'", 'Purple default web theme')
 must('desktop/renderer/style.css', r'data-theme="purple"', 'Purple desktop theme')
 must('desktop/renderer/style.css', r'data-theme="yellow"', 'Yellow desktop theme')

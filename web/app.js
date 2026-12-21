@@ -2,40 +2,32 @@
 (function () {
   'use strict';
 
-  // Web themes: 6 color themes + renamed Dark/Light (تیره/روشن) + Auto.
+  // Web themes: 6 color themes matching Android.
   const WMT_THEMES = [
     { id: 'purple', name: 'بنفش' },
     { id: 'green', name: 'سبز' },
     { id: 'orange', name: 'نارنجی' },
     { id: 'pink', name: 'صورتی' },
     { id: 'blue', name: 'آبی' },
-    { id: 'yellow', name: 'زرد' },
-    { id: 'dark', name: 'تیره' },
-    { id: 'light', name: 'روشن' },
-    { id: 'auto', name: 'خودکار (هماهنگ با سیستم)' }
+    { id: 'yellow', name: 'زرد' }
   ];
   const WEB_THEME_IDS = WMT_THEMES.map(t => t.id);
   const WEB_THEME_COLORS = {
     purple: '#140C22', green: '#0C160D', orange: '#1A0F04', pink: '#1A0B14',
-    blue: '#0A1224', yellow: '#1A1604', dark: '#0B0B14', light: '#F3F2FF'
+    blue: '#0A1224', yellow: '#1A1604'
   };
   function migrateThemeId(id) {
-    if (id === 'logo-dark') return 'dark';
-    if (id === 'logo-light') return 'light';
     return WEB_THEME_IDS.indexOf(id) >= 0 ? id : 'purple';
   }
   function applyTheme(id) {
     id = migrateThemeId(id);
-    const resolved = id === 'auto'
-      ? ((window.matchMedia && window.matchMedia('(prefers-color-scheme: light)').matches) ? 'light' : 'dark')
-      : id;
-    document.documentElement.setAttribute('data-theme', resolved);
-    document.documentElement.setAttribute('data-mode', resolved === 'light' ? 'light' : 'dark');
+    document.documentElement.setAttribute('data-theme', id);
+    document.documentElement.setAttribute('data-mode', 'dark');
     const themeColor = document.querySelector('meta[name="theme-color"]');
-    if (themeColor) themeColor.setAttribute('content', WEB_THEME_COLORS[resolved] || '#140C22');
+    if (themeColor) themeColor.setAttribute('content', WEB_THEME_COLORS[id] || '#140C22');
     const sel = $('theme-select');
     if (sel) sel.value = id;
-    try { localStorage.setItem('wmt_theme', id); } catch (_) {}
+    try { localStorage.setItem('wmt_theme_v2', id); } catch (_) {}
   }
   function initThemes() {
     const sel = $('theme-select');
@@ -52,9 +44,6 @@
     saved = migrateThemeId(saved);
     try { localStorage.setItem('wmt_theme_v2', saved); localStorage.removeItem('wmt_theme'); } catch (_) {}
     applyTheme(saved);
-    if (window.matchMedia) {
-      try { window.matchMedia('(prefers-color-scheme: light)').addEventListener('change', () => { if ((localStorage.getItem('wmt_theme_v2') || 'purple') === 'auto') applyTheme('auto'); }); } catch (_) {}
-    }
   }
   const $ = (id) => document.getElementById(id);
   const R = window.WMTWebRoom;

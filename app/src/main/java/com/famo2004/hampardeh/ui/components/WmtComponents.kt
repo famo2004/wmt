@@ -39,18 +39,18 @@ import com.famo2004.hampardeh.ui.theme.glassFillColor
 /** White text input colours with theme-colored border shared across the app. */
 @Composable
 fun wmtFieldColors(): TextFieldColors = OutlinedTextFieldDefaults.colors(
-    focusedTextColor = Color.White,
-    unfocusedTextColor = Color.White,
-    disabledTextColor = Color.White.copy(alpha = 0.65f),
-    focusedContainerColor = MaterialTheme.colorScheme.primary.copy(alpha = 0.16f),
-    unfocusedContainerColor = Color.White.copy(alpha = 0.08f),
+    focusedTextColor = Color.Black,
+    unfocusedTextColor = Color.Black,
+    disabledTextColor = Color.Black.copy(alpha = 0.65f),
+    focusedContainerColor = Color.White.copy(alpha = 0.36f),
+    unfocusedContainerColor = Color.White.copy(alpha = 0.28f),
     focusedBorderColor = MaterialTheme.colorScheme.primary,
-    unfocusedBorderColor = MaterialTheme.colorScheme.primary.copy(alpha = 0.55f),
-    focusedLabelColor = Color.White,
-    unfocusedLabelColor = Color.White.copy(alpha = 0.85f),
-    focusedPlaceholderColor = Color.White.copy(alpha = 0.65f),
-    unfocusedPlaceholderColor = Color.White.copy(alpha = 0.55f),
-    cursorColor = Color.White
+    unfocusedBorderColor = MaterialTheme.colorScheme.primary.copy(alpha = 0.65f),
+    focusedLabelColor = Color.Black,
+    unfocusedLabelColor = Color.Black.copy(alpha = 0.85f),
+    focusedPlaceholderColor = Color.Black.copy(alpha = 0.72f),
+    unfocusedPlaceholderColor = Color.Black.copy(alpha = 0.68f),
+    cursorColor = Color.Black
 )
 
 @Composable
@@ -71,12 +71,6 @@ fun GradientButton(
     Box(
         modifier = modifier
             .heightIn(min = height)
-            .shadow(
-                elevation = if (enabled) 10.dp else 0.dp,
-                shape = shape,
-                ambientColor = themeColor,
-                spotColor = themeColor
-            )
             .clip(shape)
             .background(
                 if (enabled) activeBrush else Brush.linearGradient(
@@ -107,14 +101,14 @@ fun GradientButton(
                     Icon(
                         imageVector = icon,
                         contentDescription = null,
-                        tint = if (enabled) MaterialTheme.colorScheme.onPrimary else Color.White.copy(alpha = 0.6f),
+                        tint = if (enabled) MaterialTheme.colorScheme.onPrimary else Color.Black.copy(alpha = 0.68f),
                         modifier = Modifier.size(18.dp)
                     )
                 }
             }
             Text(
                 text = text,
-                color = if (enabled) MaterialTheme.colorScheme.onPrimary else Color.White.copy(alpha = 0.6f),
+                color = if (enabled) MaterialTheme.colorScheme.onPrimary else Color.Black.copy(alpha = 0.68f),
                 style = MaterialTheme.typography.labelLarge,
                 fontWeight = FontWeight.Bold,
                 textAlign = TextAlign.Center,

@@ -2441,16 +2441,18 @@ private fun EmptyRoomLayer(
                 Image(
                     painter = painterResource(R.drawable.wmt_logo),
                     contentDescription = null,
-                    colorFilter = androidx.compose.ui.graphics.ColorFilter.tint(MaterialTheme.colorScheme.primary),
-                    modifier = Modifier.size(62.dp)
+                    modifier = Modifier.size(66.dp)
                 )
             }
             Text(
                 text = stringResource(R.string.app_name),
                 style = MaterialTheme.typography.headlineMedium,
                 fontFamily = WmtWordmarkFont,
+                fontSize = androidx.compose.ui.unit.TextUnit(32f, androidx.compose.ui.unit.TextUnitType.Sp),
+                lineHeight = androidx.compose.ui.unit.TextUnit(38f, androidx.compose.ui.unit.TextUnitType.Sp),
+                letterSpacing = 0.6.sp,
                 color = Color.White,
-                fontWeight = FontWeight.Bold
+                fontWeight = FontWeight.Normal
             )
             if (mode == WatchMode.ONLINE_HOST || mode == WatchMode.ONLINE_GUEST) {
                 Text(

@@ -204,17 +204,17 @@ fun HomeScreen(
                         Image(
                             painter = painterResource(R.drawable.wmt_logo),
                             contentDescription = null,
-                            colorFilter = androidx.compose.ui.graphics.ColorFilter.tint(MaterialTheme.colorScheme.primary),
-                            modifier = Modifier.size(34.dp).clip(RoundedCornerShape(10.dp))
+                            modifier = Modifier.size(36.dp)
                         )
                     }
                     Spacer(Modifier.width(12.dp))
                     Text(
                         text = stringResource(R.string.app_name),
                         fontFamily = com.famo2004.hampardeh.ui.theme.WmtWordmarkFont,
-                        fontSize = androidx.compose.ui.unit.TextUnit(38f, androidx.compose.ui.unit.TextUnitType.Sp),
-                        lineHeight = androidx.compose.ui.unit.TextUnit(44f, androidx.compose.ui.unit.TextUnitType.Sp),
-                        fontWeight = FontWeight.Bold,
+                        fontSize = androidx.compose.ui.unit.TextUnit(28f, androidx.compose.ui.unit.TextUnitType.Sp),
+                        lineHeight = androidx.compose.ui.unit.TextUnit(34f, androidx.compose.ui.unit.TextUnitType.Sp),
+                        letterSpacing = 0.6.sp,
+                        fontWeight = FontWeight.Normal,
                         color = Color.White,
                         modifier = Modifier.weight(1f)
                     )
@@ -317,23 +317,27 @@ fun HomeScreen(
                     Spacer(Modifier.height(10.dp))
                     if (mode == 0) {
                         Row(
-                            modifier = Modifier.fillMaxWidth().clip(RoundedCornerShape(12.dp))
+                            modifier = Modifier.fillMaxWidth().clip(RoundedCornerShape(14.dp))
+                                .background(com.famo2004.hampardeh.ui.theme.glassFillColor(0.26f))
+                                .border(BorderStroke(1.2.dp, MaterialTheme.colorScheme.primary), RoundedCornerShape(14.dp))
                                 .clickable { bothLocal = !bothLocal }
-                                .padding(vertical = 4.dp),
+                                .padding(horizontal = 10.dp, vertical = 8.dp),
                             verticalAlignment = Alignment.CenterVertically
                         ) {
                             Box(
                                 Modifier.size(18.dp).clip(RoundedCornerShape(5.dp))
-                                    .background(if (bothLocal) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.surfaceVariant)
-                                    .padding(3.dp),
+                                    .background(if (bothLocal) MaterialTheme.colorScheme.primary else Color.White.copy(alpha = 0.25f))
+                                    .border(BorderStroke(1.2.dp, MaterialTheme.colorScheme.primary), RoundedCornerShape(5.dp))
+                                    .padding(2.dp),
                                 contentAlignment = Alignment.Center
                             ) {
-                                if (bothLocal) Icon(Icons.Rounded.Check, contentDescription = null, tint = Color.White, modifier = Modifier.size(12.dp))
+                                if (bothLocal) Icon(Icons.Rounded.Check, contentDescription = null, tint = MaterialTheme.colorScheme.onPrimary, modifier = Modifier.size(12.dp))
                             }
                             Spacer(Modifier.width(8.dp))
                             Text(
                                 text = stringResource(R.string.home_both_short),
                                 style = MaterialTheme.typography.bodySmall,
+                                color = Color.Black,
                                 maxLines = 1,
                                 overflow = TextOverflow.Ellipsis
                             )

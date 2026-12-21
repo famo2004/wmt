@@ -53,9 +53,9 @@ fun themeBackgroundBrush(strength: Float = 1f): Brush {
 
 /** Airy frosted translucent glass card fill tinted gently with white + active theme color. */
 @Composable
-fun glassFillColor(alpha: Float = 0.18f): Color {
+fun glassFillColor(alpha: Float = 0.28f): Color {
     val p = MaterialTheme.colorScheme.primary
-    return blend(Color.White, p, 0.28f).copy(alpha = alpha.coerceIn(0.10f, 0.42f))
+    return blend(Color.White, p, 0.20f).copy(alpha = alpha.coerceIn(0.24f, 0.48f))
 }
 
 /** Theme-colored card/item stroke strictly matching the selected theme. */
@@ -108,7 +108,7 @@ private fun glassScheme(
     surface = surface,
     onSurface = Color.White,
     surfaceVariant = surfaceVariant,
-    onSurfaceVariant = Color.White.copy(alpha = 0.90f),
+    onSurfaceVariant = Color.Black,
     outline = primary,
     outlineVariant = primary.copy(alpha = 0.55f),
     error = Color(0xFFFF6B81),
@@ -203,36 +203,13 @@ fun themePrimaryArgb(themeId: Int): Int = when (normalizeThemeId(themeId)) {
     else -> 0xFF5A3B8C.toInt()
 }
 
-/** Luminous frosted mesh glassmorphism backdrop matching the selected theme color across all screens. */
+/** Clean modern theme backdrop without glowing radial orbs. */
 @Composable
 fun LiquidBackdrop(
     modifier: Modifier = Modifier,
     content: @Composable BoxScope.() -> Unit
 ) {
-    val c = MaterialTheme.colorScheme
-    Box(modifier.fillMaxSize().background(themeBackgroundBrush(1.1f))) {
-        Canvas(Modifier.matchParentSize()) {
-            val w = size.width
-            val h = size.height
-            fun orb(cx: Float, cy: Float, radius: Float, col: Color, alpha: Float) {
-                drawCircle(
-                    brush = Brush.radialGradient(
-                        colors = listOf(col.copy(alpha = alpha), col.copy(alpha = 0f)),
-                        center = Offset(cx * w, cy * h),
-                        radius = radius * maxOf(w, h)
-                    ),
-                    radius = radius * maxOf(w, h),
-                    center = Offset(cx * w, cy * h)
-                )
-            }
-            orb(0.18f, 0.08f, 0.68f, c.secondary, 0.56f)
-            orb(0.88f, 0.16f, 0.62f, Color.White, 0.24f)
-            orb(0.82f, 0.80f, 0.68f, c.primary, 0.58f)
-            orb(0.10f, 0.78f, 0.58f, Color.White, 0.16f)
-            orb(0.50f, 0.44f, 0.55f, c.primary, 0.36f)
-        }
-        // Soft frosted milk-glass veil unifying the whole background.
-        Box(Modifier.matchParentSize().background(Color.White.copy(alpha = 0.08f)))
+    Box(modifier.fillMaxSize().background(themeBackgroundBrush(1.0f))) {
         content()
     }
 }

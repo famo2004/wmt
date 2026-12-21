@@ -84,7 +84,7 @@ fun TransferDialog(target: TransferTarget, onOpenWatch: (WatchConfig) -> Unit, o
                         singleLine = true,
                         isError = error,
                         shape = RoundedCornerShape(16.dp),
-                        placeholder = { Text("ABCD-EFGH", color = Color.White.copy(alpha = 0.55f)) },
+                        placeholder = { Text("ABCD-EFGH", color = Color.Black.copy(alpha = 0.72f)) },
                         colors = wmtFieldColors(),
                         modifier = Modifier.fillMaxWidth()
                     )

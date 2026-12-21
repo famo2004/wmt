@@ -296,7 +296,7 @@ fun SupportScreen(onBack: () -> Unit) {
                             .clip(CircleShape)
                             .background(
                                 if (draft.isNotBlank()) themeGradient()
-                                else Brush.linearGradient(listOf(Color(0xFF9AA3C7), Color(0xFF9AA3C7)))
+                                else Brush.linearGradient(listOf(Color.White.copy(alpha = 0.28f), Color.White.copy(alpha = 0.28f)))
                             )
                             .clickable(enabled = draft.isNotBlank()) { sendSupport(draft) }
                             .testTag(TestTags.SUPPORT_SEND),
@@ -305,7 +305,7 @@ fun SupportScreen(onBack: () -> Unit) {
                         Icon(
                             Icons.AutoMirrored.Rounded.Send,
                             contentDescription = stringResource(R.string.support_send),
-                            tint = Color.White
+                            tint = if (draft.isNotBlank()) MaterialTheme.colorScheme.onPrimary else Color.Black.copy(alpha = 0.72f)
                         )
                     }
                 }
