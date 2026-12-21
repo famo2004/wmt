@@ -1,5 +1,16 @@
 # Changelog
 
+## [Unreleased] - 2026-12-21 (Web/Windows room polish, glass dialogs and music transfer fixes)
+- Web music room: emoji/message rail moved above the timeline in portrait, landscape music panel is scrollable (including queue/add controls), live fading chat/reaction feed now sits above the panel (z-index fix), and emoji clicks are visible/sent again.
+- All popup dialogs/modals now use glassmorphism with a visible theme-colored stroke: Android `GlassAlertDialog` wrapper applied to every dialog; Web/Windows `.modal-box`, `.panel`, `#music-sheet` updated with theme-gradient glass and border.
+- Typing indicator on Android/Web/Windows changed from solid purple to a transparent glass pill with a theme-colored border so it does not block the movie.
+- Rejoin/late-join music sync: Android/Web/Windows guests send `state_req` on connect/reconnect; hosts reply with queue, current source, position and playing state; Web/Windows defer seek/play until source metadata is ready and Android selects the current track.
+- Android local music transfer to a room now uploads the selected audio to the server as a shared URL track (instead of a both-have-file entry), keeps previous queue tracks, and starts playback for everyone; uploads from the room start the first uploaded track for all peers.
+- Web local/embedded/external subtitle display hardened: restored native cue visibility, added local-file extraction fallback on metadata, and forced overlay refresh after external subtitle selection.
+- Android subtitle delay control simplified to remove the text field/keyboard path suspected of crashing when opening subtitle settings; delay is still adjustable with ± buttons and slider.
+- Windows desktop received the mirrored Web music-room layout, live feed, glass modal, typing indicator and rejoin state-request changes.
+- Local checks and GitHub Verify passed after fixes; Android and Windows release builds are rebuilt from the final commit.
+
 ## [Unreleased] - 2026-12-21 (Google AI Studio update review and fixes)
 - Integrated the repository update from Google AI Studio: subtitle delay/offset controls across Android/Web/Windows, room mini-player popups, new rounded glass branding and six color themes, dedicated retained `<topic>/m` music-room subtopic, improved MQTT multi-packet parsing, server-side SSRF-safe media proxy for HLS/CORS-blocked links, Android MediaSession/custom notification updates with cover art and waveform, and Android Smart View / TV Cast.
 - Fixed the Android compile failure in `HomeScreen.kt` (missing `sp` import).

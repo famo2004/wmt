@@ -23,9 +23,9 @@
 - **نوتیف زنده‌ی پخش موسیقی (اندروید)**: پخش موسیقی گوشی در پس‌زمینه ادامه دارد، با بستن برنامه قطع نمی‌شود و اعلان زنده می‌ماند؛ نوتیف بازشونده صف آهنگ‌های اطراف آهنگ فعلی، پرش با لمس هر آهنگ، ۱۰ ثانیه عقب/جلو، تصادفی، تکرار خاموش/همه/یک آهنگ، شروع/توقف و توقف کامل را در اختیار می‌گذارد. با باز کردن دوباره‌ی برنامه، صف از همان آهنگ و همان نقطه ادامه پیدا می‌کند.
 - **پلی‌لیست و کتابخانه**: انتخاب چندتایی موسیقی و ویدیو، افزودن آهنگ داخل پلی‌لیست، حذف فقط از پلی‌لیست بدون پاک‌شدن فایل اصلی، چرخش بعدی/قبلی در دو سر صف، و ادامه‌ی پخش ویدیو از آخرین نقطه.
 - **ویدیو و پخش‌کننده**: اشتراک‌گذاری ویدیوی تکی و چندتایی با کپی ایمن فایل، آیکون سرعت کنار کنترل‌های پایین، جلوگیری از پخش هم‌زمان موزیک و ویدیو، کشیدن افقی برای عوض‌کردن تب و کاور، منوهای شیشه‌ای هماهنگ با تم و زیرنویس بولد اصلاح‌شده.
-- **چت و واکنش سریع** روی فیلم: پیام، ایموجی و کلمات «Wow!»، «Wtf»، «Oh, shit» با اسم فرستنده، بسیار شفاف، بالای تصویر و مقابل زیرنویس.
-- **زیرنویس** داخلی و SRT/VTT با اندازه، رنگ، پس‌زمینه، شفافیت، بولد، فاصله‌ی خطِ متناسب و تنظیم تأخیر/جلو و عقب در هر سه نسخه؛ در جای پایین و مرسوم صفحه.
-- **رابط کاربری تیره و خوانا**، چت جمع‌وجور و شفاف روی فیلم، بدون پنل بزرگ و بدون پنجره‌ی کوچک اضافی.
+- **چت و واکنش سریع** روی فیلم و اتاق موزیک: پیام، ایموجی و کلمات سریع با اسم فرستنده، کادر شفاف و حاشیه‌ی هم‌رنگ تم؛ پیام‌ها در اتاق موزیک هم نمایش داده و محو می‌شوند.
+- **زیرنویس** داخلی و SRT/VTT با اندازه، رنگ، پس‌زمینه، شفافیت، بولد، فاصله‌ی خطِ متناسب و تنظیم تأخیر/جلو و عقب در هر سه نسخه؛ در جای پایین و مرسوم صفحه. زیرنویس چسبیده یا جداگانه روی فایل‌های محلی در وب هم نمایش داده می‌شود.
+- **رابط کاربری تیره و خوانا**، همه‌ی پنجره‌ها و دیالوگ‌ها شیشه‌ای با حاشیه‌ی هم‌رنگ تم؛ چت جمع‌وجور و شفاف روی فیلم، بدون پنل بزرگ و بدون پنجره‌ی کوچک اضافی.
 - **چرخش خودکار صفحه** با چرخش گوشی و **دکمه‌ی قفل چرخش** در نوار کنترل (اندروید).
 - **پنجره‌ی شناور (Pop-up Player)** برای ادامه‌ی پخش بیرون از برنامه: تصویر در تصویر اندروید، پنجره‌ی شناور وب و پنجره‌ی کوچک همیشه‌روی‌تصویر ویندوز؛ در همه‌ی نسخه‌ها می‌شود اتاق را کوچک کرد و پخش را ادامه داد.
 - **پخش روی تلویزیون (اندروید)**: Smart View / TV Cast با نمایش تصویر و زیرنویس روی نمایشگر متصل یا لینک مرورگر تلویزیون در همان وای‌فای.
@@ -57,11 +57,12 @@
 - **Encrypted rooms** (AES-GCM key derived from the room code), direct MP4/HLS links, both-have-the-film mode.
 - **Synced playback**, typing pause, compact translucent chat overlay.
 - **Live top-centre feed** opposite the subtitles: chat messages, emoji reactions and quick texts with sender names and a very transparent background.
-- **Subtitles**: embedded tracks + SRT/VTT, size/colour/background/opacity/bold, proportional line spacing, delay/offset controls on all clients and a lower standard position.
+- **Subtitles**: embedded tracks + SRT/VTT, size/colour/background/opacity/bold, proportional line spacing, delay/offset controls on all clients, local-file subtitle display in Web and a lower standard position.
 - **Quick reactions**: Wow!, Wtf, Oh, shit + emojis, all shared across Android, Windows and Web.
 - **Live music notification (Android)**: local music keeps playing in a foreground service and the notification survives closing the app; the expandable notification shows nearby queue tracks and offers track jump, ±10 s seek, shuffle, repeat off/all/one, play/pause and stop. Reopening restores the last track and position.
 - **Playlists and library**: multi-select music/video, add songs inside a playlist, remove only from a playlist without deleting the file, wrapped previous/next at both queue edges, single/multi video sharing, video resume from the last position and a bottom speed control.
-- **Room and player polish**: playback conflict prevention between local music and video/room playback, horizontal swipe tabs and cover, glass dropdown menus colored by the active theme, fixed bold subtitles, and video-room lyrics kept while music-room lyrics stay hidden.
+- **Room and player polish**: playback conflict prevention between local music and video/room playback, horizontal swipe tabs and cover, glass dropdown menus and dialogs with theme-colored strokes, transparent typing indicator, rejoin/late-join music sync to the current playing track, uploaded shared transfer from the local music library, fixed bold subtitles, and video-room lyrics kept while music-room lyrics stay hidden.
+- **Music-room layout**: raised emoji/message rail in portrait, scrollable layout in landscape, and the same live fading messages/reactions as the video room on Web and Windows.
 - **Auto-rotate + rotation lock** on Android.
 - **Pop-up player**: Android Picture-in-Picture with media actions, Web Picture-in-Picture, Windows always-on-top mini window; rooms can also be minimized into a mini-player on every client.
 - **Android Smart View / TV Cast**: presentation display output plus a TV browser link on the same Wi-Fi with subtitles and delay sync.

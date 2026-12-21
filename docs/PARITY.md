@@ -31,6 +31,11 @@ WMT ships three clients (Android, Web PWA, Windows Electron). Shared rules live 
 | Bold subtitles | Explicit `VazirFamily` + bold weight for local and room cues | `vazirmatn_bold.ttf` registered at weight 800 + `.subtitle-overlay` font family | `vazirmatn_bold.ttf` at weight 800 + `.subtitle-overlay` font family |
 | Horizontal swipe tabs + cover | `detectHorizontalDragGestures` on music/video sections and music cover | `bindTabSwipe` on main/drawer tabs + coverflow swipe | `bindTabSwipe` + coverflow swipe |
 | Interaction animations | Tab color/scale, crossfade, cover drag/tilt, play/shuffle/repeat motion | Tab/button/glass transitions and coverflow motion | Same as Web |
+| Glass dialogs + theme stroke | `GlassAlertDialog` wrapper for every Android dialog | `.modal-box`, `.panel`, `#music-sheet` frosted theme border | Same as Web |
+| Typing indicator | Transparent glass pill with theme-colored stroke | Transparent glass pill with `--primary` stroke | Same as Web |
+| Rejoin / late-join music sync | `state_req` asks host for queue + source + position; host restores current playing track | Same (`state_req` + `applyRoomPlayback`) | Same |
+| Local music transfer to room | Android uploads selected local audio to server as a shared URL track (previous queue preserved) | Upload dialog adds shared server URLs | Same with desktop upload |
+| Music-room layout | Portrait rails raised; live feed visible | Portrait rails above controls, landscape scroll, visible live feed/reactions | Mirrored Web layout |
 | Auto-login without approval screens | Yes | Host auto-admits via `join_ok` | Host auto-admits via `join_ok` |
 | Screen sharing | Preserved (`ScreenShareService.kt`) | Player share flow preserved | Player share flow preserved |
 | Smart View / TV cast | `SmartViewCast.kt` (Presentation display + TV browser link with subtitles) | N/A | N/A |
@@ -51,6 +56,7 @@ WMT ships three clients (Android, Web PWA, Windows Electron). Shared rules live 
 - Because the Web PWA is HTTPS, HTTP audio URLs are rejected there; native clients permit them.
 - Android local Music tab playback is backed by a foreground service with a custom expandable notification (queue rows, ±10 s seek, shuffle, repeat off/all/one, play/pause, stop). It is not a `MediaStyle`/`MediaSession` notification (no lock-screen/system media card or Bluetooth media buttons). Web/Windows room playback requires the app to stay open and has no OS notification.
 - Android keeps local music state in `MusicPlaybackStore`; a normal reopen restores the queue paused and only a system sticky restart (null intent) auto-resumes when the saved state says it was playing. Web/Windows room resume stores only the latest position per source in browser storage and never overrides a host sync seek on guests.
+- Voice/typing indicators stay transparent with a theme-colored border on Web/Windows/Android so messages and controls never obscure the movie.
 - Web/Windows have no local video library or OS-level video sharing UI; sharing controls are Android-only. Android also exposes an optional TV browser cast link on the same Wi-Fi; it is not available on Web/Windows.
 - The old `TvMirror.kt` mirror helper is removed; Android now exposes the separate Smart View / TV Cast flow (`SmartViewCast.kt`) while screen sharing remains through the preserved screen-share service. Web/Windows do not have Android Smart View UI.
 - Real-device service survival, notification behavior after swiping the app away, uploaded-cover playback and Bluetooth/lock-screen media controls need manual device testing (see the completion report).
