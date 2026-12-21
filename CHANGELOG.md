@@ -1,5 +1,12 @@
 # Changelog
 
+## [Unreleased] - 2026-12-21 (Google AI Studio update review and fixes)
+- Integrated the repository update from Google AI Studio: subtitle delay/offset controls across Android/Web/Windows, room mini-player popups, new rounded glass branding and six color themes, dedicated retained `<topic>/m` music-room subtopic, improved MQTT multi-packet parsing, server-side SSRF-safe media proxy for HLS/CORS-blocked links, Android MediaSession/custom notification updates with cover art and waveform, and Android Smart View / TV Cast.
+- Fixed the Android compile failure in `HomeScreen.kt` (missing `sp` import).
+- Restored the video-room-only lyrics behavior on Android/Web/Windows after the update accidentally moved lyrics to music rooms: music rooms hide/ignore lyrics again, video rooms keep the lyrics menu and overlay, and local manual music lyrics stay untouched.
+- Updated parity docs/checks for the new theme set, Smart View cast, subtitle offset, mini-player, dedicated music-room topic and lyrics guards.
+- Local Node/Python checks passed; GitHub Verify passed for `da6536b`; subsequent release and Windows builds are tracked in the completion report.
+
 ## [Unreleased] - 2026-12-21 (Playback persistence, playlist/share and parity round)
 - Android local music: `MusicPlaybackService` is sticky, keeps the foreground notification when the task is removed, persists queue/index/position/shuffle/repeat in `MusicPlaybackStore`, restores paused on normal reopen, resumes on null-intent sticky restart only when the saved state was playing, and wraps manual next/previous with `skipTrackWrapped` in both UI and notification actions.
 - Android playback conflicts: local video and room video/music call `MusicPlaybackService.stopForOtherMedia`; starting local video stops background music.

@@ -102,7 +102,19 @@ must(watch, r'GlassDropdownMenu', 'Android glass room menu')
 must(watch, r'fontFamily = VazirFamily', 'Android room bold subtitle font')
 must(watch, r'vm\.config\.mediaKind != MediaKind\.MUSIC', 'Android room lyrics hidden in music rooms')
 
-# Mirroring is removed everywhere except the preserved screen-share service helper.
+# New Google AI Studio update surfaces: subtitle delay, Smart View cast, mini-player, dedicated /m topic.
+must('app/src/main/java/com/famo2004/hampardeh/ui/video/VideoPlayerScreen.kt', r'subOffsetMs', 'Android subtitle offset')
+must('web/app.js', r'subOffset', 'web subtitle offset')
+must('desktop/renderer/app.js', r'subOffset', 'desktop subtitle offset')
+must('app/src/main/java/com/famo2004/hampardeh/ui/video/SmartViewCast.kt', r'class WmtTvPresentation|SmartViewCast', 'Android Smart View cast')
+must('app/src/main/java/com/famo2004/hampardeh/ui/video/VideoPlayerScreen.kt', r'smart_view_title', 'Android Smart View dialog')
+must('web/index.html', r'web-mini-player', 'web mini-player')
+must('desktop/renderer/index.html', r'web-mini-player', 'desktop mini-player')
+must('web/room.js', r"topic \+ '/m'", 'web dedicated music subtopic')
+must('desktop/room.js', r"topic \+ '/m'", 'desktop dedicated music subtopic')
+must('app/src/main/java/com/famo2004/hampardeh/net/OnlineLink.kt', r'sendRetainedMusic', 'Android dedicated music subtopic')
+
+# Legacy mirror helper/approval screen stay removed; ScreenShareService and SmartViewCast are preserved.
 if os.path.exists(os.path.join(ROOT, 'app/src/main/java/com/famo2004/hampardeh/ui/components/TvMirror.kt')):
     errors.append('TvMirror.kt should be removed')
 if os.path.exists(os.path.join(ROOT, 'app/src/main/java/com/famo2004/hampardeh/ui/watch/WaitingApprovalScreen.kt')):

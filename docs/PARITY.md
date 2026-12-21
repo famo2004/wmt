@@ -33,14 +33,17 @@ WMT ships three clients (Android, Web PWA, Windows Electron). Shared rules live 
 | Interaction animations | Tab color/scale, crossfade, cover drag/tilt, play/shuffle/repeat motion | Tab/button/glass transitions and coverflow motion | Same as Web |
 | Auto-login without approval screens | Yes | Host auto-admits via `join_ok` | Host auto-admits via `join_ok` |
 | Screen sharing | Preserved (`ScreenShareService.kt`) | Player share flow preserved | Player share flow preserved |
-| TV mirror / cast buttons | Removed (`TvMirror.kt` deleted) | Removed | Removed |
-| Themes | Color themes + Dark/Light | Color themes + Dark/Light + Auto | Color themes + Dark/Light + Auto |
+| Smart View / TV cast | `SmartViewCast.kt` (Presentation display + TV browser link with subtitles) | N/A | N/A |
+| Subtitle delay / offset | Local video and room video offset controls (`sub_offset_ms` / subtitle delay dialog) | Offset controls + `subOffset` | Offset controls + `subOffset` |
+| Room mini-player popup | Minimize room to floating/PiP player | `#web-mini-player` floating popup | `#web-mini-player` + Windows mini mode |
+| Dedicated music-room retained topic | `sendRetainedMusic` publishes to `<topic>/m` | `sendMusicState` publishes to `<topic>/m` | `sendMusicState` publishes to `<topic>/m` |
+| Themes | 6 color themes (Purple, Green, Orange, Pink, Blue, Yellow) | 6 color themes | 6 color themes + Dark/Light + Auto |
 | Connection-lost status in flow | Existing status pills | In-flow banner below header | In-flow banner below header |
 | Local music live notification | Foreground service + expandable custom notification | N/A | N/A |
 
 ## Static checks
 
-`scripts/check_parity.py` checks shared copies, subtitle parser exports (`parseSRT`, `normalizeLyrics`), absence of decorative emoji in Web/Windows HTML, music-dialog presence, theme names, Android playback persistence/notification markers, `FileProvider`, video resume markers (`VideoProgressStore` / `PROGRESS_STORE_KEY`), swipe markers (`bindTabSwipe` / `detectHorizontalDragGestures`), subtitle bold font wiring, removal of mirroring/approval files, and music-room lyrics guards. CI runs it alongside `check_shared.py`, `check_contrast.py` and `check_translations.py`.
+`scripts/check_parity.py` checks shared copies, subtitle parser exports (`parseSRT`, `normalizeLyrics`), absence of decorative emoji in Web/Windows HTML, music-dialog presence, theme names, Android playback persistence/notification markers, `FileProvider`, video resume markers (`VideoProgressStore` / `PROGRESS_STORE_KEY`), swipe markers (`bindTabSwipe` / `detectHorizontalDragGestures`), subtitle delay markers, Smart View cast markers, mini-player markers, dedicated music-room topic markers, subtitle bold font wiring, removal of legacy mirroring/approval files, and video-room-only lyrics guards. CI runs it alongside `check_shared.py`, `check_contrast.py` and `check_translations.py`.
 
 ## Known differences
 
@@ -48,6 +51,6 @@ WMT ships three clients (Android, Web PWA, Windows Electron). Shared rules live 
 - Because the Web PWA is HTTPS, HTTP audio URLs are rejected there; native clients permit them.
 - Android local Music tab playback is backed by a foreground service with a custom expandable notification (queue rows, ±10 s seek, shuffle, repeat off/all/one, play/pause, stop). It is not a `MediaStyle`/`MediaSession` notification (no lock-screen/system media card or Bluetooth media buttons). Web/Windows room playback requires the app to stay open and has no OS notification.
 - Android keeps local music state in `MusicPlaybackStore`; a normal reopen restores the queue paused and only a system sticky restart (null intent) auto-resumes when the saved state says it was playing. Web/Windows room resume stores only the latest position per source in browser storage and never overrides a host sync seek on guests.
-- Web/Windows have no local video library or OS-level video sharing UI; sharing controls are Android-only.
-- TV mirror/cast is intentionally removed on all clients; screen sharing remains available through the preserved screen-share service and existing room flows.
+- Web/Windows have no local video library or OS-level video sharing UI; sharing controls are Android-only. Android also exposes an optional TV browser cast link on the same Wi-Fi; it is not available on Web/Windows.
+- The old `TvMirror.kt` mirror helper is removed; Android now exposes the separate Smart View / TV Cast flow (`SmartViewCast.kt`) while screen sharing remains through the preserved screen-share service. Web/Windows do not have Android Smart View UI.
 - Real-device service survival, notification behavior after swiping the app away, uploaded-cover playback and Bluetooth/lock-screen media controls need manual device testing (see the completion report).

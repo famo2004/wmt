@@ -9,6 +9,7 @@ The encrypted JSON room transport is unchanged: AES-256-GCM with a key derived f
 - The master validates the request with the shared reducer (`shared/wmt-core.js`, `util/MusicQueue.kt`), increments `rev`, applies it atomically, and broadcasts:
   `music_q { rev, tracks, cur, repeat, reason, reqId, by }`.
 - Receivers ignore `rev <= localRev`. The master caps the list at 10 tracks and 30 MB per track at commit time; rejected requests receive `music_nack { reqId, reason }` (`full`, `stale`, `invalid`, `duplicate`, `not_master`, ...).
+- Online rooms publish retained music state on the dedicated `<topic>/m` subtopic (`sendMusicState` on Web/Windows, `sendRetainedMusic` on Android) while all clients still subscribe to both `<topic>` and `<topic>/m` for backwards compatibility. MQTT parsing on Android accepts multiple packets in one WebSocket frame.
 - Duplicate requests are ignored by remembering recent `reqId`s. Stale `baseRev` values are rejected.
 - Removing or replacing the current track stops playback on every client. Replacing the list pauses; the next selection starts playback.
 - Late joiners receive `musicQ` and `musicLyrics` inside the existing targeted `state` reply.
@@ -28,6 +29,7 @@ The encrypted JSON room transport is unchanged: AES-256-GCM with a key derived f
 
 - Android persists the last local-music queue, current index, position, shuffle, repeat and `wasPlaying` in `hampardeh_prefs` under `music_last_playback_v1` via `MusicPlaybackStore`. A normal app reopen restores paused; only a null-intent sticky service restart with `wasPlaying=true` auto-resumes.
 - Android room/local video progress is stored in `VideoProgressStore`; the room host restores the saved position and broadcasts a seek so guests follow. Web/Windows use `PROGRESS_STORE_KEY` in `localStorage` with the same host-only resume rule.
+- Subtitle delay/offset (`sub_offset_ms` / `subOffset`) is a client-side preview preference and is not sent as a room message; it can be adjusted independently per client during local or room playback.
 - Android starts local video or room video/music after stopping the local music foreground service (`MusicPlaybackService.stopForOtherMedia`).
 
 ## Playback sync and clocks
