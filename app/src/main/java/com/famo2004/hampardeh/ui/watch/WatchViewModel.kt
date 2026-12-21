@@ -292,8 +292,8 @@ class WatchViewModel(private val app: Application, val config: WatchConfig) {
     private var lanHttpPort: Int = 0
     private var guestLocalUri: String? = config.localCopyUri
     private var guestLocalName: String? = config.localCopyName
-    private var pendingInitialMusicTransfer: Boolean =
-        config.bothLocal && config.mediaKind == MediaKind.MUSIC && !config.localCopyUri.isNullOrBlank()
+    private var pendingInitialMusicUpload: Boolean =
+        config.mediaKind == MediaKind.MUSIC && !config.localCopyUri.isNullOrBlank()
     private var pendingInitialVideoBroadcast: Boolean =
         config.bothLocal && config.mediaKind == MediaKind.VIDEO && !config.localCopyUri.isNullOrBlank()
 
@@ -538,19 +538,25 @@ class WatchViewModel(private val app: Application, val config: WatchConfig) {
                 if (isLan()) {
                     send(buildHello())
                 }
+                if (!isHost) send(JSONObject().put("t", "state_req"))
                 if (pendingInitialVideoBroadcast && currentSourceJson != null) {
                     pendingInitialVideoBroadcast = false
                     send(JSONObject().put("t", "source").put("source", currentSourceJson))
                 }
-                if (pendingInitialMusicTransfer && !config.localCopyUri.isNullOrBlank()) {
-                    pendingInitialMusicTransfer = false
-                    runCatching { addBothMusic(listOf(Uri.parse(config.localCopyUri))) }
+                if (pendingInitialMusicUpload && !config.localCopyUri.isNullOrBlank()) {
+                    pendingInitialMusicUpload = false
+                    val uri = Uri.parse(config.localCopyUri)
+                    val name = config.localCopyName?.takeIf { it.isNotBlank() }
+                        ?: uri.lastPathSegment?.takeIf { it.isNotBlank() }
+                        ?: "music.mp3"
+                    uploadMusicBatchAndBroadcast(listOf(uri to name))
                 }
             }
             LinkPhase.PEER_ONLINE -> {
                 transportReady = true
                 _ui.update { it.copy(conn = ConnState.CONNECTED) }
                 if (isLan()) send(buildHello())
+                if (!isHost) send(JSONObject().put("t", "state_req"))
             }
             LinkPhase.PEER_OFFLINE -> {
                 if (config.mode == WatchMode.LAN_HOST) {
@@ -643,7 +649,7 @@ class WatchViewModel(private val app: Application, val config: WatchConfig) {
                 send(JSONObject().put("t", "join_ok").put("to", from).put("name", myName).put("role", "host"))
                 sendStateTo(from)
                 updateParticipantsUi()
-                if (type == "hello" || type == "presence") return
+                if (type == "hello" || type == "presence" || type == "state_req") return
             }
             if (peers.size >= SyncPolicy.MAX_PARTICIPANTS - 1) {
                 blockedIds.add(from)
@@ -692,6 +698,7 @@ class WatchViewModel(private val app: Application, val config: WatchConfig) {
                 val ts = json.optLong("ts", 0L)
                 if (ts > 0L) send(JSONObject().put("t", "time").put("to", from).put("echoTs", ts).put("ts", System.currentTimeMillis()))
             }
+            "state_req" -> if (isHost) sendStateTo(from)
             "presence" -> Unit
             "time" -> {
                 val echo = json.optLong("echoTs", 0L)
@@ -2401,7 +2408,7 @@ class WatchViewModel(private val app: Application, val config: WatchConfig) {
                     uploaded.forEach { (t, u) -> musicLocalUris[t.id] = u.toString() }
                     val first = tracksOnly.first()
                     addMusicTracks(tracksOnly, cur = first.id)
-                    if (!hasLoaded) playMusicTrack(first)
+                    playMusicTrack(first)
                 }
                 Toast.makeText(app, R.string.upload_done, Toast.LENGTH_SHORT).show()
             }

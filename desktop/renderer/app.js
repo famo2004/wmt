@@ -89,6 +89,7 @@
     brightness: 1,
     supportMessages: loadSupport(),
     pendingSeek: null,
+    pendingRoomPlay: null,
     videoProgressKey: '',
     videoResumeMs: 0,
     videoResumeDone: true,
@@ -255,6 +256,18 @@
       broadcastSync(ms, wantsPlaying(), true);
     }
   }
+  function applyRoomPlayback(pos, playing) {
+    if (!state.loaded) return;
+    const target = Math.max(0, Number(pos) || 0);
+    if (video.readyState >= 1) {
+      state.pendingRoomPlay = null;
+      seekVideo(target);
+      if (playing) playVideo(); else pauseVideo();
+      state.lastRemoteSeek = Date.now();
+    } else {
+      state.pendingRoomPlay = { pos: target, playing: !!playing };
+    }
+  }
   function syncTargetAt(pos, playing, at, fallbackDelay) {
     const safe = Math.max(0, Number(pos) || 0);
     if (!playing) return safe;
@@ -310,7 +323,16 @@
   video.addEventListener('pause', () => { updateControls(); saveVideoProgressNow(false); });
   video.addEventListener('timeupdate', () => updateTimes());
   video.addEventListener('durationchange', () => updateTimes());
-  video.addEventListener('loadedmetadata', () => { applyActiveSubtitle(); updateTimes(); applyPendingVideoResume(); });
+  video.addEventListener('loadedmetadata', () => {
+    applyActiveSubtitle(); updateTimes(); applyPendingVideoResume();
+    if (state.pendingRoomPlay) {
+      const p = state.pendingRoomPlay;
+      state.pendingRoomPlay = null;
+      seekVideo(p.pos);
+      if (p.playing) playVideo(); else pauseVideo();
+      state.lastRemoteSeek = Date.now();
+    }
+  });
   video.addEventListener('error', () => { if (state.loaded) toast(state.mediaKind === 'music' ? 'این موزیک پخش نشد؛ لینک یا فایل را بررسی کن.' : 'فیلم پخش نشد. لینک یا فایل را بررسی کن.'); });
   video.addEventListener('ended', () => {
     if (state.mediaKind !== 'music') { saveVideoProgressNow(true); return; }
@@ -396,6 +418,7 @@
     state.playUri = url;
     state.loaded = true;
     state.loadedKey = url;
+    state.pendingRoomPlay = null;
     state.videoProgressKey = '';
     state.videoResumeMs = 0;
     state.videoResumeDone = true;
@@ -434,6 +457,7 @@
     state.source = null;
     state.playUri = '';
     state.loadedKey = '';
+    state.pendingRoomPlay = null;
     state.videoProgressKey = '';
     state.videoResumeMs = 0;
     state.videoResumeDone = true;
@@ -1239,6 +1263,7 @@
       state.everReady = true;
       state.lastHelloAt = 0;
       send(buildHello());
+      if (!state.isHost) send({ t: 'state_req' });
       updateStatusUi();
     } else if (st.phase === 'connecting') {
       state.transportReady = false;
@@ -1259,7 +1284,9 @@
     const msgName = String(msg.name || '').trim();
     if (type === 'kick') { if (!state.isHost && to === state.clientId) { toast('میزبان شما را از اتاق حذف کرد.'); leaveRoom(); } return; }
     let peer = state.peers.get(from);
+    let isNewPeer = false;
     if (!peer) {
+      isNewPeer = true;
       if (state.peers.size >= 7) {
         if (!to) send({ t: 'full', to: from });
         return;
@@ -1291,6 +1318,7 @@
       case 'hello':
       case 'presence':
         break;
+      case 'state_req': if (state.isHost && !isNewPeer) sendStateTo(from); break;
       case 'time': {
         const echo = Number(msg.echoTs) || 0;
         if (state.helloSentTs.has(echo)) {
@@ -1331,11 +1359,12 @@
             applyMusicQueueState({ rev: Number(q.rev) || 0, tracks: Array.isArray(q.tracks) ? q.tracks : [], cur: String(q.cur || ''), repeat: Number(q.repeat) || 0 }, {});
           }
         } else if (msg.musicTracks) applyLegacyMusicList(msg.musicTracks);
-        if (msg.source) applySource(msg.source);
-        if (state.loaded) {
-          seekVideo(Math.max(0, Number(msg.pos) || 0));
-          if (msg.playing) playVideo(); else pauseVideo();
-          state.lastRemoteSeek = Date.now();
+        if (msg.source) {
+          applySource(msg.source);
+          applyRoomPlayback(msg.pos, msg.playing);
+          renderMusicPanel();
+        } else {
+          applyRoomPlayback(msg.pos, msg.playing);
         }
         break;
       }

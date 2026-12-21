@@ -172,6 +172,7 @@ import com.famo2004.hampardeh.data.TrackMetaStore
 import com.famo2004.hampardeh.data.UserPlaylist
 import com.famo2004.hampardeh.data.VideoProgressStore
 import com.famo2004.hampardeh.ui.LocalFloatingNavPadding
+import com.famo2004.hampardeh.ui.components.GlassAlertDialog
 import com.famo2004.hampardeh.ui.components.GlassDropdownDivider
 import com.famo2004.hampardeh.ui.components.GlassDropdownMenu
 import com.famo2004.hampardeh.ui.components.GlassIconButton
@@ -1093,7 +1094,7 @@ fun VideoPlayerScreen(
 
     // Create playlist dialog with optional cover picker
     if (showCreatePlaylist) {
-        AlertDialog(
+        GlassAlertDialog(
             onDismissRequest = { showCreatePlaylist = false },
             containerColor = MaterialTheme.colorScheme.surface.copy(alpha = 0.96f),
             shape = RoundedCornerShape(26.dp),
@@ -1155,7 +1156,7 @@ fun VideoPlayerScreen(
 
     // Add selected videos to a playlist
     if (showAddToPlaylist) {
-        AlertDialog(
+        GlassAlertDialog(
             onDismissRequest = { showAddToPlaylist = false },
             containerColor = MaterialTheme.colorScheme.surface.copy(alpha = 0.96f),
             shape = RoundedCornerShape(26.dp),
@@ -1202,7 +1203,7 @@ fun VideoPlayerScreen(
 
     // Delete playlist confirmation
     playlistToDelete?.let { pl ->
-        AlertDialog(
+        GlassAlertDialog(
             onDismissRequest = { playlistToDelete = null },
             containerColor = MaterialTheme.colorScheme.surface.copy(alpha = 0.96f),
             shape = RoundedCornerShape(26.dp),
@@ -1222,7 +1223,7 @@ fun VideoPlayerScreen(
     }
 
     if (deleteConfirm) {
-        AlertDialog(
+        GlassAlertDialog(
             onDismissRequest = { deleteConfirm = false },
             containerColor = MaterialTheme.colorScheme.surface.copy(alpha = 0.96f),
             shape = RoundedCornerShape(26.dp),
@@ -1241,7 +1242,7 @@ fun VideoPlayerScreen(
 
     // Persistent rename dialog working for ALL videos (both device MediaStore and FilmLibrary).
     renameEntry?.let { target ->
-        AlertDialog(
+        GlassAlertDialog(
             onDismissRequest = { renameEntry = null },
             containerColor = MaterialTheme.colorScheme.surface.copy(alpha = 0.96f),
             shape = RoundedCornerShape(26.dp),
@@ -2587,7 +2588,7 @@ private fun LocalSubtitleDialog(
         activeTrackColor = themeColor,
         inactiveTrackColor = Color.White.copy(alpha = 0.24f)
     )
-    AlertDialog(
+    GlassAlertDialog(
         onDismissRequest = onDismiss,
         containerColor = Color(0xFF14141F),
         shape = RoundedCornerShape(24.dp),
@@ -2754,7 +2755,7 @@ private fun SmartViewCastDialog(
     val context = LocalContext.current
     val clipboard = LocalClipboardManager.current
     val themeColor = MaterialTheme.colorScheme.primary
-    AlertDialog(
+    GlassAlertDialog(
         onDismissRequest = onDismiss,
         containerColor = Color(0xFF14141F),
         shape = RoundedCornerShape(24.dp),

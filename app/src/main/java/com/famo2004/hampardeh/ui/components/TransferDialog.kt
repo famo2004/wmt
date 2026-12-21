@@ -42,7 +42,7 @@ fun TransferDialog(target: TransferTarget, onOpenWatch: (WatchConfig) -> Unit, o
     var code by remember { mutableStateOf("") }
     var error by remember { mutableStateOf(false) }
     fun displayName() = savedName.trim().ifBlank { fallbackName }
-    AlertDialog(
+    GlassAlertDialog(
         onDismissRequest = onDismiss,
         containerColor = MaterialTheme.colorScheme.surface,
         shape = RoundedCornerShape(26.dp),
@@ -59,7 +59,7 @@ fun TransferDialog(target: TransferTarget, onOpenWatch: (WatchConfig) -> Unit, o
                                     mode = WatchMode.ONLINE_HOST,
                                     roomCode = newCode,
                                     displayName = displayName(),
-                                    bothLocal = true,
+                                    bothLocal = target.kind != MediaKind.MUSIC,
                                     mediaKind = target.kind,
                                     localCopyUri = target.uri,
                                     localCopyName = target.name
@@ -102,7 +102,7 @@ fun TransferDialog(target: TransferTarget, onOpenWatch: (WatchConfig) -> Unit, o
                                     mode = WatchMode.ONLINE_GUEST,
                                     roomCode = norm,
                                     displayName = displayName(),
-                                    bothLocal = true,
+                                    bothLocal = target.kind != MediaKind.MUSIC,
                                     mediaKind = target.kind,
                                     localCopyUri = target.uri,
                                     localCopyName = target.name

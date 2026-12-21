@@ -20,6 +20,7 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
@@ -42,6 +43,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalLayoutDirection
@@ -55,6 +57,7 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.compose.ui.window.DialogProperties
 import com.famo2004.hampardeh.R
 import com.famo2004.hampardeh.ui.theme.glassBorderColor
 import com.famo2004.hampardeh.ui.theme.glassFillColor
@@ -233,14 +236,6 @@ fun SubtitleDelayControl(
     modifier: Modifier = Modifier
 ) {
     val themeColor = MaterialTheme.colorScheme.primary
-    var focused by remember { mutableStateOf(false) }
-    var textValue by remember { mutableStateOf(SubtitleParser.formatDelaySeconds(offsetMs)) }
-    LaunchedEffect(offsetMs, focused) {
-        if (!focused) {
-            val formatted = SubtitleParser.formatDelaySeconds(offsetMs)
-            if (textValue != formatted) textValue = formatted
-        }
-    }
     val secSuffix = stringResource(R.string.subtitle_delay_sec)
     val dirLabel = when {
         offsetMs > 0 -> "+${SubtitleParser.formatDelaySeconds(offsetMs)} $secSuffix (${stringResource(R.string.subtitle_delay_earlier)})"
@@ -274,43 +269,20 @@ fun SubtitleDelayControl(
                 fontWeight = FontWeight.Bold
             )
         }
-        CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Ltr) {
-            OutlinedTextField(
-                value = textValue,
-                onValueChange = { raw ->
-                    textValue = raw
-                    val parsed = SubtitleParser.parseDelaySecondsToMs(raw)
-                    if (parsed != null) onOffsetChange(parsed)
-                },
-                singleLine = true,
-                placeholder = { Text(stringResource(R.string.subtitle_delay_hint), fontSize = 12.sp) },
-                suffix = { Text(secSuffix, color = Color.White.copy(alpha = 0.8f), fontSize = 12.sp) },
-                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Text),
-                colors = OutlinedTextFieldDefaults.colors(
-                    focusedTextColor = Color.White,
-                    unfocusedTextColor = Color.White,
-                    focusedContainerColor = Color.White.copy(alpha = 0.08f),
-                    unfocusedContainerColor = Color.White.copy(alpha = 0.05f),
-                    focusedBorderColor = themeColor,
-                    unfocusedBorderColor = Color.White.copy(alpha = 0.25f),
-                    focusedPlaceholderColor = Color.White.copy(alpha = 0.55f),
-                    unfocusedPlaceholderColor = Color.White.copy(alpha = 0.50f),
-                    cursorColor = Color.White
-                ),
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .onFocusChanged { st ->
-                        focused = st.isFocused
-                        if (!st.isFocused) {
-                            val parsed = SubtitleParser.parseDelaySecondsToMs(textValue)
-                            if (parsed != null) {
-                                onOffsetChange(parsed)
-                                textValue = SubtitleParser.formatDelaySeconds(parsed)
-                            } else {
-                                textValue = SubtitleParser.formatDelaySeconds(offsetMs)
-                            }
-                        }
-                    }
+        Box(
+            modifier = Modifier
+                .fillMaxWidth()
+                .clip(RoundedCornerShape(10.dp))
+                .background(Color.White.copy(alpha = 0.08f))
+                .border(1.dp, themeColor.copy(alpha = 0.55f), RoundedCornerShape(10.dp))
+                .padding(vertical = 9.dp, horizontal = 10.dp),
+            contentAlignment = Alignment.Center
+        ) {
+            Text(
+                text = "${SubtitleParser.formatDelaySeconds(offsetMs)} $secSuffix",
+                color = Color.White,
+                fontSize = 17.sp,
+                fontWeight = FontWeight.Bold
             )
         }
         FlowRow(
@@ -321,24 +293,23 @@ fun SubtitleDelayControl(
             val deltas = listOf(-5000 to "-5s", -1000 to "-1s", -500 to "-0.5s", 0 to "0", 500 to "+0.5s", 1000 to "+1s", 5000 to "+5s")
             deltas.forEach { (delta, label) ->
                 val isReset = delta == 0
-                Surface(
-                    shape = RoundedCornerShape(9.dp),
-                    color = if (isReset) themeColor.copy(alpha = 0.28f) else Color.White.copy(alpha = 0.12f),
-                    border = BorderStroke(1.dp, if (isReset) themeColor.copy(alpha = 0.65f) else Color.White.copy(alpha = 0.20f)),
+                val shape = RoundedCornerShape(9.dp)
+                Box(
                     modifier = Modifier
-                        .clip(RoundedCornerShape(9.dp))
+                        .clip(shape)
+                        .background(if (isReset) themeColor.copy(alpha = 0.28f) else Color.White.copy(alpha = 0.12f))
+                        .border(1.dp, if (isReset) themeColor.copy(alpha = 0.65f) else Color.White.copy(alpha = 0.20f), shape)
                         .clickable {
                             val next = if (isReset) 0 else (offsetMs + delta).coerceIn(-300_000, 300_000)
-                            textValue = SubtitleParser.formatDelaySeconds(next)
                             onOffsetChange(next)
                         }
+                        .padding(horizontal = 8.dp, vertical = 5.dp)
                 ) {
                     Text(
                         text = label,
                         color = Color.White,
                         fontSize = 11.sp,
-                        fontWeight = FontWeight.Bold,
-                        modifier = Modifier.padding(horizontal = 8.dp, vertical = 5.dp)
+                        fontWeight = FontWeight.Bold
                     )
                 }
             }
@@ -347,7 +318,6 @@ fun SubtitleDelayControl(
             value = offsetMs.coerceIn(-60_000, 60_000).toFloat(),
             onValueChange = { v ->
                 val snapped = (v / 100f).roundToInt() * 100
-                textValue = SubtitleParser.formatDelaySeconds(snapped)
                 onOffsetChange(snapped)
             },
             valueRange = -60_000f..60_000f,
@@ -359,4 +329,45 @@ fun SubtitleDelayControl(
             modifier = Modifier.fillMaxWidth().height(26.dp)
         )
     }
+}
+
+
+/** Shared glass dialog: frosted theme-tinted surface with a visible theme-colored stroke. */
+@Composable
+fun GlassAlertDialog(
+    onDismissRequest: () -> Unit,
+    confirmButton: @Composable () -> Unit,
+    modifier: Modifier = Modifier,
+    dismissButton: (@Composable () -> Unit)? = null,
+    icon: (@Composable () -> Unit)? = null,
+    title: (@Composable (() -> Unit)? = null,
+    text: (@Composable (() -> Unit)? = null,
+    shape: Shape = RoundedCornerShape(26.dp),
+    containerColor: Color = Color.Transparent,
+    tonalElevation: Dp = 0.dp,
+    properties: DialogProperties = DialogProperties()
+) {
+    val theme = MaterialTheme.colorScheme.primary
+    val glass = Brush.verticalGradient(
+        listOf(
+            theme.copy(alpha = 0.34f),
+            Color(0xD9141420),
+            theme.copy(alpha = 0.22f)
+        )
+    )
+    AlertDialog(
+        onDismissRequest = onDismissRequest,
+        confirmButton = confirmButton,
+        modifier = modifier
+            .background(glass, shape)
+            .border(1.4.dp, theme.copy(alpha = 0.95f), shape),
+        dismissButton = dismissButton,
+        icon = icon,
+        title = title,
+        text = text,
+        shape = shape,
+        containerColor = Color.Transparent,
+        tonalElevation = tonalElevation,
+        properties = properties
+    )
 }

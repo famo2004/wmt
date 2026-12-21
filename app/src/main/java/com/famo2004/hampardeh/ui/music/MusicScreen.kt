@@ -152,6 +152,7 @@ import com.famo2004.hampardeh.data.SearchHistoryStore
 import com.famo2004.hampardeh.data.TrackMetaStore
 import com.famo2004.hampardeh.data.UserPlaylist
 import com.famo2004.hampardeh.ui.LocalFloatingNavPadding
+import com.famo2004.hampardeh.ui.components.GlassAlertDialog
 import com.famo2004.hampardeh.ui.components.GlassDropdownDivider
 import com.famo2004.hampardeh.ui.components.GlassDropdownMenu
 import com.famo2004.hampardeh.ui.components.GlassIconButton
@@ -1253,7 +1254,7 @@ fun MusicScreen(
         val pickerPl = playlists.firstOrNull { it.id == pickerId }
         if (pickerPl != null) {
             val existing = pickerPl.uris.toSet()
-            AlertDialog(
+            GlassAlertDialog(
                 onDismissRequest = {
                     playlistPickerId = null
                     playlistPickerSelected = emptySet()
@@ -1383,7 +1384,7 @@ fun MusicScreen(
 
     deleteTrack?.let { track ->
         val playlistContext = openedPlaylistId != null && !showSearch
-        AlertDialog(
+        GlassAlertDialog(
             onDismissRequest = { deleteTrack = null },
             containerColor = MaterialTheme.colorScheme.surface,
             shape = RoundedCornerShape(26.dp),
@@ -1414,7 +1415,7 @@ fun MusicScreen(
 
     if (showBulkDeleteConfirm) {
         val playlistContext = openedPlaylistId != null && !showSearch
-        AlertDialog(
+        GlassAlertDialog(
             onDismissRequest = { showBulkDeleteConfirm = false },
             containerColor = MaterialTheme.colorScheme.surface,
             shape = RoundedCornerShape(26.dp),
@@ -2421,7 +2422,7 @@ private fun CreatePlaylistDialog(onDismiss: () -> Unit, onCreate: (String, Uri?)
     val picker = rememberLauncherForActivityResult(ActivityResultContracts.GetContent()) { uri ->
         if (uri != null) coverUri = uri
     }
-    AlertDialog(
+    GlassAlertDialog(
         onDismissRequest = onDismiss,
         containerColor = MaterialTheme.colorScheme.surface,
         shape = RoundedCornerShape(26.dp),
@@ -2469,7 +2470,7 @@ private fun AddToPlaylistDialog(
     onCreateNew: (String) -> Unit
 ) {
     var newName by remember { mutableStateOf("") }
-    AlertDialog(
+    GlassAlertDialog(
         onDismissRequest = onDismiss,
         containerColor = MaterialTheme.colorScheme.surface,
         shape = RoundedCornerShape(26.dp),
@@ -2519,7 +2520,7 @@ private fun TrackDetailsDialog(
     val picker = rememberLauncherForActivityResult(ActivityResultContracts.GetContent()) { uri ->
         if (uri != null) coverUri = uri
     }
-    AlertDialog(
+    GlassAlertDialog(
         onDismissRequest = onDismiss,
         containerColor = MaterialTheme.colorScheme.surface,
         shape = RoundedCornerShape(26.dp),
@@ -2571,7 +2572,7 @@ private fun TrackDetailsDialog(
 @Composable
 private fun LyricsEditorDialog(initial: String, onDismiss: () -> Unit, onSave: (String) -> Unit) {
     var text by remember { mutableStateOf(initial) }
-    AlertDialog(
+    GlassAlertDialog(
         onDismissRequest = onDismiss,
         containerColor = MaterialTheme.colorScheme.surface,
         shape = RoundedCornerShape(26.dp),
@@ -2605,7 +2606,7 @@ private fun MusicSettingsDialog(
     onDismiss: () -> Unit
 ) {
     val themeColor = MaterialTheme.colorScheme.primary
-    AlertDialog(
+    GlassAlertDialog(
         onDismissRequest = onDismiss,
         containerColor = MaterialTheme.colorScheme.surface,
         shape = RoundedCornerShape(26.dp),

@@ -1168,3 +1168,110 @@ body { background: var(--bg) !important; color: var(--on-surface) !important; }
 .web-mini-icon.close:hover {
   background: rgba(220,38,38,.78);
 }
+
+
+/* ---- Music room portrait rails, visible live feed, and landscape scrolling ---- */
+#screen-room.music-room-active .live-feed {
+  z-index: 19 !important;
+  top: 58px;
+  width: min(86%, 720px);
+}
+#screen-room.music-room-active #reaction-rail .reaction-btn,
+#screen-room.music-room-active #reaction-rail .rail-chat {
+  pointer-events: auto !important;
+}
+@media (orientation: portrait) {
+  #screen-room.music-room-active .emoji-rail {
+    top: calc(env(safe-area-inset-top, 0px) + 62px) !important;
+    bottom: auto !important;
+    left: 10px !important;
+    transform: none !important;
+    flex-direction: row !important;
+  }
+  #screen-room.music-room-active .word-rail {
+    top: calc(env(safe-area-inset-top, 0px) + 62px) !important;
+    bottom: auto !important;
+    right: 10px !important;
+    transform: none !important;
+  }
+  #screen-room.music-room-active .live-feed {
+    top: calc(env(safe-area-inset-top, 0px) + 108px) !important;
+    width: 92%;
+  }
+}
+@media (orientation: landscape) {
+  #screen-room.music-room-active #music-panel.music-panel {
+    overflow-y: auto !important;
+    overflow-x: hidden !important;
+    justify-content: flex-start !important;
+    -webkit-overflow-scrolling: touch;
+    overscroll-behavior: contain;
+    touch-action: pan-y;
+  }
+  #screen-room.music-room-active .music-stage-inner {
+    margin: auto 0 !important;
+    padding-top: 4px;
+    padding-bottom: 10px;
+  }
+  #screen-room.music-room-active .music-sheet {
+    position: fixed !important;
+    top: auto !important;
+    bottom: 12px !important;
+    right: 12px !important;
+    max-height: calc(100vh - 24px) !important;
+    z-index: 60 !important;
+  }
+}
+@media (orientation: landscape) and (max-height: 520px) {
+  #screen-room.music-room-active #music-panel.music-panel {
+    padding-top: 52px !important;
+    padding-bottom: 18px !important;
+  }
+  #screen-room.music-room-active .music-stage-inner { gap: 12px !important; }
+  #screen-room.music-room-active .music-coverflow { height: 190px !important; }
+  #screen-room.music-room-active .cf-card { width: 150px !important; height: 190px !important; }
+}
+
+
+/* Typing indicator: transparent glass box with theme-colored stroke (does not block the film). */
+.typing-banner {
+  top: 62px !important;
+  background: rgba(0, 0, 0, .16) !important;
+  border: 1.2px solid var(--primary) !important;
+  box-shadow: none !important;
+  backdrop-filter: none !important;
+  -webkit-backdrop-filter: none !important;
+  color: #fff !important;
+  text-shadow: 0 1px 3px rgba(0,0,0,.75);
+  font-weight: 700;
+  z-index: 18 !important;
+}
+#screen-room.music-room-active .typing-banner { z-index: 18 !important; }
+@media (orientation: portrait) {
+  #screen-room.music-room-active .typing-banner { top: 108px !important; max-width: 92%; }
+}
+
+
+/* Every popup/dialog follows the theme-colored frosted-glass style. */
+.modal-box {
+  background: linear-gradient(155deg,
+    color-mix(in srgb, var(--primary) 30%, rgba(20, 18, 38, .72)) 0%,
+    rgba(18, 16, 36, .66) 48%,
+    color-mix(in srgb, var(--primary) 18%, rgba(18, 16, 36, .74)) 100%) !important;
+  border: 1.4px solid color-mix(in srgb, var(--primary) 88%, #ffffff 12%) !important;
+  border-radius: 26px !important;
+  backdrop-filter: blur(26px) saturate(140%) !important;
+  -webkit-backdrop-filter: blur(26px) saturate(140%) !important;
+  box-shadow: 0 22px 60px rgba(0, 0, 0, .45) !important;
+}
+.panel.open, #music-sheet, .music-panel, .web-mini-player {
+  border: 1.4px solid color-mix(in srgb, var(--primary) 88%, #ffffff 12%) !important;
+  backdrop-filter: blur(24px) saturate(140%) !important;
+  -webkit-backdrop-filter: blur(24px) saturate(140%) !important;
+}
+.panel.open, #music-sheet {
+  background: linear-gradient(155deg,
+    color-mix(in srgb, var(--primary) 24%, rgba(20, 18, 38, .70)) 0%,
+    rgba(18, 16, 36, .64) 55%,
+    color-mix(in srgb, var(--primary) 15%, rgba(18, 16, 36, .72)) 100%) !important;
+}

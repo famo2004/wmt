@@ -104,6 +104,7 @@
     subOffset: Number(localStorage.getItem('wmt_sub_offset') || 0),
     homeTab: 'watch',
     pendingSeek: null,
+    pendingRoomPlay: null,
     videoProgressKey: '',
     videoResumeMs: 0,
     videoResumeDone: true,
@@ -232,6 +233,18 @@
       broadcastSync(ms, wantsPlaying(), true);
     }
   }
+  function applyRoomPlayback(pos, playing) {
+    if (!state.loaded) return;
+    const target = Math.max(0, Number(pos) || 0);
+    if (video.readyState >= 1) {
+      state.pendingRoomPlay = null;
+      seekVideo(target);
+      if (playing) playVideo(); else pauseVideo();
+      state.lastRemoteSeek = Date.now();
+    } else {
+      state.pendingRoomPlay = { pos: target, playing: !!playing };
+    }
+  }
   function syncTargetAt(pos, playing, at, fallbackDelay) {
     const safe = Math.max(0, Number(pos) || 0);
     if (!playing) return safe;
@@ -291,9 +304,20 @@
     applyActiveSubtitle();
     updateTimes();
     applyPendingVideoResume();
-    if (!isMusicRoom() && state.source && state.source.url && !state.localCopyFile && /^(https?:\/\/|\/)/i.test(state.source.url) && !state.extractedSubs) {
-      const scanUrl = state.triedProxy && /^https?:\/\//i.test(state.source.url) ? ('/api/proxy?url=' + encodeURIComponent(state.source.url)) : state.source.url;
-      startEmbeddedSubExtraction(null, scanUrl);
+    if (!isMusicRoom() && !state.extractedSubs) {
+      if (state.localCopyFile) {
+        startEmbeddedSubExtraction(state.localCopyFile, '');
+      } else if (state.source && state.source.url && /^(https?:\/\/|\/)/i.test(state.source.url)) {
+        const scanUrl = state.triedProxy && /^https?:\/\//i.test(state.source.url) ? ('/api/proxy?url=' + encodeURIComponent(state.source.url)) : state.source.url;
+        startEmbeddedSubExtraction(null, scanUrl);
+      }
+    }
+    if (state.pendingRoomPlay) {
+      const p = state.pendingRoomPlay;
+      state.pendingRoomPlay = null;
+      seekVideo(p.pos);
+      if (p.playing) playVideo(); else pauseVideo();
+      state.lastRemoteSeek = Date.now();
     }
   });
   video.addEventListener('error', () => {
@@ -474,7 +498,7 @@
       const list = embeddedSubtitleTracks();
       const target = (!state.externalSub && !state.subtitlesOff) ? pickPreferredEmbeddedTrack(list) : -1;
       for (const item of list) {
-        item.track.mode = (item.index === target) ? 'hidden' : 'disabled';
+        item.track.mode = (item.index === target) ? 'showing' : 'disabled';
       }
       if (hls && Array.isArray(hls.subtitleTracks) && hls.subtitleTracks.length > 0) {
         if (!state.externalSub && !state.subtitlesOff) {
@@ -555,6 +579,7 @@
     const nextResumeMs = (isMaster() && state.mediaKind !== 'music' && nextProgressKey) ? getResumeMs(nextProgressKey) : 0;
     state.source = { kind: src.kind || 'url', url: (src.kind === 'both' && isMusicRoom()) ? (src.url || '') : (src.url || url), title: dispTitle, trackId: src.trackId || '', fp: src.fp || null };
     state.loaded = true;
+    state.pendingRoomPlay = null;
     state.videoProgressKey = '';
     state.videoResumeMs = 0;
     state.videoResumeDone = true;
@@ -623,6 +648,7 @@
     try { video.removeAttribute('src'); video.load(); } catch (_) {}
     state.loaded = false;
     state.source = null;
+    state.pendingRoomPlay = null;
     state.videoProgressKey = '';
     state.videoResumeMs = 0;
     state.videoResumeDone = true;
@@ -1298,6 +1324,7 @@
       state.everReady = true;
       state.lastHelloAt = 0;
       send(buildHello());
+      if (!state.isHost) send({ t: 'state_req' });
       updateStatusUi();
     } else if (st.phase === 'connecting') {
       state.transportReady = false;
@@ -1323,7 +1350,9 @@
     const msgName = String(msg.name || '').trim();
     if (type === 'kick') { if (!state.isHost && to === state.clientId) { toast('میزبان شما را از اتاق حذف کرد.'); leaveRoom(); } return; }
     let peer = state.peers.get(from);
+    let isNewPeer = false;
     if (!peer) {
+      isNewPeer = true;
       if (state.isHost) {
         // Web host auto-accepts everyone (no approval queue on web).
         if (state.peers.size >= 7) { send({ t: 'full', to: from }); return; }
@@ -1356,6 +1385,7 @@
     }
     switch (type) {
       case 'hello': case 'presence': break;
+      case 'state_req': if (state.isHost && !isNewPeer) sendStateTo(from); break;
       case 'time': {
         const echo = Number(msg.echoTs) || 0;
         if (state.helloSentTs.has(echo)) {
@@ -1396,11 +1426,13 @@
             applyMusicQueueState({ rev: Number(q.rev) || 0, tracks: Array.isArray(q.tracks) ? q.tracks : [], cur: String(q.cur || ''), repeat: Number(q.repeat) || 0 }, {});
           }
         } else if (msg.musicTracks) applyLegacyMusicList(msg.musicTracks);
-        if (msg.source) applySource(msg.source);
-        if (state.loaded) {
-          seekVideo(Math.max(0, Number(msg.pos) || 0));
-          if (msg.playing) playVideo(); else pauseVideo();
-          state.lastRemoteSeek = Date.now();
+        if (msg.source) {
+          Promise.resolve(applySource(msg.source)).then(() => {
+            applyRoomPlayback(msg.pos, msg.playing);
+            renderMusicPanel();
+          });
+        } else {
+          applyRoomPlayback(msg.pos, msg.playing);
         }
         break;
       }
@@ -1848,7 +1880,7 @@
     }
     if (!merged && !state.externalSub && state.extractedSubs && window.WMSubtitles) {
       const tn = pickPreferredExtractedTrack(state.extractedSubs.tracks);
-      const cues = tn > 0 ? state.extractedSubs.cuesByTrack[tn] : null;
+      const cues = tn >= 0 ? (state.extractedSubs.cuesByTrack[tn] || state.extractedSubs.cuesByTrack[String(tn)]) : null;
       if (Array.isArray(cues) && cues.length) {
         const t = (Number(video.currentTime) || 0) * 1000 + (Number(state.subOffset) || 0);
         const cue = window.WMSubtitles.findCue(cues, t);
@@ -2750,6 +2782,7 @@
       state.externalSub = { name: f.name, cues, text: text.slice(0, 500000) };
       state.subtitlesOff = false;
       applyActiveSubtitle();
+      updateSubtitleOverlay();
       renderSubsDialog();
       toast(cues.length ? ('زیرنویس اضافه شد (' + cues.length + ' خط)') : 'زیرنویس خالی یا نامعتبر بود');
     } catch (_) {

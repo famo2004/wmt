@@ -91,6 +91,7 @@ import com.famo2004.hampardeh.net.LanDiscovery
 import com.famo2004.hampardeh.net.RoomCodes
 import com.famo2004.hampardeh.net.queryLocalVideo
 import com.famo2004.hampardeh.ui.TestTags
+import com.famo2004.hampardeh.ui.components.GlassAlertDialog
 import com.famo2004.hampardeh.ui.components.GradientButton
 import com.famo2004.hampardeh.ui.components.IconBadge
 import com.famo2004.hampardeh.ui.components.SoftCard
@@ -528,7 +529,7 @@ fun HomeScreen(
     if (showJoinMusic) {
         var code by remember { mutableStateOf("") }
         var error by remember { mutableStateOf(false) }
-        AlertDialog(
+        GlassAlertDialog(
             onDismissRequest = { showJoinMusic = false },
             shape = MaterialTheme.shapes.large,
             title = { Text(stringResource(R.string.music_room_join), color = Color.White) },
@@ -615,7 +616,7 @@ private fun SettingsDialog(
     onOpenWeb: () -> Unit,
     onDismiss: () -> Unit
 ) {
-    AlertDialog(
+    GlassAlertDialog(
         onDismissRequest = onDismiss,
         shape = MaterialTheme.shapes.large,
         title = { Text(stringResource(R.string.settings_title)) },
@@ -748,7 +749,7 @@ private fun RecentRoomRow(room: RecentRoom, onRejoin: () -> Unit, onDelete: () -
 
 @Composable
 private fun LanguageDialog(current: String, onDismiss: () -> Unit, onPick: (String) -> Unit) {
-    AlertDialog(
+    GlassAlertDialog(
         onDismissRequest = onDismiss,
         shape = MaterialTheme.shapes.large,
         title = { Text(stringResource(R.string.language_title)) },
@@ -817,7 +818,7 @@ private fun HeroChip(text: String) {
 private fun JoinOnlineDialog(onDismiss: () -> Unit, onJoin: (String) -> Unit) {
     var input by remember { mutableStateOf("") }
     var error by remember { mutableStateOf(false) }
-    AlertDialog(
+    GlassAlertDialog(
         onDismissRequest = onDismiss,
         shape = MaterialTheme.shapes.large,
         title = { Text(stringResource(R.string.dlg_join_online_title)) },
@@ -882,7 +883,7 @@ private fun JoinLanDialog(onDismiss: () -> Unit, onJoin: (WatchConfig) -> Unit) 
         }
     }
 
-    AlertDialog(
+    GlassAlertDialog(
         onDismissRequest = onDismiss,
         shape = MaterialTheme.shapes.large,
         title = { Text(stringResource(R.string.dlg_join_lan_title)) },
@@ -1002,7 +1003,7 @@ private fun JoinLanDialog(onDismiss: () -> Unit, onJoin: (WatchConfig) -> Unit) 
 
 @Composable
 private fun ThemeDialog(current: Int, onPick: (Int) -> Unit, onDismiss: () -> Unit) {
-    AlertDialog(
+    GlassAlertDialog(
         onDismissRequest = onDismiss,
         containerColor = MaterialTheme.colorScheme.surface,
         shape = RoundedCornerShape(26.dp),

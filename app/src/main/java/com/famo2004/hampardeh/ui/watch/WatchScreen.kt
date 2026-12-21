@@ -215,6 +215,7 @@ import com.famo2004.hampardeh.data.LibraryFilm
 import com.famo2004.hampardeh.ui.TestTags
 import com.famo2004.hampardeh.net.RoomCodes
 import com.famo2004.hampardeh.screenshare.ScreenShareService
+import com.famo2004.hampardeh.ui.components.GlassAlertDialog
 import com.famo2004.hampardeh.ui.components.GlassDropdownDivider
 import com.famo2004.hampardeh.ui.components.GlassDropdownMenu
 import com.famo2004.hampardeh.ui.components.GradientButton
@@ -1023,9 +1024,10 @@ fun WatchScreen(vm: WatchViewModel, onMinimize: () -> Unit = {}, onLeave: () -> 
         ) {
             Surface(
                 shape = RoundedCornerShape(999.dp),
-                color = Color(0xFF7C3AED).copy(alpha = 0.94f),
+                color = Color.Black.copy(alpha = 0.18f),
                 contentColor = Color.White,
-                tonalElevation = 4.dp
+                border = BorderStroke(1.2.dp, MaterialTheme.colorScheme.primary),
+                tonalElevation = 0.dp
             ) {
                 Row(
                     modifier = Modifier.padding(horizontal = 14.dp, vertical = 8.dp),
@@ -1046,7 +1048,7 @@ fun WatchScreen(vm: WatchViewModel, onMinimize: () -> Unit = {}, onLeave: () -> 
 
         // 8. Room-full dialog
         if (ui.roomFull) {
-            AlertDialog(
+            GlassAlertDialog(
                 onDismissRequest = onLeave,
                 shape = MaterialTheme.shapes.large,
                 title = { Text(stringResource(R.string.room_full_title)) },
@@ -1153,7 +1155,7 @@ fun WatchScreen(vm: WatchViewModel, onMinimize: () -> Unit = {}, onLeave: () -> 
         )
     }
     renameTarget?.let { target ->
-        AlertDialog(
+        GlassAlertDialog(
             onDismissRequest = { renameTarget = null },
             shape = MaterialTheme.shapes.large,
             title = { Text(stringResource(R.string.rename_title)) },
@@ -1752,7 +1754,7 @@ private fun MusicSourceDialog(
         }
     }
 
-    AlertDialog(
+    GlassAlertDialog(
         onDismissRequest = onDismiss,
         containerColor = MaterialTheme.colorScheme.surface.copy(alpha = 0.96f),
         shape = RoundedCornerShape(26.dp),
@@ -1898,7 +1900,7 @@ private fun DeviceMediaDialog(
             loading = false
         }
     }
-    AlertDialog(
+    GlassAlertDialog(
         onDismissRequest = onDismiss,
         shape = MaterialTheme.shapes.large,
         title = { Text(stringResource(R.string.device_media_title)) },
@@ -2990,7 +2992,7 @@ private fun GestureHudView(hud: GestureHud, modifier: Modifier = Modifier) {
 private fun UrlDialog(onDismiss: () -> Unit, onConfirm: (String) -> Unit) {
     var url by remember { mutableStateOf("") }
     var error by remember { mutableStateOf(false) }
-    AlertDialog(
+    GlassAlertDialog(
         onDismissRequest = onDismiss,
         shape = MaterialTheme.shapes.large,
         title = { Text(stringResource(R.string.watch_url_dialog_title)) },
@@ -3048,7 +3050,7 @@ private fun TimeJumpDialog(durationMs: Long, onDismiss: () -> Unit, onJump: (Lon
             onJump(ms)
         }
     }
-    AlertDialog(
+    GlassAlertDialog(
         onDismissRequest = onDismiss,
         shape = MaterialTheme.shapes.large,
         title = { Text(stringResource(R.string.time_jump_title)) },
@@ -3264,7 +3266,7 @@ private fun SourceDialog(
     isMusic: Boolean
 ) {
     val context = LocalContext.current
-    AlertDialog(
+    GlassAlertDialog(
         onDismissRequest = onDismiss,
         shape = MaterialTheme.shapes.large,
         title = { Text(stringResource(R.string.source_dialog_title)) },
@@ -3425,7 +3427,7 @@ private fun SubtitleDialog(
     onSetBold: (Boolean) -> Unit,
     onSetOffsetMs: (Int) -> Unit
 ) {
-    AlertDialog(
+    GlassAlertDialog(
         onDismissRequest = onDismiss,
         shape = MaterialTheme.shapes.large,
         title = { Text(stringResource(R.string.subtitle_title)) },
