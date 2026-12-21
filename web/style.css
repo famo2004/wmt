@@ -1278,18 +1278,36 @@ body { background: var(--bg) !important; color: var(--on-surface) !important; }
 
 
 /* Fullscreen film focus mode: hide all UI chrome and keep only the picture (subtitles stay visible). */
-#screen-room.film-focus-mode .controls-layer,
-#screen-room.film-focus-mode .reaction-rail,
-#screen-room.film-focus-mode .live-feed,
-#screen-room.film-focus-mode .typing-banner,
-#screen-room.film-focus-mode .panel,
-#screen-room.film-focus-mode .hud,
-#screen-room.film-focus-mode #remote-share-label {
+#screen-room.film-ui-hidden .controls-layer,
+#screen-room.film-ui-hidden .reaction-rail,
+#screen-room.film-ui-hidden .live-feed,
+#screen-room.film-ui-hidden .typing-banner,
+#screen-room.film-ui-hidden .panel,
+#screen-room.film-ui-hidden .hud,
+#screen-room.film-ui-hidden #remote-share-label {
   opacity: 0 !important;
   visibility: hidden !important;
   pointer-events: none !important;
   transition: opacity .25s ease, visibility .25s ease;
 }
-#screen-room.film-focus-mode .subtitle-overlay {
+#screen-room.film-ui-hidden .subtitle-overlay {
   z-index: 20;
+}
+
+
+/* Web room scroll fallback for short viewports. */
+#screen-room { overflow-y: auto !important; overflow-x: hidden !important; -webkit-overflow-scrolling: touch; }
+#screen-room .room-wrap { min-height: 340px; height: 100%; }
+
+/* Forced landscape fallback when browser orientation lock is unavailable. */
+html.force-landscape, html.force-landscape body { overflow: hidden !important; }
+html.force-landscape #screen-room {
+  position: fixed !important;
+  left: var(--fl-w, 100vw) !important;
+  top: 0 !important;
+  width: var(--fl-h, 100vh) !important;
+  height: var(--fl-w, 100vw) !important;
+  transform: rotate(90deg) !important;
+  transform-origin: top left !important;
+  border-radius: 0 !important;
 }

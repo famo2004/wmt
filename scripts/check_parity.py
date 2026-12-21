@@ -105,9 +105,9 @@ must(watch, r'vm\.config\.mediaKind != MediaKind\.MUSIC', 'Android room lyrics h
 # Fullscreen film focus mode (web/desktop).
 for rel in ['web/app.js','desktop/renderer/app.js']:
     must(rel, r'focusMode', 'fullscreen focus mode state')
-    must(rel, r'exitFocusMode', 'double-click restore handler')
+    must(rel, r'force-landscape', 'forced landscape fullscreen fallback')
 for rel in ['web/style.css','desktop/renderer/style.css']:
-    must(rel, r'\.film-focus-mode \.controls-layer', 'fullscreen hides UI chrome')
+    must(rel, r'\.film-ui-hidden \.controls-layer', 'fullscreen hides UI chrome')
 
 # Latest room/transfer/subtitle/PiP and gallery-layout guards.
 must_not('app/src/main/java/com/famo2004/hampardeh/ui/video/VideoPlayerScreen.kt', r'SubtitleDelayControl\(', 'crash-prone delay control in local subtitle dialog')

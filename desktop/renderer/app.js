@@ -1533,7 +1533,8 @@
     state.lyricsText = '';
     state.lyricsTitle = '';
     state.focusMode = false;
-    if ($('screen-room')) { $('screen-room').classList.toggle('music-room-active', !!music); $('screen-room').classList.remove('film-focus-mode'); }
+    state.controlsVisible = true;
+    if ($('screen-room')) { $('screen-room').classList.toggle('music-room-active', !!music); $('screen-room').classList.remove('film-ui-hidden', 'film-focus-mode'); }
     if ($('music-panel')) $('music-panel').classList.toggle('hidden', !music);
     if ($('btn-source')) $('btn-source').classList.toggle('hidden', !!music);
     if ($('btn-subs')) $('btn-subs').classList.toggle('hidden', !!music);
@@ -1676,8 +1677,10 @@
     state.conn = 'disconnected';
     state.drawerOpen = false;
     state.focusMode = false;
+    state.controlsVisible = true;
     destroyVideo();
-    if ($('screen-room')) $('screen-room').classList.remove('music-room-active', 'film-focus-mode');
+    if ($('screen-room')) $('screen-room').classList.remove('music-room-active', 'film-ui-hidden', 'film-focus-mode');
+    document.documentElement.classList.remove('force-landscape');
     showScreen('home');
     refreshLibrary();
   }
@@ -1786,7 +1789,10 @@
     const mp = $('mini-play');
     if (mp) mp.textContent = wantsPlaying() ? 'توقف' : 'پخش';
     if (state.mediaKind === 'music') renderMusicPanel();
-    $('controls-layer').classList.toggle('dim', !state.controlsVisible);
+    const hiddenUi = !state.controlsVisible;
+    $('controls-layer').classList.toggle('dim', hiddenUi);
+    const roomEl = $('screen-room');
+    if (roomEl) roomEl.classList.toggle('film-ui-hidden', hiddenUi && !isMusicRoom());
     syncRailVisibility();
     if (wmt.setPlaying) {
       const pl = wantsPlaying();
@@ -1863,50 +1869,68 @@
   video.addEventListener('seeked', updateSubtitleOverlay);
   video.addEventListener('play', updateSubtitleOverlay);
   setInterval(() => { updateTimes(); updateSubtitleOverlay(); }, 200);
+  function syncForcedLandscape() {
+    const html = document.documentElement;
+    if (state.focusMode && window.innerHeight > window.innerWidth) {
+      html.classList.add('force-landscape');
+      html.style.setProperty('--fl-w', window.innerWidth + 'px');
+      html.style.setProperty('--fl-h', window.innerHeight + 'px');
+    } else {
+      html.classList.remove('force-landscape');
+    }
+  }
+  function lockLandscape() {
+    try {
+      if (screen.orientation && screen.orientation.lock) {
+        screen.orientation.lock('landscape').catch(() => {});
+      }
+    } catch (_) {}
+    syncForcedLandscape();
+    setTimeout(syncForcedLandscape, 250);
+    setTimeout(syncForcedLandscape, 700);
+  }
+  function unlockLandscape() {
+    try {
+      if (screen.orientation && screen.orientation.unlock) screen.orientation.unlock();
+    } catch (_) {}
+    document.documentElement.classList.remove('force-landscape');
+  }
+  function applyUiVisibility() {
+    const hidden = !state.controlsVisible;
+    const room = $('screen-room');
+    if (room) room.classList.toggle('film-ui-hidden', hidden && !isMusicRoom());
+    $('controls-layer').classList.toggle('dim', hidden);
+    syncRailVisibility();
+  }
   function applyFocusMode() {
     const room = $('screen-room');
-    if (room) room.classList.toggle('film-focus-mode', !!state.focusMode);
-    if (state.focusMode) {
-      state.controlsVisible = false;
-      $('controls-layer').classList.add('dim');
-    } else {
-      state.controlsVisible = true;
-      $('controls-layer').classList.remove('dim');
-      syncRailVisibility();
+    state.controlsVisible = !state.focusMode;
+    if (room) room.classList.toggle('film-ui-hidden', !!state.focusMode);
+    applyUiVisibility();
+    if (!state.focusMode) {
+      unlockLandscape();
       resetControlsTimer();
     }
-    updateControls();
   }
-  function exitFocusMode() {
+  function exitFocusMode(exitFs = true) {
+    const was = state.focusMode;
     state.focusMode = false;
-    applyFocusMode();
-    if (document.fullscreenElement) document.exitFullscreen().catch(() => {});
+    state.controlsVisible = true;
+    applyUiVisibility();
+    unlockLandscape();
+    if (exitFs && document.fullscreenElement) document.exitFullscreen().catch(() => {});
+    if (was) updateControls();
   }
   function showControls() {
-    if (state.focusMode) return;
+    if (!state.loaded) return;
     state.controlsVisible = true;
-    $('controls-layer').classList.remove('dim');
-    syncRailVisibility();
-    resetControlsTimer();
+    applyUiVisibility();
   }
   function resetControlsTimer() {
     clearTimeout(state.controlsTimer);
-    if (isMusicRoom()) {
-      state.controlsVisible = true;
-      return;
-    }
-    state.controlsTimer = setTimeout(() => {
-      if (state.loaded && wantsPlaying() && !state.drawerOpen && !document.querySelector('.modal:not(.hidden)')) {
-        state.controlsVisible = false;
-        $('controls-layer').classList.add('dim');
-        syncRailVisibility();
-      }
-    }, 4000);
+    if (isMusicRoom()) state.controlsVisible = true;
   }
-  $('stage').addEventListener('mousemove', () => {
-    if (!state.loaded) return;
-    if (!state.controlsVisible) showControls(); else resetControlsTimer();
-  });
+  // UI is toggled only by a single click on the picture (no hover auto-show).
 
   // ---------------------------------------------------------------- gestures on video
   const stage = $('stage');
@@ -1981,24 +2005,12 @@
   }
   stage.addEventListener('pointerup', endDrag);
   stage.addEventListener('pointercancel', endDrag);
-  stage.addEventListener('dblclick', (e) => {
-    if (!state.loaded) return;
-    if (e.target.closest('button, input, .panel, .modal, .room-top, .room-bottom')) return;
-    if (state.focusMode) { e.preventDefault(); exitFocusMode(); return; }
-    const rect = stage.getBoundingClientRect();
-    const right = (e.clientX - rect.left) >= rect.width / 2;
-    const delta = right ? 10000 : -10000;
-    skipBy(delta);
-    showHud(`<div class="hud-icon">${right ? '⏩' : '⏪'}</div><div class="hud-big">${fmtTime(currentPosMs())}</div><div class="hud-sub">${right ? '+' : '-'}${fmtTime(10000)}</div>`);
-  });
   stage.addEventListener('click', (e) => {
-    if (!state.loaded) return;
-    if (state.focusMode) return;
+    if (!state.loaded || isMusicRoom()) return;
     if (e.target.closest('button, input, .panel, .modal, .room-top, .room-bottom')) return;
     state.controlsVisible = !state.controlsVisible;
-    $('controls-layer').classList.toggle('dim', !state.controlsVisible);
-    syncRailVisibility();
-    if (state.controlsVisible) showControls();
+    applyUiVisibility();
+    updateControls();
   });
 
   // ---------------------------------------------------------------- chat & people UI
@@ -2674,17 +2686,23 @@
   if ($('mini-back10')) $('mini-back10').addEventListener('click', () => skipBy(-10000));
   if ($('mini-fwd10')) $('mini-fwd10').addEventListener('click', () => skipBy(10000));
   $('btn-fullscreen').addEventListener('click', () => {
-    if (state.focusMode) { exitFocusMode(); return; }
+    if (state.focusMode) { exitFocusMode(true); return; }
     state.focusMode = true;
-    applyFocusMode();
-    if (!document.fullscreenElement) document.documentElement.requestFullscreen().catch(() => {});
+    state.controlsVisible = false;
+    applyUiVisibility();
+    if (!document.fullscreenElement) {
+      document.documentElement.requestFullscreen().then(lockLandscape).catch(lockLandscape);
+    } else {
+      lockLandscape();
+    }
+    lockLandscape();
+    updateControls();
   });
   document.addEventListener('fullscreenchange', () => {
-    if (!document.fullscreenElement && state.focusMode) {
-      state.focusMode = false;
-      applyFocusMode();
-    }
+    if (!document.fullscreenElement && state.focusMode) exitFocusMode(false);
   });
+  window.addEventListener('resize', syncForcedLandscape);
+  window.addEventListener('orientationchange', syncForcedLandscape);
   $('full-ok').addEventListener('click', () => { showModal('room-full', false); leaveRoom(); });
   $('seek-slider').addEventListener('input', () => { sliderDragging = true; updateTimes(); });
   $('seek-slider').addEventListener('change', () => {
