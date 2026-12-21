@@ -1,8 +1,11 @@
 package com.famo2004.hampardeh.ui.music
 
 import android.Manifest
+import android.app.Activity
+import android.content.ClipData
 import android.content.ComponentName
 import android.content.Context
+import android.content.ContextWrapper
 import android.content.Intent
 import android.content.ServiceConnection
 import android.content.pm.PackageManager
@@ -132,6 +135,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.core.content.ContextCompat
+import androidx.core.content.FileProvider
 import androidx.media3.common.C
 import androidx.media3.common.MediaItem
 import androidx.media3.common.MediaMetadata
@@ -468,14 +472,69 @@ fun MusicScreen(
         startForegroundServiceNow()
     }
 
-    fun shareTrack(t: MusicTrackView) {
+    fun shareTargetContext(): Pair<Context, Boolean> {
+        var c: Context = context
+        while (c is ContextWrapper) {
+            if (c is Activity) return c to true
+            c = c.baseContext
+        }
+        return context to false
+    }
+
+    suspend fun toShareableAudioUri(t: MusicTrackView): Uri? = withContext(Dispatchers.IO) {
+        val u = t.media.uri
+        if (u.scheme == "content" && !u.authority.isNullOrBlank()) {
+            val readable = runCatching {
+                context.contentResolver.openFileDescriptor(u, "r")?.use { true } ?: false
+            }.getOrDefault(false)
+            if (readable) return@withContext u
+        }
         runCatching {
-            val intent = Intent(Intent.ACTION_SEND).apply {
-                type = t.media.mime.ifBlank { "audio/*" }
-                putExtra(Intent.EXTRA_STREAM, t.media.uri)
-                addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+            val shareDir = File(context.cacheDir, "share").apply { mkdirs() }
+            val ext = t.media.name.substringAfterLast('.', "").lowercase().takeIf { it.length in 2..5 } ?: "mp3"
+            val safe = t.displayTitle.replace(Regex("[^A-Za-z0-9._-]"), "_").take(40).ifBlank { "track" }
+            val dest = File(shareDir, "${safe}_${u.toString().hashCode().toUInt()}.$ext")
+            if (u.scheme == "file" && !u.path.isNullOrBlank()) {
+                val src = File(u.path!!)
+                if (src.exists() && src.length() > 0L) src.copyTo(dest, overwrite = true)
+            } else {
+                context.contentResolver.openInputStream(u)?.use { input ->
+                    dest.outputStream().use { output -> input.copyTo(output) }
+                } ?: return@runCatching null
             }
-            context.startActivity(Intent.createChooser(intent, t.displayTitle))
+            if (!dest.exists() || dest.length() <= 0L) return@runCatching null
+            FileProvider.getUriForFile(context, "${context.packageName}.fileprovider", dest)
+        }.getOrNull()
+    }
+
+    fun launchAudioShareChooser(intent: Intent, title: String) {
+        intent.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+        val (targetCtx, isActivity) = shareTargetContext()
+        val chooser = Intent.createChooser(intent, title).apply {
+            addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+            if (!isActivity) addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+        }
+        runCatching { targetCtx.startActivity(chooser) }.onFailure {
+            Toast.makeText(context, R.string.music_share, Toast.LENGTH_SHORT).show()
+        }
+    }
+
+    fun shareTrack(t: MusicTrackView) {
+        scope.launch {
+            val shareUri = toShareableAudioUri(t)
+            if (shareUri == null) {
+                Toast.makeText(context, R.string.upload_failed, Toast.LENGTH_SHORT).show()
+                return@launch
+            }
+            val mime = t.media.mime.takeIf { it.startsWith("audio/") } ?: "audio/*"
+            val intent = Intent(Intent.ACTION_SEND).apply {
+                type = mime
+                putExtra(Intent.EXTRA_STREAM, shareUri)
+                putExtra(Intent.EXTRA_SUBJECT, t.displayTitle)
+                putExtra(Intent.EXTRA_TITLE, t.displayTitle)
+                clipData = ClipData.newUri(context.contentResolver, t.displayTitle, shareUri)
+            }
+            launchAudioShareChooser(intent, t.displayTitle)
         }
     }
 
@@ -511,13 +570,32 @@ fun MusicScreen(
     fun shareTracks(tracks: List<MusicTrackView>) {
         if (tracks.isEmpty()) return
         if (tracks.size == 1) { shareTrack(tracks.first()); return }
-        runCatching {
+        scope.launch {
+            val uris = ArrayList<Uri>()
+            for (t in tracks) {
+                toShareableAudioUri(t)?.let { uris.add(it) }
+            }
+            if (uris.isEmpty()) {
+                Toast.makeText(context, R.string.upload_failed, Toast.LENGTH_SHORT).show()
+                return@launch
+            }
+            if (uris.size == 1) {
+                val single = Intent(Intent.ACTION_SEND).apply {
+                    type = "audio/*"
+                    putExtra(Intent.EXTRA_STREAM, uris.first())
+                    clipData = ClipData.newUri(context.contentResolver, "audio", uris.first())
+                }
+                launchAudioShareChooser(single, context.getString(R.string.music_share))
+                return@launch
+            }
+            val clip = ClipData.newUri(context.contentResolver, "audio", uris.first())
+            uris.drop(1).forEach { clip.addItem(ClipData.Item(it)) }
             val intent = Intent(Intent.ACTION_SEND_MULTIPLE).apply {
                 type = "audio/*"
-                putParcelableArrayListExtra(Intent.EXTRA_STREAM, ArrayList(tracks.map { it.media.uri }))
-                addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+                putParcelableArrayListExtra(Intent.EXTRA_STREAM, uris)
+                clipData = clip
             }
-            context.startActivity(Intent.createChooser(intent, context.getString(R.string.music_share)))
+            launchAudioShareChooser(intent, context.getString(R.string.music_share))
         }
     }
 
@@ -688,7 +766,7 @@ fun MusicScreen(
             )
         } else {
             val miniVisible = currentTrack != null
-            val listBottomPad = navBottom + if (miniVisible) 96.dp else 18.dp
+            val listBottomPad = navBottom + if (miniVisible) 114.dp else 18.dp
 
             Box(Modifier.fillMaxSize().statusBarsPadding()) {
                 Column(Modifier.fillMaxSize().then(sectionSwipeModifier)) {
@@ -906,7 +984,7 @@ fun MusicScreen(
                                     ) {
                                         Text(
                                             text = stringResource(labelRes),
-                                            color = Color.White,
+                                            color = if (selected) MaterialTheme.colorScheme.onPrimary else Color.White,
                                             style = MaterialTheme.typography.labelSmall,
                                             fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium,
                                             maxLines = 1,
@@ -1125,7 +1203,7 @@ fun MusicScreen(
                         onHoldSeekChange = { holdSeekDir = it },
                         modifier = Modifier
                             .align(Alignment.BottomCenter)
-                            .padding(start = 16.dp, end = 16.dp, bottom = navBottom + 8.dp)
+                            .padding(start = 16.dp, end = 16.dp, bottom = navBottom + 20.dp)
                     )
                 }
             }
@@ -1701,10 +1779,10 @@ private fun MiniPlayerBar(
                 )
             },
         shape = shape,
-        color = glassFillColor(0.26f),
-        border = BorderStroke(1.2.dp, glassBorderColor(0.92f))
+        color = glassFillColor(0.14f),
+        border = BorderStroke(1.2.dp, glassBorderColor(0.86f))
     ) {
-        Column(Modifier.background(Color.White.copy(alpha = 0.08f))) {
+        Column(Modifier.background(Color.White.copy(alpha = 0.04f))) {
             Row(
                 modifier = Modifier.fillMaxWidth().padding(horizontal = 10.dp, vertical = 8.dp),
                 verticalAlignment = Alignment.CenterVertically

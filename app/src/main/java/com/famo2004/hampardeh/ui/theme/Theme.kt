@@ -87,14 +87,16 @@ private fun glassScheme(
     tertiary: Color,
     background: Color,
     surface: Color,
-    surfaceVariant: Color
+    surfaceVariant: Color,
+    onPrimary: Color = Color.White,
+    onSecondary: Color = Color.White
 ): ColorScheme = darkColorScheme(
     primary = primary,
-    onPrimary = Color.White,
+    onPrimary = onPrimary,
     primaryContainer = primary.copy(alpha = 0.28f),
     onPrimaryContainer = Color.White,
     secondary = secondary,
-    onSecondary = Color.White,
+    onSecondary = onSecondary,
     secondaryContainer = secondary.copy(alpha = 0.24f),
     onSecondaryContainer = Color.White,
     tertiary = tertiary,
@@ -147,7 +149,9 @@ val WmtThemes: List<WmtTheme> = listOf(
             tertiary = Color(0xFF7A4104),
             background = Color(0xFF120A03),
             surface = Color(0xFF1F1206),
-            surfaceVariant = Color(0xFF2E1B09)
+            surfaceVariant = Color(0xFF2E1B09),
+            onPrimary = Color(0xFF140A02),
+            onSecondary = Color(0xFF140A02)
         )
     ),
     WmtTheme(
@@ -180,12 +184,24 @@ val WmtThemes: List<WmtTheme> = listOf(
             tertiary = Color(0xFF755A0C),
             background = Color(0xFF120F03),
             surface = Color(0xFF1F1A06),
-            surfaceVariant = Color(0xFF2E2609)
+            surfaceVariant = Color(0xFF2E2609),
+            onPrimary = Color(0xFF171202),
+            onSecondary = Color(0xFF171202)
         )
     )
 )
 
 fun normalizeThemeId(raw: Int): Int = if (raw in 0..5) raw else 0
+
+/** Returns ARGB int for the currently saved theme primary color (for RemoteViews/notifications). */
+fun themePrimaryArgb(themeId: Int): Int = when (normalizeThemeId(themeId)) {
+    1 -> 0xFF3E5A3F.toInt()
+    2 -> 0xFFD97706.toInt()
+    3 -> 0xFFD6598F.toInt()
+    4 -> 0xFF356BCE.toInt()
+    5 -> 0xFFFFC933.toInt()
+    else -> 0xFF5A3B8C.toInt()
+}
 
 /** Luminous frosted mesh glassmorphism backdrop matching the selected theme color across all screens. */
 @Composable

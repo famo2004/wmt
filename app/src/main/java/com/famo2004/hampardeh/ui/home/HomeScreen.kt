@@ -8,6 +8,7 @@ import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -190,19 +191,30 @@ fun HomeScreen(
                     .padding(start = 16.dp, end = 16.dp, top = 10.dp, bottom = 104.dp),
                 verticalArrangement = Arrangement.spacedBy(12.dp)
             ) {
-                // Header: logo + matching-height WMT wordmark + settings icon
+                // Header: themed glass logo badge + cursive WMT wordmark + settings icon
                 Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.fillMaxWidth()) {
-                    Image(
-                        painter = painterResource(R.drawable.wmt_logo),
-                        contentDescription = null,
-                        modifier = Modifier.size(48.dp).clip(RoundedCornerShape(14.dp))
-                    )
-                    Spacer(Modifier.width(10.dp))
+                    Box(
+                        modifier = Modifier
+                            .size(48.dp)
+                            .clip(RoundedCornerShape(14.dp))
+                            .background(com.famo2004.hampardeh.ui.theme.glassFillColor(0.24f))
+                            .border(BorderStroke(1.3.dp, com.famo2004.hampardeh.ui.theme.glassBorderColor(0.95f)), RoundedCornerShape(14.dp)),
+                        contentAlignment = Alignment.Center
+                    ) {
+                        Image(
+                            painter = painterResource(R.drawable.wmt_logo),
+                            contentDescription = null,
+                            colorFilter = androidx.compose.ui.graphics.ColorFilter.tint(MaterialTheme.colorScheme.primary),
+                            modifier = Modifier.size(34.dp).clip(RoundedCornerShape(10.dp))
+                        )
+                    }
+                    Spacer(Modifier.width(12.dp))
                     Text(
                         text = stringResource(R.string.app_name),
-                        fontSize = androidx.compose.ui.unit.TextUnit(36f, androidx.compose.ui.unit.TextUnitType.Sp),
-                        lineHeight = androidx.compose.ui.unit.TextUnit(42f, androidx.compose.ui.unit.TextUnitType.Sp),
-                        fontWeight = FontWeight.ExtraBold,
+                        fontFamily = com.famo2004.hampardeh.ui.theme.WmtWordmarkFont,
+                        fontSize = androidx.compose.ui.unit.TextUnit(38f, androidx.compose.ui.unit.TextUnitType.Sp),
+                        lineHeight = androidx.compose.ui.unit.TextUnit(44f, androidx.compose.ui.unit.TextUnitType.Sp),
+                        fontWeight = FontWeight.Bold,
                         color = Color.White,
                         modifier = Modifier.weight(1f)
                     )
@@ -274,6 +286,18 @@ fun HomeScreen(
 
                 // Single mode selector + one primary / one secondary CTA (above the fold)
                 SoftCard {
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        IconBadge(Icons.Rounded.Movie, Color.White, size = 36.dp, corner = 12.dp)
+                        Spacer(Modifier.width(10.dp))
+                        Text(
+                            text = stringResource(R.string.video_room_section_title),
+                            style = MaterialTheme.typography.titleMedium,
+                            fontWeight = FontWeight.Bold,
+                            color = Color.White,
+                            modifier = Modifier.weight(1f)
+                        )
+                    }
+                    Spacer(Modifier.height(10.dp))
                     Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
                         ModeTab(
                             text = stringResource(R.string.home_mode_online),
@@ -376,7 +400,7 @@ fun HomeScreen(
                     }
                     Spacer(Modifier.height(10.dp))
                     GradientButton(
-                        text = stringResource(R.string.music_room_create),
+                        text = stringResource(R.string.home_create_room),
                         onClick = {
                             if (hasName()) {
                                 prefs.edit().putString("display_name", name.trim()).apply()
@@ -405,7 +429,7 @@ fun HomeScreen(
                         Icon(Icons.Rounded.GroupAdd, contentDescription = null, tint = Color.White, modifier = Modifier.size(18.dp))
                         Spacer(Modifier.width(6.dp))
                         Text(
-                            text = stringResource(R.string.music_room_join),
+                            text = stringResource(R.string.home_join_room),
                             style = MaterialTheme.typography.labelLarge,
                             fontWeight = FontWeight.SemiBold,
                             color = Color.White,
@@ -548,11 +572,12 @@ private fun CapabilityChip(text: String) {
 @Composable
 private fun ModeTab(text: String, icon: androidx.compose.ui.graphics.vector.ImageVector, selected: Boolean, onClick: () -> Unit, modifier: Modifier = Modifier) {
     val themeColor = MaterialTheme.colorScheme.primary
+    val ink = if (selected) MaterialTheme.colorScheme.onPrimary else Color.White
     val shape = RoundedCornerShape(16.dp)
     Surface(
         shape = shape,
         color = if (selected) themeColor else Color.White.copy(alpha = 0.08f),
-        contentColor = Color.White,
+        contentColor = ink,
         border = BorderStroke(1.1.dp, themeColor.copy(alpha = if (selected) 1f else 0.65f)),
         modifier = modifier.clip(shape).clickable(role = androidx.compose.ui.semantics.Role.Tab, onClick = onClick)
     ) {
@@ -561,9 +586,9 @@ private fun ModeTab(text: String, icon: androidx.compose.ui.graphics.vector.Imag
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.Center
         ) {
-            Icon(icon, contentDescription = null, tint = Color.White, modifier = Modifier.size(16.dp))
+            Icon(icon, contentDescription = null, tint = ink, modifier = Modifier.size(16.dp))
             Spacer(Modifier.width(5.dp))
-            Text(text, color = Color.White, style = MaterialTheme.typography.labelLarge, fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            Text(text, color = ink, style = MaterialTheme.typography.labelLarge, fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis)
         }
     }
 }
@@ -694,7 +719,22 @@ private fun RecentRoomRow(room: RecentRoom, onRejoin: () -> Unit, onDelete: () -
                 overflow = TextOverflow.Ellipsis
             )
         }
-        TextButton(onClick = onRejoin) { Text(stringResource(R.string.recent_rejoin)) }
+        Box(
+            modifier = Modifier
+                .clip(RoundedCornerShape(12.dp))
+                .background(MaterialTheme.colorScheme.primary)
+                .clickable(onClick = onRejoin)
+                .padding(horizontal = 12.dp, vertical = 7.dp),
+            contentAlignment = Alignment.Center
+        ) {
+            Text(
+                text = stringResource(R.string.recent_rejoin),
+                color = Color.White,
+                style = MaterialTheme.typography.labelMedium,
+                fontWeight = FontWeight.Bold,
+                maxLines = 1
+            )
+        }
         IconButton(onClick = onDelete) {
             Icon(Icons.Rounded.DeleteOutline, contentDescription = stringResource(R.string.recent_remove), tint = MaterialTheme.colorScheme.error)
         }

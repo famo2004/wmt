@@ -324,6 +324,7 @@
     <string name="all">All</string>
     <string name="add_playlist">Add to playlist</string>
     <string name="video_sort_default">Sort</string>
+    <string name="video_room_section_title">Video room</string>
     <string name="music_room_section_title">Music room</string>
     <string name="sort_duration">Duration</string>
     <string name="folder_all">All</string>

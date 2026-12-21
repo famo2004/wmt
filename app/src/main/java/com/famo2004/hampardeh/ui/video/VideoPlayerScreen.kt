@@ -228,7 +228,12 @@ private fun shareVideoEntries(context: Context, entries: List<VideoEntry>) {
         }
     }
     intent.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
-    runCatching { context.startActivity(Intent.createChooser(intent, title)) }
+    val targetCtx = context.activityOrNull()
+    val chooser = Intent.createChooser(intent, title).apply {
+        addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+        if (targetCtx == null) addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+    }
+    runCatching { (targetCtx ?: context).startActivity(chooser) }
 }
 
 private fun Context.activityOrNull(): Activity? {
@@ -275,7 +280,14 @@ fun VideoPlayerScreen(
 
     var playingQueue by remember { mutableStateOf<List<PlayItem>>(emptyList()) }
     var playingIndex by remember { mutableIntStateOf(-1) }
-    var videoTab by remember { mutableIntStateOf(0) } // 0 = Playlists, 1 = Local
+    var videoTab by remember { mutableIntStateOf(1) } // 1 = Local (shown first), 0 = Playlists
+    var playlistOrder by remember {
+        val raw = context.applicationContext.getSharedPreferences("hampardeh_prefs", Context.MODE_PRIVATE)
+            .getString("video_playlist_order", "") ?: ""
+        mutableStateOf(raw.split(",").filter { it.isNotBlank() })
+    }
+    var dragPlaylistId by remember { mutableStateOf<String?>(null) }
+    var dragOverPlaylistId by remember { mutableStateOf<String?>(null) }
     var activePlaylistId by remember { mutableStateOf<String?>(null) }
     var folderPath by remember { mutableStateOf<List<String>>(emptyList()) }
     var searchOpen by remember { mutableStateOf(false) }
@@ -304,6 +316,29 @@ fun VideoPlayerScreen(
         if (activePlaylistId != null && playlists.none { it.id == activePlaylistId }) {
             activePlaylistId = null
         }
+    }
+    val orderedPlaylists = remember(playlists, playlistOrder) {
+        if (playlistOrder.isEmpty()) playlists
+        else {
+            val idxMap = playlistOrder.withIndex().associate { it.value to it.index }
+            playlists.sortedBy { idxMap[it.id] ?: Int.MAX_VALUE }
+        }
+    }
+    fun savePlaylistOrder(list: List<UserPlaylist>) {
+        val ids = list.map { it.id }
+        playlistOrder = ids
+        context.applicationContext.getSharedPreferences("hampardeh_prefs", Context.MODE_PRIVATE)
+            .edit().putString("video_playlist_order", ids.joinToString(",")).apply()
+    }
+    fun movePlaylist(fromId: String, toId: String) {
+        if (fromId == toId) return
+        val cur = orderedPlaylists.toMutableList()
+        val fromIdx = cur.indexOfFirst { it.id == fromId }
+        val toIdx = cur.indexOfFirst { it.id == toId }
+        if (fromIdx < 0 || toIdx < 0) return
+        val item = cur.removeAt(fromIdx)
+        cur.add(toIdx, item)
+        savePlaylistOrder(cur)
     }
 
     fun reloadMeta() {
@@ -585,8 +620,8 @@ fun VideoPlayerScreen(
                         horizontalArrangement = Arrangement.spacedBy(6.dp)
                     ) {
                         listOf(
-                            0 to R.string.video_tab_playlists,
-                            1 to R.string.video_tab_local
+                            1 to R.string.video_tab_local,
+                            0 to R.string.video_tab_playlists
                         ).forEach { (idx, labelRes) ->
                             val active = videoTab == idx
                             val tabBg by animateColorAsState(
@@ -620,7 +655,7 @@ fun VideoPlayerScreen(
                             ) {
                                 Text(
                                     text = stringResource(labelRes),
-                                    color = Color.White,
+                                    color = if (active) MaterialTheme.colorScheme.onPrimary else Color.White,
                                     style = MaterialTheme.typography.labelLarge,
                                     fontWeight = if (active) FontWeight.Bold else FontWeight.Medium,
                                     maxLines = 1,
@@ -762,22 +797,113 @@ fun VideoPlayerScreen(
                                     .verticalScroll(rememberScrollState()),
                                 verticalArrangement = Arrangement.spacedBy(10.dp)
                             ) {
-                                FlowRow(
-                                    horizontalArrangement = Arrangement.spacedBy(10.dp),
+                                val hapticPl = LocalHapticFeedback.current
+                                val chunked = orderedPlaylists.chunked(2)
+                                Column(
                                     verticalArrangement = Arrangement.spacedBy(10.dp),
                                     modifier = Modifier.fillMaxWidth()
                                 ) {
-                                    playlists.forEach { p ->
-                                        val entryMap = allEntries.associateBy { it.key }
-                                        val thumbs = p.uris.mapNotNull { entryMap[it]?.uri }.take(4)
-                                        PlaylistFolderCard(
-                                            playlist = p,
-                                            videoCount = p.uris.count { it in entryMap },
-                                            fallbackThumbs = thumbs,
-                                            modifier = Modifier.width(cell),
-                                            onClick = { activePlaylistId = p.id; selected = emptySet() },
-                                            onLongClick = { playlistToDelete = p }
-                                        )
+                                    chunked.forEach { rowItems ->
+                                        Row(
+                                            horizontalArrangement = Arrangement.spacedBy(10.dp),
+                                            modifier = Modifier.fillMaxWidth()
+                                        ) {
+                                            rowItems.forEach { p ->
+                                                val entryMap = allEntries.associateBy { it.key }
+                                                val thumbs = p.uris.mapNotNull { entryMap[it]?.uri }.take(4)
+                                                val isDragged = dragPlaylistId == p.id
+                                                val isTarget = dragOverPlaylistId == p.id && dragPlaylistId != null && dragPlaylistId != p.id
+                                                PlaylistFolderCard(
+                                                    playlist = p,
+                                                    videoCount = p.uris.count { it in entryMap },
+                                                    fallbackThumbs = thumbs,
+                                                    modifier = Modifier
+                                                        .weight(1f)
+                                                        .graphicsLayer {
+                                                            scaleX = if (isDragged) 1.04f else 1f
+                                                            scaleY = if (isDragged) 1.04f else 1f
+                                                            alpha = if (isDragged) 0.92f else 1f
+                                                        }
+                                                        .then(
+                                                            if (isTarget) Modifier.border(2.dp, themeColor, RoundedCornerShape(22.dp))
+                                                            else Modifier
+                                                        ),
+                                                    onClick = {
+                                                        if (dragPlaylistId != null) {
+                                                            movePlaylist(dragPlaylistId!!, p.id)
+                                                            dragPlaylistId = null
+                                                            dragOverPlaylistId = null
+                                                        } else {
+                                                            activePlaylistId = p.id
+                                                            selected = emptySet()
+                                                        }
+                                                    },
+                                                    onLongClick = {
+                                                        hapticPl.performHapticFeedback(HapticFeedbackType.LongPress)
+                                                        if (dragPlaylistId == null && orderedPlaylists.size > 1) {
+                                                            dragPlaylistId = p.id
+                                                            Toast.makeText(context, R.string.watch_ok, Toast.LENGTH_SHORT).show()
+                                                        } else {
+                                                            dragPlaylistId = null
+                                                            playlistToDelete = p
+                                                        }
+                                                    }
+                                                )
+                                            }
+                                            if (rowItems.size == 1) {
+                                                Spacer(Modifier.weight(1f))
+                                            }
+                                        }
+                                    }
+                                    if (dragPlaylistId != null) {
+                                        Row(
+                                            modifier = Modifier
+                                                .fillMaxWidth()
+                                                .clip(RoundedCornerShape(14.dp))
+                                                .background(themeColor.copy(alpha = 0.22f))
+                                                .border(1.dp, glassBorderColor(0.88f), RoundedCornerShape(14.dp))
+                                                .padding(horizontal = 12.dp, vertical = 8.dp),
+                                            verticalAlignment = Alignment.CenterVertically,
+                                            horizontalArrangement = Arrangement.spacedBy(8.dp)
+                                        ) {
+                                            IconButton(
+                                                onClick = {
+                                                    val idx = orderedPlaylists.indexOfFirst { it.id == dragPlaylistId }
+                                                    if (idx > 0) movePlaylist(dragPlaylistId!!, orderedPlaylists[idx - 1].id)
+                                                },
+                                                modifier = Modifier.size(32.dp)
+                                            ) {
+                                                Icon(Icons.Rounded.SkipPrevious, null, tint = Color.White)
+                                            }
+                                            Text(
+                                                text = orderedPlaylists.firstOrNull { it.id == dragPlaylistId }?.name ?: "",
+                                                color = Color.White,
+                                                style = MaterialTheme.typography.labelMedium,
+                                                fontWeight = FontWeight.Bold,
+                                                maxLines = 1,
+                                                overflow = TextOverflow.Ellipsis,
+                                                modifier = Modifier.weight(1f)
+                                            )
+                                            IconButton(
+                                                onClick = {
+                                                    val idx = orderedPlaylists.indexOfFirst { it.id == dragPlaylistId }
+                                                    if (idx >= 0 && idx < orderedPlaylists.lastIndex) movePlaylist(dragPlaylistId!!, orderedPlaylists[idx + 1].id)
+                                                },
+                                                modifier = Modifier.size(32.dp)
+                                            ) {
+                                                Icon(Icons.Rounded.SkipNext, null, tint = Color.White)
+                                            }
+                                            TextButton(onClick = {
+                                                val pl = orderedPlaylists.firstOrNull { it.id == dragPlaylistId }
+                                                dragPlaylistId = null
+                                                if (pl != null) playlistToDelete = pl
+                                            }) {
+                                                Icon(Icons.Rounded.DeleteOutline, null, tint = MaterialTheme.colorScheme.error, modifier = Modifier.size(18.dp))
+                                            }
+                                            TextButton(onClick = { dragPlaylistId = null }) {
+                                                Icon(Icons.Rounded.CheckCircle, null, tint = Color.White, modifier = Modifier.size(18.dp))
+                                            }
+                                        }
                                     }
                                 }
                                 if (playlists.isEmpty()) {
@@ -955,8 +1081,8 @@ fun VideoPlayerScreen(
     if (showCreatePlaylist) {
         AlertDialog(
             onDismissRequest = { showCreatePlaylist = false },
-            containerColor = Color(0xFF14141F),
-            shape = RoundedCornerShape(24.dp),
+            containerColor = MaterialTheme.colorScheme.surface.copy(alpha = 0.96f),
+            shape = RoundedCornerShape(26.dp),
             title = { Text(stringResource(R.string.video_new_playlist), color = Color.White, fontWeight = FontWeight.Bold) },
             text = {
                 Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
@@ -971,8 +1097,8 @@ fun VideoPlayerScreen(
                     )
                     Surface(
                         shape = RoundedCornerShape(16.dp),
-                        color = glassFillColor(0.14f),
-                        border = BorderStroke(1.dp, glassBorderColor(0.8f)),
+                        color = glassFillColor(0.16f),
+                        border = BorderStroke(1.2.dp, glassBorderColor(0.88f)),
                         modifier = Modifier
                             .fillMaxWidth()
                             .clip(RoundedCornerShape(16.dp))
@@ -983,9 +1109,9 @@ fun VideoPlayerScreen(
                             verticalAlignment = Alignment.CenterVertically,
                             horizontalArrangement = Arrangement.spacedBy(10.dp)
                         ) {
-                            Icon(Icons.Rounded.Image, contentDescription = null, tint = Color.White, modifier = Modifier.size(22.dp))
+                            Icon(Icons.Rounded.Image, contentDescription = null, tint = MaterialTheme.colorScheme.primary, modifier = Modifier.size(22.dp))
                             Text(
-                                text = if (playlistCoverUri != null) "✓" else stringResource(R.string.folder_name_hint),
+                                text = if (playlistCoverUri != null) "✓" else stringResource(R.string.music_pick_cover),
                                 color = Color.White,
                                 style = MaterialTheme.typography.bodySmall,
                                 maxLines = 1,
@@ -1017,8 +1143,8 @@ fun VideoPlayerScreen(
     if (showAddToPlaylist) {
         AlertDialog(
             onDismissRequest = { showAddToPlaylist = false },
-            containerColor = Color(0xFF14141F),
-            shape = RoundedCornerShape(24.dp),
+            containerColor = MaterialTheme.colorScheme.surface.copy(alpha = 0.96f),
+            shape = RoundedCornerShape(26.dp),
             title = { Text(stringResource(R.string.playlist_add), color = Color.White, fontWeight = FontWeight.Bold) },
             text = {
                 Column(verticalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.verticalScroll(rememberScrollState())) {
@@ -1064,8 +1190,8 @@ fun VideoPlayerScreen(
     playlistToDelete?.let { pl ->
         AlertDialog(
             onDismissRequest = { playlistToDelete = null },
-            containerColor = Color(0xFF14141F),
-            shape = RoundedCornerShape(24.dp),
+            containerColor = MaterialTheme.colorScheme.surface.copy(alpha = 0.96f),
+            shape = RoundedCornerShape(26.dp),
             title = { Text(stringResource(R.string.delete_action), color = Color.White, fontWeight = FontWeight.Bold) },
             text = { Text(pl.name, color = Color.White) },
             confirmButton = {
@@ -1084,8 +1210,8 @@ fun VideoPlayerScreen(
     if (deleteConfirm) {
         AlertDialog(
             onDismissRequest = { deleteConfirm = false },
-            containerColor = Color(0xFF14141F),
-            shape = RoundedCornerShape(24.dp),
+            containerColor = MaterialTheme.colorScheme.surface.copy(alpha = 0.96f),
+            shape = RoundedCornerShape(26.dp),
             title = { Text(stringResource(R.string.delete_action), color = Color.White, fontWeight = FontWeight.Bold) },
             text = { Text(stringResource(R.string.library_multi_delete_confirm), color = Color.White) },
             confirmButton = {
@@ -1103,8 +1229,8 @@ fun VideoPlayerScreen(
     renameEntry?.let { target ->
         AlertDialog(
             onDismissRequest = { renameEntry = null },
-            containerColor = Color(0xFF14141F),
-            shape = RoundedCornerShape(24.dp),
+            containerColor = MaterialTheme.colorScheme.surface.copy(alpha = 0.96f),
+            shape = RoundedCornerShape(26.dp),
             title = { Text(stringResource(R.string.rename_title), color = Color.White, fontWeight = FontWeight.Bold) },
             text = {
                 OutlinedTextField(
@@ -2053,108 +2179,122 @@ private fun LocalVideoPlayer(
                     }
                 }
                 Spacer(Modifier.height(4.dp))
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.SpaceEvenly
+                Box(
+                    modifier = Modifier.fillMaxWidth().height(52.dp)
                 ) {
-                    IconButton(
-                        enabled = hasPrev,
-                        onClick = { saveNow(); onPrev() },
-                        modifier = Modifier.size(38.dp)
-                    ) {
-                        Icon(
-                            Icons.Rounded.SkipPrevious,
-                            contentDescription = stringResource(R.string.video_prev),
-                            tint = if (hasPrev) Color.White else Color.White.copy(alpha = 0.35f)
-                        )
-                    }
-                    IconButton(
-                        onClick = { player.seekTo((player.currentPosition - 10000).coerceAtLeast(0L)) },
-                        modifier = Modifier.size(38.dp)
-                    ) {
-                        Icon(Icons.Rounded.Replay10, contentDescription = stringResource(R.string.watch_back_10), tint = Color.White)
-                    }
-                    Box(
-                        modifier = Modifier
-                            .size(48.dp)
-                            .clip(CircleShape)
-                            .background(themeColor)
-                            .border(1.2.dp, Color.White.copy(alpha = 0.35f), CircleShape)
-                            .clickable {
-                                if (player.isPlaying) player.pause()
-                                else {
-                                    if (player.playbackState == Player.STATE_ENDED) player.seekTo(0)
-                                    player.play()
-                                }
-                            },
-                        contentAlignment = Alignment.Center
-                    ) {
-                        Icon(
-                            if (playing) Icons.Rounded.Pause else Icons.Rounded.PlayArrow,
-                            contentDescription = stringResource(if (playing) R.string.watch_pause else R.string.watch_play),
-                            tint = Color.White,
-                            modifier = Modifier.size(28.dp)
-                        )
-                    }
-                    IconButton(
-                        onClick = { player.seekTo((player.currentPosition + 10000).coerceAtMost(duration.coerceAtLeast(0L))) },
-                        modifier = Modifier.size(38.dp)
-                    ) {
-                        Icon(Icons.Rounded.Forward10, contentDescription = stringResource(R.string.watch_forward_10), tint = Color.White)
-                    }
                     val speedValue = speeds[speedIdx]
                     val speedLabel = if (speedValue % 1f == 0f) "${speedValue.toInt()}x" else "${speedValue}x"
-                    IconButton(
-                        onClick = {
-                            speedIdx = (speedIdx + 1) % speeds.size
-                            player.setPlaybackSpeed(speeds[speedIdx])
-                        },
-                        modifier = Modifier.size(38.dp)
+                    Row(
+                        modifier = Modifier.align(Alignment.CenterStart),
+                        verticalAlignment = Alignment.CenterVertically
                     ) {
-                        Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.Center) {
+                        IconButton(
+                            onClick = {
+                                speedIdx = (speedIdx + 1) % speeds.size
+                                player.setPlaybackSpeed(speeds[speedIdx])
+                            },
+                            modifier = Modifier.size(38.dp)
+                        ) {
+                            Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.Center) {
+                                Icon(
+                                    Icons.Rounded.Speed,
+                                    contentDescription = stringResource(R.string.speed),
+                                    tint = if (speedValue != 1f) themeColor else Color.White,
+                                    modifier = Modifier.size(19.dp)
+                                )
+                                Text(
+                                    speedLabel,
+                                    color = if (speedValue != 1f) themeColor else Color.White,
+                                    fontSize = 8.sp,
+                                    lineHeight = 9.sp,
+                                    fontWeight = FontWeight.Bold
+                                )
+                            }
+                        }
+                    }
+                    Row(
+                        modifier = Modifier.align(Alignment.Center),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        IconButton(
+                            enabled = hasPrev,
+                            onClick = { saveNow(); onPrev() },
+                            modifier = Modifier.size(36.dp)
+                        ) {
                             Icon(
-                                Icons.Rounded.Speed,
-                                contentDescription = stringResource(R.string.speed),
-                                tint = if (speedValue != 1f) themeColor else Color.White,
-                                modifier = Modifier.size(19.dp)
+                                Icons.Rounded.SkipPrevious,
+                                contentDescription = stringResource(R.string.video_prev),
+                                tint = if (hasPrev) Color.White else Color.White.copy(alpha = 0.35f)
                             )
-                            Text(
-                                speedLabel,
-                                color = if (speedValue != 1f) themeColor else Color.White,
-                                fontSize = 8.sp,
-                                lineHeight = 9.sp,
-                                fontWeight = FontWeight.Bold
+                        }
+                        IconButton(
+                            onClick = { player.seekTo((player.currentPosition - 10000).coerceAtLeast(0L)) },
+                            modifier = Modifier.size(36.dp)
+                        ) {
+                            Icon(Icons.Rounded.Replay10, contentDescription = stringResource(R.string.watch_back_10), tint = Color.White)
+                        }
+                        Box(
+                            modifier = Modifier
+                                .size(48.dp)
+                                .clip(CircleShape)
+                                .background(themeColor)
+                                .border(1.2.dp, glassBorderColor(0.85f), CircleShape)
+                                .clickable {
+                                    if (player.isPlaying) player.pause()
+                                    else {
+                                        if (player.playbackState == Player.STATE_ENDED) player.seekTo(0)
+                                        player.play()
+                                    }
+                                },
+                            contentAlignment = Alignment.Center
+                        ) {
+                            Icon(
+                                if (playing) Icons.Rounded.Pause else Icons.Rounded.PlayArrow,
+                                contentDescription = stringResource(if (playing) R.string.watch_pause else R.string.watch_play),
+                                tint = MaterialTheme.colorScheme.onPrimary,
+                                modifier = Modifier.size(28.dp)
+                            )
+                        }
+                        IconButton(
+                            onClick = { player.seekTo((player.currentPosition + 10000).coerceAtMost(duration.coerceAtLeast(0L))) },
+                            modifier = Modifier.size(36.dp)
+                        ) {
+                            Icon(Icons.Rounded.Forward10, contentDescription = stringResource(R.string.watch_forward_10), tint = Color.White)
+                        }
+                        IconButton(
+                            enabled = hasNext,
+                            onClick = { saveNow(); onNext() },
+                            modifier = Modifier.size(36.dp)
+                        ) {
+                            Icon(
+                                Icons.Rounded.SkipNext,
+                                contentDescription = stringResource(R.string.video_next),
+                                tint = if (hasNext) Color.White else Color.White.copy(alpha = 0.35f)
                             )
                         }
                     }
-                    IconButton(
-                        enabled = hasNext,
-                        onClick = { saveNow(); onNext() },
-                        modifier = Modifier.size(38.dp)
+                    Row(
+                        modifier = Modifier.align(Alignment.CenterEnd),
+                        verticalAlignment = Alignment.CenterVertically
                     ) {
-                        Icon(
-                            Icons.Rounded.SkipNext,
-                            contentDescription = stringResource(R.string.video_next),
-                            tint = if (hasNext) Color.White else Color.White.copy(alpha = 0.35f)
-                        )
-                    }
-                    IconButton(
-                        onClick = {
-                            val act = activity ?: return@IconButton
-                            locked = !locked
-                            runCatching {
-                                act.requestedOrientation = if (locked) ActivityInfo.SCREEN_ORIENTATION_LOCKED
-                                else ActivityInfo.SCREEN_ORIENTATION_FULL_SENSOR
-                            }
-                        },
-                        modifier = Modifier.size(38.dp)
-                    ) {
-                        Icon(
-                            if (locked) Icons.Rounded.Lock else Icons.Rounded.LockOpen,
-                            contentDescription = stringResource(if (locked) R.string.orientation_unlock else R.string.orientation_lock),
-                            tint = Color.White
-                        )
+                        IconButton(
+                            onClick = {
+                                val act = activity ?: return@IconButton
+                                locked = !locked
+                                runCatching {
+                                    act.requestedOrientation = if (locked) ActivityInfo.SCREEN_ORIENTATION_LOCKED
+                                    else ActivityInfo.SCREEN_ORIENTATION_FULL_SENSOR
+                                }
+                            },
+                            modifier = Modifier.size(38.dp)
+                        ) {
+                            Icon(
+                                if (locked) Icons.Rounded.Lock else Icons.Rounded.LockOpen,
+                                contentDescription = stringResource(if (locked) R.string.orientation_unlock else R.string.orientation_lock),
+                                tint = Color.White
+                            )
+                        }
                     }
                 }
             }

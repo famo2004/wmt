@@ -39,6 +39,11 @@ import androidx.compose.animation.slideInHorizontally
 import androidx.compose.animation.slideOutHorizontally
 import androidx.compose.animation.slideInVertically
 import androidx.compose.animation.slideOutVertically
+import androidx.compose.animation.core.LinearEasing
+import androidx.compose.animation.core.RepeatMode
+import androidx.compose.animation.core.animateFloat
+import androidx.compose.animation.core.infiniteRepeatable
+import androidx.compose.animation.core.rememberInfiniteTransition
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
@@ -216,8 +221,11 @@ import com.famo2004.hampardeh.ui.components.KeepScreenOnWhile
 import com.famo2004.hampardeh.ui.components.IconBadge
 import com.famo2004.hampardeh.ui.components.wmtFieldColors
 import com.famo2004.hampardeh.ui.theme.brandGradient
+import com.famo2004.hampardeh.ui.theme.glassBorderColor
+import com.famo2004.hampardeh.ui.theme.glassFillColor
 import com.famo2004.hampardeh.ui.theme.themeGradient
 import com.famo2004.hampardeh.ui.theme.themeBackgroundBrush
+import com.famo2004.hampardeh.ui.theme.WmtWordmarkFont
 import com.famo2004.hampardeh.util.formatTimeMs
 import com.famo2004.hampardeh.util.parseTimestampToMs
 import kotlinx.coroutines.delay
@@ -639,7 +647,14 @@ fun WatchScreen(vm: WatchViewModel, onLeave: () -> Unit) {
         label = "portraitRailBottom"
     )
     val portraitMusicRailBottom = 156.dp
-    Box(Modifier.fillMaxSize().background(Color.Black)) {
+    Box(
+        Modifier
+            .fillMaxSize()
+            .then(
+                if (isMusic || !ui.hasSource) Modifier.background(themeBackgroundBrush(1.15f))
+                else Modifier.background(Color.Black)
+            )
+    ) {
         Column(
             modifier = Modifier
                 .fillMaxSize()
@@ -670,6 +685,9 @@ fun WatchScreen(vm: WatchViewModel, onLeave: () -> Unit) {
                 onOpenPeople = { showPeople = true },
                 onCopyCode = copyCode,
                 onOpenMenu = { moreExpanded = true },
+                onLeave = onLeave,
+                onCloseRoom = vm::closeRoomForAll,
+                isHost = vm.isHost,
                 modifier = Modifier.fillMaxSize()
             )
             activeShare != null && ui.jpegShare != null -> Box(Modifier.fillMaxSize().background(Color.Black), contentAlignment = Alignment.Center) {
@@ -846,9 +864,9 @@ fun WatchScreen(vm: WatchViewModel, onLeave: () -> Unit) {
             )
         }
 
-        // 4. Top overlay (revealed by tap, auto-hides after 4s)
+        // 4. Top overlay (always visible in music rooms; revealed by tap in video rooms)
         FadeVisibility(
-            visible = !inPip && (controlsVisible || activeShare != null || !ui.hasSource),
+            visible = !inPip && (controlsVisible || activeShare != null || !ui.hasSource || isMusic),
             modifier = Modifier.align(Alignment.TopCenter)
         ) {
             TopOverlay(
@@ -873,16 +891,16 @@ fun WatchScreen(vm: WatchViewModel, onLeave: () -> Unit) {
             )
         }
 
-        // 5. Bottom playback controls (the message box was replaced by the emoji/chat rail)
+        // 5. Bottom playback controls (video rooms only — music room has its own single seek bar)
         FadeVisibility(
-            visible = !inPip && !splitPortraitChat && (controlsVisible || !ui.hasSource),
+            visible = !inPip && !isMusic && !splitPortraitChat && (controlsVisible || !ui.hasSource),
             modifier = Modifier.align(Alignment.BottomCenter)
         ) {
             Column(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalAlignment = Alignment.CenterHorizontally
             ) {
-                if (ui.hasSource && activeShare == null) {
+                if (!isMusic && ui.hasSource && activeShare == null) {
                     BottomControls(
                         ui = ui,
                         onToggle = vm::togglePlay,
@@ -896,8 +914,8 @@ fun WatchScreen(vm: WatchViewModel, onLeave: () -> Unit) {
             }
         }
 
-        // 5b. Reaction shortcuts: in music rooms keep ONLY emoji reactions + chat (no quick word chips).
-        if (!inPip && (ui.hasSource || isMusic) && activeShare == null && !splitPortraitChat && !composerOpen && (controlsVisible || isMusic)) {
+        // 5b. Reaction & chat shortcuts: always visible in both film and music rooms.
+        if (!inPip && activeShare == null && !splitPortraitChat && !composerOpen) {
             if (isLandscape) {
                 val emojiPad = if (sideBar >= 32.dp) ((sideBar - 32.dp) / 2f).coerceAtLeast(0.dp) else 2.dp
                 val wordPad = if (sideBar >= 62.dp) ((sideBar - 62.dp) / 2f).coerceAtLeast(0.dp) else 2.dp
@@ -1209,12 +1227,16 @@ private fun MusicStage(
     onOpenPeople: () -> Unit,
     onCopyCode: () -> Unit,
     onOpenMenu: () -> Unit,
+    onLeave: () -> Unit,
+    onCloseRoom: () -> Unit,
+    isHost: Boolean,
     modifier: Modifier = Modifier
 ) {
     val themeColor = MaterialTheme.colorScheme.primary
     val tracks = ui.musicTracks
     val activeIdx = tracks.indexOfFirst { it.id == ui.currentTrackId }.let { if (it >= 0) it else 0 }
     val current = tracks.getOrNull(activeIdx)
+    var pillMenuOpen by remember { mutableStateOf(false) }
     val coverBitmap = remember(current?.coverB64) {
         current?.coverB64?.takeIf { it.isNotBlank() }?.let { raw ->
             val clean = raw.substringAfter("base64,", raw)
@@ -1285,11 +1307,19 @@ private fun MusicStage(
                 val cardW = (maxWidth * 0.56f).coerceIn(192.dp, 256.dp)
                 val cardH = (maxHeight * 0.84f).coerceIn(220.dp, 316.dp)
                 val slots = listOf(-2, -1, 1, 2, 0) // draw center card (0) last so it floats on top
+                val slotMap = HashMap<Int, MusicTrackUi?>(5)
+                slotMap[0] = tracks.getOrNull(activeIdx)
+                if (tracks.size > 1) {
+                    val fillOrder = listOf(1, -1, 2, -2)
+                    for (k in fillOrder.indices) {
+                        if (k >= tracks.size - 1) break
+                        slotMap[fillOrder[k]] = tracks[(activeIdx + 1 + k) % tracks.size]
+                    }
+                }
 
                 for (offset in slots) {
-                    val trackIndex = if (tracks.isEmpty()) -1 else ((activeIdx + offset) % tracks.size + tracks.size) % tracks.size
-                    val trackItem = if (offset == 0 && tracks.isEmpty()) null else tracks.getOrNull(trackIndex)
-                    if (tracks.isEmpty() && offset != 0) continue
+                    // Fill symmetrically (right, left, far right, far left); keep unused cards empty with + upload.
+                    val trackItem = slotMap[offset]
 
                     val isCenter = offset == 0
                     val absOff = kotlin.math.abs(offset)
@@ -1313,6 +1343,7 @@ private fun MusicStage(
                     MusicCoverflowCard(
                         track = trackItem,
                         isCenter = isCenter,
+                        isPlaying = isCenter && ui.isPlaying && trackItem != null,
                         themeColor = themeColor,
                         onClick = {
                             if (trackItem == null) onAddMusic()
@@ -1382,23 +1413,10 @@ private fun MusicStage(
                             }
                     ) {
                         Row(
-                            modifier = Modifier.padding(horizontal = 7.dp, vertical = 5.dp),
+                            modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp),
                             verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(7.dp)
+                            horizontalArrangement = Arrangement.spacedBy(8.dp)
                         ) {
-                            Box(
-                                modifier = Modifier
-                                    .size(30.dp)
-                                    .clip(RoundedCornerShape(8.dp))
-                                    .background(themeColor.copy(alpha = 0.45f)),
-                                contentAlignment = Alignment.Center
-                            ) {
-                                if (coverBitmap != null) {
-                                    Image(bitmap = coverBitmap.asImageBitmap(), contentDescription = null, contentScale = androidx.compose.ui.layout.ContentScale.Crop, modifier = Modifier.fillMaxSize())
-                                } else {
-                                    Icon(Icons.Rounded.MusicNote, contentDescription = null, tint = Color.White, modifier = Modifier.size(16.dp))
-                                }
-                            }
                             Column(Modifier.weight(1f)) {
                                 Text(
                                     text = current?.title ?: stringResource(R.string.music_empty_room),
@@ -1416,8 +1434,48 @@ private fun MusicStage(
                                     overflow = TextOverflow.Ellipsis
                                 )
                             }
-                            Icon(Icons.Rounded.GraphicEq, contentDescription = null, tint = Color.White.copy(alpha = 0.85f), modifier = Modifier.size(16.dp))
-                            Icon(Icons.Rounded.MoreHoriz, contentDescription = null, tint = Color.White.copy(alpha = 0.85f), modifier = Modifier.size(16.dp))
+                            Icon(Icons.Rounded.GraphicEq, contentDescription = null, tint = if (ui.isPlaying) themeColor else Color.White.copy(alpha = 0.85f), modifier = Modifier.size(16.dp))
+                            Box {
+                                IconButton(
+                                    onClick = { pillMenuOpen = true },
+                                    modifier = Modifier.size(28.dp)
+                                ) {
+                                    Icon(Icons.Rounded.MoreHoriz, contentDescription = stringResource(R.string.watch_more), tint = Color.White, modifier = Modifier.size(18.dp))
+                                }
+                                GlassDropdownMenu(expanded = pillMenuOpen, onDismissRequest = { pillMenuOpen = false }) {
+                                    DropdownMenuItem(
+                                        text = { Text(stringResource(R.string.music_add), color = Color.White) },
+                                        leadingIcon = { Icon(Icons.Rounded.Add, null, tint = themeColor) },
+                                        onClick = { pillMenuOpen = false; onAddMusic() }
+                                    )
+                                    GlassDropdownDivider()
+                                    DropdownMenuItem(
+                                        text = { Text(stringResource(R.string.watch_people_label), color = Color.White) },
+                                        leadingIcon = { Icon(Icons.Rounded.People, null, tint = Color.White) },
+                                        onClick = { pillMenuOpen = false; onOpenPeople() }
+                                    )
+                                    GlassDropdownDivider()
+                                    DropdownMenuItem(
+                                        text = { Text(stringResource(R.string.watch_copy), color = Color.White) },
+                                        leadingIcon = { Icon(Icons.Rounded.ContentCopy, null, tint = Color.White) },
+                                        onClick = { pillMenuOpen = false; onCopyCode() }
+                                    )
+                                    if (isHost) {
+                                        GlassDropdownDivider()
+                                        DropdownMenuItem(
+                                            text = { Text(stringResource(R.string.room_close_all), color = Color.White) },
+                                            leadingIcon = { Icon(Icons.Rounded.Close, null, tint = MaterialTheme.colorScheme.error) },
+                                            onClick = { pillMenuOpen = false; onCloseRoom() }
+                                        )
+                                    }
+                                    GlassDropdownDivider()
+                                    DropdownMenuItem(
+                                        text = { Text(stringResource(R.string.watch_leave), color = Color.White) },
+                                        leadingIcon = { Icon(Icons.AutoMirrored.Rounded.Logout, null, tint = Color.White) },
+                                        onClick = { pillMenuOpen = false; onLeave() }
+                                    )
+                                }
+                            }
                         }
                     }
 
@@ -1466,6 +1524,7 @@ private fun MusicStage(
 private fun MusicCoverflowCard(
     track: MusicTrackUi?,
     isCenter: Boolean,
+    isPlaying: Boolean,
     themeColor: Color,
     onClick: () -> Unit,
     onAddMusic: () -> Unit,
@@ -1483,10 +1542,10 @@ private fun MusicCoverflowCard(
     Surface(
         modifier = modifier.clip(shape).clickable(onClick = onClick),
         shape = shape,
-        color = Color(0xFF201D24).copy(alpha = 0.55f),
+        color = if (track == null) glassFillColor(0.12f) else Color(0xFF201D24).copy(alpha = 0.58f),
         border = BorderStroke(
-            width = if (isCenter) 1.3.dp else 0.9.dp,
-            color = if (isCenter) Color.White.copy(alpha = 0.55f) else Color.White.copy(alpha = 0.28f)
+            width = if (isCenter) 1.5.dp else 1.0.dp,
+            color = glassBorderColor(if (isCenter) 0.96f else 0.55f)
         )
     ) {
         Box(Modifier.fillMaxSize()) {
@@ -1497,7 +1556,7 @@ private fun MusicCoverflowCard(
                     contentScale = androidx.compose.ui.layout.ContentScale.Crop,
                     modifier = Modifier.fillMaxSize()
                 )
-            } else {
+            } else if (track != null) {
                 Box(
                     Modifier
                         .fillMaxSize()
@@ -1510,9 +1569,46 @@ private fun MusicCoverflowCard(
                 ) {
                     Icon(Icons.Rounded.MusicNote, contentDescription = null, tint = Color.White, modifier = Modifier.size(58.dp))
                 }
+            } else {
+                // Empty card: show + upload trigger instead of duplicating another track.
+                Box(
+                    Modifier
+                        .fillMaxSize()
+                        .background(
+                            Brush.verticalGradient(
+                                listOf(glassFillColor(0.20f), Color(0xFF12101A).copy(alpha = 0.65f))
+                            )
+                        ),
+                    contentAlignment = Alignment.Center
+                ) {
+                    Column(
+                        horizontalAlignment = Alignment.CenterHorizontally,
+                        verticalArrangement = Arrangement.spacedBy(8.dp),
+                        modifier = Modifier.padding(14.dp)
+                    ) {
+                        Box(
+                            modifier = Modifier
+                                .size(50.dp)
+                                .clip(CircleShape)
+                                .background(themeColor.copy(alpha = 0.25f))
+                                .border(1.3.dp, glassBorderColor(0.88f), CircleShape),
+                            contentAlignment = Alignment.Center
+                        ) {
+                            Icon(Icons.Rounded.Add, contentDescription = stringResource(R.string.music_add), tint = Color.White, modifier = Modifier.size(28.dp))
+                        }
+                        if (isCenter) {
+                            Text(
+                                text = stringResource(R.string.music_room_add_hint),
+                                color = Color.White.copy(alpha = 0.85f),
+                                style = MaterialTheme.typography.labelSmall,
+                                textAlign = TextAlign.Center
+                            )
+                        }
+                    }
+                }
             }
 
-            if (isCenter) {
+            if (isCenter && track != null) {
                 Box(
                     modifier = Modifier
                         .align(Alignment.TopEnd)
@@ -1520,7 +1616,7 @@ private fun MusicCoverflowCard(
                         .size(30.dp)
                         .clip(CircleShape)
                         .background(Color.Black.copy(alpha = 0.42f))
-                        .border(1.dp, Color.White.copy(alpha = 0.45f), CircleShape)
+                        .border(1.dp, glassBorderColor(0.8f), CircleShape)
                         .clickable(onClick = onAddMusic),
                     contentAlignment = Alignment.Center
                 ) {
@@ -1528,55 +1624,98 @@ private fun MusicCoverflowCard(
                 }
             }
 
-            // Frosted bottom caption strip inside card (matches reference image 1).
-            Column(
-                modifier = Modifier
-                    .align(Alignment.BottomCenter)
-                    .fillMaxWidth()
-                    .background(
-                        Brush.verticalGradient(
-                            listOf(
-                                Color(0xFF282428).copy(alpha = 0.52f),
-                                Color(0xFF161318).copy(alpha = 0.86f)
+            // Live bouncing equalizer bars on center card while playing.
+            if (isCenter && track != null && isPlaying) {
+                MusicEqualizerBars(
+                    color = themeColor,
+                    modifier = Modifier
+                        .align(Alignment.BottomCenter)
+                        .padding(bottom = 66.dp)
+                )
+            }
+
+            // Frosted bottom caption strip inside card.
+            if (track != null || isCenter) {
+                Column(
+                    modifier = Modifier
+                        .align(Alignment.BottomCenter)
+                        .fillMaxWidth()
+                        .background(
+                            Brush.verticalGradient(
+                                listOf(
+                                    Color(0xFF282428).copy(alpha = 0.52f),
+                                    Color(0xFF161318).copy(alpha = 0.86f)
+                                )
                             )
                         )
+                        .padding(horizontal = 12.dp, vertical = 10.dp),
+                    horizontalAlignment = Alignment.CenterHorizontally
+                ) {
+                    Text(
+                        text = track?.title ?: stringResource(R.string.music_empty_room),
+                        color = Color.White,
+                        style = MaterialTheme.typography.titleSmall,
+                        fontWeight = FontWeight.Bold,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                        textAlign = TextAlign.Center
                     )
-                    .padding(horizontal = 12.dp, vertical = 10.dp),
-                horizontalAlignment = Alignment.CenterHorizontally
-            ) {
-                Text(
-                    text = track?.title ?: stringResource(R.string.music_empty_room),
-                    color = Color.White,
-                    style = MaterialTheme.typography.titleSmall,
-                    fontWeight = FontWeight.Bold,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                    textAlign = TextAlign.Center
-                )
-                Text(
-                    text = track?.artist?.takeIf { it.isNotBlank() } ?: stringResource(R.string.music_room_add_hint),
-                    color = Color.White.copy(alpha = 0.78f),
-                    style = MaterialTheme.typography.labelSmall,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                    textAlign = TextAlign.Center
-                )
-                if (isCenter && track != null && track.isBoth && !track.isReady) {
-                    Spacer(Modifier.height(6.dp))
-                    Surface(
-                        shape = RoundedCornerShape(999.dp),
-                        color = themeColor.copy(alpha = 0.86f),
-                        modifier = Modifier.clickable(onClick = onPickCopy)
-                    ) {
-                        Text(
-                            text = stringResource(R.string.music_pick_copy),
-                            color = Color.White,
-                            style = MaterialTheme.typography.labelSmall,
-                            modifier = Modifier.padding(horizontal = 12.dp, vertical = 4.dp)
-                        )
+                    Text(
+                        text = track?.artist?.takeIf { it.isNotBlank() } ?: stringResource(R.string.music_room_add_hint),
+                        color = Color.White.copy(alpha = 0.78f),
+                        style = MaterialTheme.typography.labelSmall,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                        textAlign = TextAlign.Center
+                    )
+                    if (isCenter && track != null && track.isBoth && !track.isReady) {
+                        Spacer(Modifier.height(6.dp))
+                        Surface(
+                            shape = RoundedCornerShape(999.dp),
+                            color = themeColor.copy(alpha = 0.90f),
+                            modifier = Modifier.clickable(onClick = onPickCopy)
+                        ) {
+                            Text(
+                                text = stringResource(R.string.music_pick_copy),
+                                color = MaterialTheme.colorScheme.onPrimary,
+                                style = MaterialTheme.typography.labelSmall,
+                                modifier = Modifier.padding(horizontal = 12.dp, vertical = 4.dp)
+                            )
+                        }
                     }
                 }
             }
+        }
+    }
+}
+
+@Composable
+private fun MusicEqualizerBars(color: Color, modifier: Modifier = Modifier) {
+    val transition = rememberInfiniteTransition(label = "eq")
+    val heights = listOf(
+        transition.animateFloat(0.28f, 0.95f, infiniteRepeatable(tween(420, easing = LinearEasing), RepeatMode.Reverse), label = "b0").value,
+        transition.animateFloat(0.88f, 0.30f, infiniteRepeatable(tween(520, easing = LinearEasing), RepeatMode.Reverse), label = "b1").value,
+        transition.animateFloat(0.35f, 1.00f, infiniteRepeatable(tween(360, easing = LinearEasing), RepeatMode.Reverse), label = "b2").value,
+        transition.animateFloat(0.75f, 0.25f, infiniteRepeatable(tween(480, easing = LinearEasing), RepeatMode.Reverse), label = "b3").value,
+        transition.animateFloat(0.30f, 0.90f, infiniteRepeatable(tween(390, easing = LinearEasing), RepeatMode.Reverse), label = "b4").value
+    )
+    Row(
+        modifier = modifier
+            .clip(RoundedCornerShape(999.dp))
+            .background(Color.Black.copy(alpha = 0.42f))
+            .border(0.8.dp, Color.White.copy(alpha = 0.28f), RoundedCornerShape(999.dp))
+            .padding(horizontal = 10.dp, vertical = 5.dp),
+        horizontalArrangement = Arrangement.spacedBy(3.dp),
+        verticalAlignment = Alignment.Bottom
+    ) {
+        heights.forEach { f ->
+            Box(
+                modifier = Modifier
+                    .width(4.dp)
+                    .height((18f * f).dp)
+                    .clip(RoundedCornerShape(2.dp))
+                    .background(color)
+            )
         }
     }
 }
@@ -1608,25 +1747,106 @@ private fun MusicSourceDialog(
     onPickBoth: () -> Unit
 ) {
     var linksDraft by remember { mutableStateOf("") }
+    var replaceTargetId by remember { mutableStateOf<String?>(null) }
     val ui by vm.ui.collectAsStateWithLifecycle()
     val context = LocalContext.current
+    val themeColor = MaterialTheme.colorScheme.primary
+    val remaining = (10 - ui.musicTracks.size).coerceAtLeast(0)
+
+    val multiUploadPicker = rememberLauncherForActivityResult(ActivityResultContracts.OpenMultipleDocuments()) { uris ->
+        if (uris.isNotEmpty()) {
+            val capped = uris.take(remaining.coerceAtLeast(1))
+            val files = capped.map { uri ->
+                val name = queryDisplayName(context, uri) ?: uri.lastPathSegment ?: "music.mp3"
+                uri to name
+            }
+            vm.uploadMusicBatchAndBroadcast(files, null)
+        }
+    }
+    val replacePicker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
+        val tid = replaceTargetId
+        replaceTargetId = null
+        if (uri != null && tid != null) {
+            val name = queryDisplayName(context, uri) ?: uri.lastPathSegment ?: "music.mp3"
+            vm.uploadMusicBatchAndBroadcast(listOf(uri to name), tid)
+        }
+    }
+
     AlertDialog(
         onDismissRequest = onDismiss,
-        shape = MaterialTheme.shapes.large,
-        title = { Text(stringResource(R.string.music_add), color = Color.White) },
+        containerColor = MaterialTheme.colorScheme.surface.copy(alpha = 0.96f),
+        shape = RoundedCornerShape(26.dp),
+        title = { Text(stringResource(R.string.music_add), color = Color.White, fontWeight = FontWeight.Bold) },
         text = {
-            val uploadPicker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
-                if (uri != null) {
-                    val fileName = queryDisplayName(context, uri) ?: uri.lastPathSegment ?: "music.mp3"
-                    vm.uploadMusicAndBroadcast(uri, fileName)
-                }
-            }
             Column(verticalArrangement = Arrangement.spacedBy(10.dp), modifier = Modifier.verticalScroll(rememberScrollState())) {
                 GradientButton(
-                    text = if (ui.uploadBusy) stringResource(R.string.upload_progress, ui.uploadProgress) else stringResource(R.string.upload_start),
-                    onClick = { if (!ui.uploadBusy) runCatching { uploadPicker.launch(arrayOf("audio/*")) } },
+                    text = if (ui.uploadBusy) stringResource(R.string.upload_progress, ui.uploadProgress)
+                           else "${stringResource(R.string.upload_start)} (${ui.musicTracks.size}/10)",
+                    onClick = {
+                        if (!ui.uploadBusy) {
+                            if (remaining <= 0) {
+                                Toast.makeText(context, R.string.music_limit, Toast.LENGTH_SHORT).show()
+                            } else {
+                                runCatching { multiUploadPicker.launch(arrayOf("audio/*")) }
+                            }
+                        }
+                    },
                     height = 44.dp
                 )
+                if (ui.uploadBusy) {
+                    LinearProgressIndicator(
+                        progress = { (ui.uploadProgress / 100f).coerceIn(0f, 1f) },
+                        color = themeColor,
+                        trackColor = Color.White.copy(alpha = 0.2f),
+                        modifier = Modifier.fillMaxWidth().clip(RoundedCornerShape(999.dp))
+                    )
+                }
+                if (ui.uploadError) {
+                    Text(stringResource(R.string.upload_failed), color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall)
+                }
+                if (ui.musicTracks.isNotEmpty()) {
+                    Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                        ui.musicTracks.forEach { t ->
+                            Row(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .clip(RoundedCornerShape(14.dp))
+                                    .background(glassFillColor(0.14f))
+                                    .border(1.dp, glassBorderColor(0.65f), RoundedCornerShape(14.dp))
+                                    .padding(horizontal = 10.dp, vertical = 6.dp),
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                Icon(Icons.Rounded.MusicNote, null, tint = themeColor, modifier = Modifier.size(18.dp))
+                                Spacer(Modifier.width(8.dp))
+                                Text(
+                                    t.title,
+                                    color = Color.White,
+                                    style = MaterialTheme.typography.bodySmall,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis,
+                                    modifier = Modifier.weight(1f)
+                                )
+                                IconButton(
+                                    onClick = {
+                                        if (!ui.uploadBusy) {
+                                            replaceTargetId = t.id
+                                            runCatching { replacePicker.launch(arrayOf("audio/*")) }
+                                        }
+                                    },
+                                    modifier = Modifier.size(30.dp)
+                                ) {
+                                    Icon(Icons.Rounded.Edit, contentDescription = null, tint = Color.White, modifier = Modifier.size(16.dp))
+                                }
+                                IconButton(
+                                    onClick = { vm.removeMusicTrack(t.id) },
+                                    modifier = Modifier.size(30.dp)
+                                ) {
+                                    Icon(Icons.Rounded.DeleteOutline, contentDescription = stringResource(R.string.delete_action), tint = MaterialTheme.colorScheme.error, modifier = Modifier.size(17.dp))
+                                }
+                            }
+                        }
+                    }
+                }
                 Text(stringResource(R.string.music_add_link_hint), style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
                 OutlinedTextField(
                     value = linksDraft,
@@ -1634,7 +1854,7 @@ private fun MusicSourceDialog(
                     placeholder = { Text(stringResource(R.string.music_link_placeholder)) },
                     shape = RoundedCornerShape(14.dp),
                     colors = wmtFieldColors(),
-                    modifier = Modifier.fillMaxWidth().heightIn(min = 96.dp)
+                    modifier = Modifier.fillMaxWidth().heightIn(min = 84.dp)
                 )
                 GradientButton(
                     text = stringResource(R.string.music_add_link_button),
@@ -1649,8 +1869,13 @@ private fun MusicSourceDialog(
                     height = 44.dp
                 )
                 Text(stringResource(R.string.music_add_both_hint), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                OutlinedButton(onClick = onPickBoth, shape = RoundedCornerShape(999.dp), modifier = Modifier.fillMaxWidth().height(44.dp)) {
-                    Text(stringResource(R.string.music_pick_device_copies), color = MaterialTheme.colorScheme.primary)
+                OutlinedButton(
+                    onClick = onPickBoth,
+                    shape = RoundedCornerShape(999.dp),
+                    border = BorderStroke(1.2.dp, glassBorderColor(0.88f)),
+                    modifier = Modifier.fillMaxWidth().height(44.dp)
+                ) {
+                    Text(stringResource(R.string.music_pick_device_copies), color = Color.White)
                 }
             }
         },
@@ -1792,12 +2017,12 @@ private fun WordChatRail(
             Box(
                 modifier = Modifier
                     .clip(RoundedCornerShape(12.dp))
-                    .background(Color.Black.copy(alpha = 0.16f))
-                    .border(1.dp, Color.White.copy(alpha = 0.16f), RoundedCornerShape(12.dp))
+                    .background(Color.Black.copy(alpha = 0.42f))
+                    .border(1.dp, glassBorderColor(0.45f), RoundedCornerShape(12.dp))
                     .clickable(role = Role.Button) { onWord(word) }
                     .testTag("reaction_word_${word.hashCode()}")
                     .padding(horizontal = 8.dp, vertical = 4.dp)
-                    .alpha(0.42f),
+                    .alpha(0.88f),
                 contentAlignment = Alignment.Center
             ) {
                 Text(
@@ -1815,7 +2040,8 @@ private fun WordChatRail(
             modifier = Modifier
                 .size(44.dp)
                 .clip(CircleShape)
-                .background(Color.Black.copy(alpha = 0.34f))
+                .background(Color.Black.copy(alpha = 0.52f))
+                .border(1.dp, glassBorderColor(0.65f), CircleShape)
                 .clickable(role = Role.Button, onClick = onOpenChat)
                 .testTag(TestTags.OPEN_CHAT),
             contentAlignment = Alignment.Center
@@ -1823,8 +2049,8 @@ private fun WordChatRail(
             Icon(
                 imageVector = Icons.Rounded.ChatBubbleOutline,
                 contentDescription = stringResource(R.string.watch_chat_title),
-                tint = Color.White.copy(alpha = 0.88f),
-                modifier = Modifier.size(24.dp)
+                tint = Color.White.copy(alpha = 0.95f),
+                modifier = Modifier.size(23.dp)
             )
             if (unread > 0) {
                 Box(
@@ -1878,11 +2104,12 @@ private fun EmojiRail(
         WMT_REACTIONS.forEach { (key, emoji) ->
             Box(
                 modifier = Modifier
-                    .size(32.dp)
+                    .size(34.dp)
                     .clip(CircleShape)
+                    .background(Color.Black.copy(alpha = 0.30f))
                     .clickable(role = Role.Button) { onEmoji(key) }
                     .testTag("reaction_$key")
-                    .alpha(0.24f),
+                    .alpha(0.92f),
                 contentAlignment = Alignment.Center
             ) {
                 Text(text = emoji, fontSize = 19.sp, color = Color.White)
@@ -2192,7 +2419,7 @@ private fun EmptyRoomLayer(
     val mode = vm.config.mode
     Box(
         modifier = modifier
-            .background(Brush.verticalGradient(listOf(Color(0xFF070C1E), Color(0xFF101A45), Color(0xFF24105A))))
+            .background(themeBackgroundBrush(1.35f))
             .statusBarsPadding()
             .navigationBarsPadding()
             .padding(horizontal = 24.dp, vertical = 84.dp),
@@ -2203,14 +2430,25 @@ private fun EmptyRoomLayer(
             horizontalAlignment = Alignment.CenterHorizontally,
             verticalArrangement = Arrangement.spacedBy(12.dp)
         ) {
-            Image(
-                painter = painterResource(R.drawable.wmt_logo),
-                contentDescription = null,
-                modifier = Modifier.size(84.dp).clip(RoundedCornerShape(24.dp))
-            )
+            Box(
+                modifier = Modifier
+                    .size(86.dp)
+                    .clip(RoundedCornerShape(24.dp))
+                    .background(glassFillColor(0.22f))
+                    .border(1.3.dp, glassBorderColor(0.92f), RoundedCornerShape(24.dp)),
+                contentAlignment = Alignment.Center
+            ) {
+                Image(
+                    painter = painterResource(R.drawable.wmt_logo),
+                    contentDescription = null,
+                    colorFilter = androidx.compose.ui.graphics.ColorFilter.tint(MaterialTheme.colorScheme.primary),
+                    modifier = Modifier.size(62.dp)
+                )
+            }
             Text(
                 text = stringResource(R.string.app_name),
                 style = MaterialTheme.typography.headlineMedium,
+                fontFamily = WmtWordmarkFont,
                 color = Color.White,
                 fontWeight = FontWeight.Bold
             )
@@ -2396,8 +2634,8 @@ private fun TopOverlay(
                 }
                 GlassDropdownMenu(expanded = moreExpanded, onDismissRequest = { onMoreExpandedChange(false) }) {
                     DropdownMenuItem(
-                        text = { Text(stringResource(R.string.watch_change_film)) },
-                        leadingIcon = { Icon(if (mode == WatchMode.LAN_HOST || mode == WatchMode.LAN_GUEST) Icons.Rounded.Movie else Icons.Rounded.Link, contentDescription = null) },
+                        text = { Text(stringResource(if (vm.config.mediaKind == MediaKind.MUSIC) R.string.music_add else R.string.watch_change_film)) },
+                        leadingIcon = { Icon(if (vm.config.mediaKind == MediaKind.MUSIC) Icons.Rounded.MusicNote else if (mode == WatchMode.LAN_HOST || mode == WatchMode.LAN_GUEST) Icons.Rounded.Movie else Icons.Rounded.Link, contentDescription = null) },
                         onClick = {
                             onMoreExpandedChange(false)
                             onPickSource()
@@ -2413,36 +2651,17 @@ private fun TopOverlay(
                         }
                     )
                     GlassDropdownDivider()
-                    DropdownMenuItem(
-                        text = { Text(stringResource(R.string.subtitle_title)) },
-                        leadingIcon = { Icon(Icons.Rounded.Subtitles, contentDescription = null) },
-                        onClick = {
-                            onMoreExpandedChange(false)
-                            onOpenSubtitles()
-                        }
-                    )
-                    GlassDropdownDivider()
                     if (vm.config.mediaKind != MediaKind.MUSIC) {
                         DropdownMenuItem(
-                            text = { Text(stringResource(R.string.lyrics_pick)) },
+                            text = { Text(stringResource(R.string.subtitle_title)) },
                             leadingIcon = { Icon(Icons.Rounded.Subtitles, contentDescription = null) },
                             onClick = {
                                 onMoreExpandedChange(false)
-                                onOpenLyrics()
+                                onOpenSubtitles()
                             }
                         )
-                        if (ui.lyricsText.isNotBlank()) {
-                            DropdownMenuItem(
-                                text = { Text(stringResource(R.string.lyrics_clear)) },
-                                leadingIcon = { Icon(Icons.Rounded.Close, contentDescription = null) },
-                                onClick = {
-                                    onMoreExpandedChange(false)
-                                    onClearLyrics()
-                                }
-                            )
-                        }
+                        GlassDropdownDivider()
                     }
-                    if (vm.config.mediaKind != MediaKind.MUSIC) GlassDropdownDivider()
                     DropdownMenuItem(
                         text = { Text(stringResource(if (ui.iAmSharingScreen) R.string.share_screen_stop else R.string.share_screen)) },
                         leadingIcon = { Icon(if (ui.iAmSharingScreen) Icons.Rounded.StopScreenShare else Icons.Rounded.ScreenShare, contentDescription = null) },
@@ -2639,17 +2858,18 @@ private fun BottomControls(
                         .size(48.dp)
                         .clip(CircleShape)
                         .background(themeGradient())
+                        .border(1.2.dp, glassBorderColor(0.88f), CircleShape)
                         .clickable(role = Role.Button, onClick = onToggle)
                         .testTag(TestTags.PLAY_TOGGLE),
                     contentAlignment = Alignment.Center
                 ) {
                     if (ui.isBuffering && ui.isPlaying) {
-                        CircularProgressIndicator(modifier = Modifier.size(22.dp), color = Color.White, strokeWidth = 3.dp)
+                        CircularProgressIndicator(modifier = Modifier.size(22.dp), color = MaterialTheme.colorScheme.onPrimary, strokeWidth = 3.dp)
                     } else {
                         Icon(
                             imageVector = if (ui.isPlaying) Icons.Rounded.Pause else Icons.Rounded.PlayArrow,
                             contentDescription = stringResource(if (ui.isPlaying) R.string.watch_pause else R.string.watch_play),
-                            tint = Color.White,
+                            tint = MaterialTheme.colorScheme.onPrimary,
                             modifier = Modifier.size(28.dp)
                         )
                     }

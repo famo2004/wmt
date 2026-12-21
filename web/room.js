@@ -99,19 +99,27 @@
   function connectPacket(clientId) {
     return packet(0x10, concatBytes(mqttStr('MQTT'), new Uint8Array([4, 2, 0, 120]), mqttStr(clientId)));
   }
-  function subscribePacket(topic) {
-    return packet(0x82, concatBytes(new Uint8Array([0, 1]), mqttStr(topic), new Uint8Array([0])));
+  function subscribePacket(topics) {
+    const list = Array.isArray(topics) ? topics : [topics];
+    const parts = [new Uint8Array([0, 1])];
+    for (const t of list) { parts.push(mqttStr(t), new Uint8Array([0])); }
+    return packet(0x82, concatBytes.apply(null, parts));
   }
   function publishPacket(topic, payload, retain) {
     return packet(retain ? 0x31 : 0x30, concatBytes(mqttStr(topic), payload));
   }
-  function skipRemainingLength(data, start) {
+  function decodeRemainingLength(data, start) {
     let i = start;
+    let value = 0;
+    let mult = 1;
     while (i < data.length) {
       const b = data[i++];
-      if ((b & 0x80) === 0) break;
+      value += (b & 0x7f) * mult;
+      if ((b & 0x80) === 0) return { length: value, next: i };
+      mult *= 128;
+      if (mult > 128 * 128 * 128 * 128) return null;
     }
-    return i;
+    return null;
   }
 
   class RoomConnection {
@@ -154,49 +162,58 @@
       this.subscribed = false;
       if (this.pingTimer) { clearInterval(this.pingTimer); this.pingTimer = null; }
       this.onStatus({ phase: 'connecting', detail: reason });
-      if (!this.retry) this.retry = setTimeout(() => { this.retry = null; this.connect(); }, 3000);
+      if (!this.retry) this.retry = setTimeout(() => { this.retry = null; this.connect(); }, 2000);
     }
     handlePacket(data) {
-      if (!data.length) return;
-      const type = data[0] >> 4;
-      if (type === 2) {
-        const code = data.length >= 4 ? data[3] : 1;
-        if (code === 0 && this.ws) {
-          this.cipher.ready.then(() => {
-            if (this.ws && !this.stopped) {
-              try { this.ws.send(subscribePacket(this.cipher.topic)); } catch (_) {}
-            }
-          });
-        } else {
-          this.handleClosed('broker refused ' + code);
+      let off = 0;
+      while (off < data.length) {
+        const header = data[off];
+        const type = header >> 4;
+        const rem = decodeRemainingLength(data, off + 1);
+        if (!rem) return;
+        const bodyStart = rem.next;
+        const bodyEnd = bodyStart + rem.length;
+        if (bodyEnd > data.length) return;
+        const body = data.subarray(bodyStart, bodyEnd);
+        off = bodyEnd;
+        if (type === 2) {
+          const code = body.length >= 2 ? body[1] : 1;
+          if (code === 0 && this.ws) {
+            this.cipher.ready.then(() => {
+              if (this.ws && !this.stopped) {
+                try { this.ws.send(subscribePacket([this.cipher.topic, this.cipher.topic + '/m'])); } catch (_) {}
+              }
+            });
+          } else {
+            this.handleClosed('broker refused ' + code);
+            return;
+          }
+        } else if (type === 9) {
+          this.subscribed = true;
+          this.onStatus({ phase: 'ready' });
+          if (!this.pingTimer) {
+            this.pingTimer = setInterval(() => {
+              if (this.subscribed && this.ws) {
+                try { this.ws.send(new Uint8Array([0xC0, 0x00])); } catch (_) {}
+              }
+            }, 35000);
+          }
+        } else if (type === 3) {
+          const qos = (header >> 1) & 3;
+          if (body.length < 2) continue;
+          const tlen = (body[0] << 8) | body[1];
+          let p = 2 + tlen;
+          if (qos > 0) p += 2;
+          if (p > body.length) continue;
+          // Payload is UTF-8 base64 text from RoomCipher.encrypt — DO NOT double-base64 encode!
+          const b64Text = dec.decode(body.subarray(p)).trim();
+          if (!b64Text) continue;
+          this.recvChain = this.recvChain.then(async () => {
+            const plain = await this.cipher.decrypt(b64Text);
+            if (!plain) return;
+            try { this.onMessage(JSON.parse(plain)); } catch (_) {}
+          }).catch(() => {});
         }
-      } else if (type === 9) {
-        this.subscribed = true;
-        this.onStatus({ phase: 'ready' });
-        if (!this.pingTimer) {
-          this.pingTimer = setInterval(() => {
-            if (this.subscribed && this.ws) {
-              try { this.ws.send(new Uint8Array([0xC0, 0x00])); } catch (_) {}
-            }
-          }, 45000);
-        }
-      } else if (type === 3) {
-        const qos = (data[0] >> 1) & 3;
-        let p = skipRemainingLength(data, 1);
-        if (p + 2 > data.length) return;
-        const tlen = (data[p] << 8) | data[p + 1];
-        p += 2 + tlen;
-        if (qos > 0) p += 2;
-        if (p > data.length) return;
-        const payload = data.subarray(p);
-        let b64 = '';
-        for (let i = 0; i < payload.length; i++) b64 += String.fromCharCode(payload[i]);
-        b64 = btoa(b64);
-        this.recvChain = this.recvChain.then(async () => {
-          const plain = await this.cipher.decrypt(b64);
-          if (!plain) return;
-          try { this.onMessage(JSON.parse(plain)); } catch (_) {}
-        }).catch(() => {});
       }
     }
     send(obj, retain) {
@@ -205,6 +222,14 @@
         const encText = await this.cipher.encrypt(JSON.stringify(obj));
         if (!this.ws || !this.subscribed) return;
         this.ws.send(publishPacket(this.cipher.topic, enc.encode(encText), !!retain));
+      }).catch(() => {});
+    }
+    sendMusicState(obj) {
+      if (!this.subscribed || !this.ws) return;
+      this.sendChain = this.sendChain.then(async () => {
+        const encText = await this.cipher.encrypt(JSON.stringify(obj));
+        if (!this.ws || !this.subscribed) return;
+        this.ws.send(publishPacket(this.cipher.topic + '/m', enc.encode(encText), true));
       }).catch(() => {});
     }
     close() {

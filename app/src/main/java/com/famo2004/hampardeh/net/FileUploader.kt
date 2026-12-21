@@ -24,12 +24,19 @@ object FileUploader {
     data class UploadResult(val url: String, val service: String)
 
     private val client: OkHttpClient = OkHttpClient.Builder()
-        .connectTimeout(30, TimeUnit.SECONDS)
-        .readTimeout(0, TimeUnit.MILLISECONDS)
-        .writeTimeout(0, TimeUnit.MILLISECONDS)
-        .callTimeout(0, TimeUnit.MILLISECONDS)
+        .connectTimeout(12, TimeUnit.SECONDS)
+        .readTimeout(25, TimeUnit.SECONDS)
+        .writeTimeout(35, TimeUnit.SECONDS)
+        .callTimeout(90, TimeUnit.SECONDS)
         .retryOnConnectionFailure(true)
         .build()
+
+    fun uploadBlocking(
+        context: Context,
+        uri: Uri,
+        name: String,
+        onProgress: (Float) -> Unit = {}
+    ): UploadResult = doUpload(context, uri, name, onProgress)
 
     fun upload(
         context: Context,
@@ -57,29 +64,29 @@ object FileUploader {
         val safeName = name.substringAfterLast('/').ifBlank { "media.bin" }.replace("\"", "")
 
         val errors = mutableListOf<String>()
+
+        // 1. litterbox.catbox.moe — fast edge CDN with Range/seek support (72h TTL, up to 1 GB)
         runCatching {
             val body = ProgressUriBody(resolver, uri, mime.toMediaType(), size, onProgress)
             val multipart = MultipartBody.Builder()
                 .setType(MultipartBody.FORM)
-                .addFormDataPart("files[]", safeName, body)
+                .addFormDataPart("reqtype", "fileupload")
+                .addFormDataPart("time", "72h")
+                .addFormDataPart("fileToUpload", safeName, body)
                 .build()
             val req = Request.Builder()
-                .url(UPLOAD_URL)
+                .url("https://litterbox.catbox.moe/resources/internals/api.php")
                 .header("User-Agent", "WMT-Android")
-                .header("Accept", "application/json")
                 .post(multipart)
                 .build()
             client.newCall(req).execute().use { resp ->
-                val text = resp.body?.string().orEmpty()
-                if (!resp.isSuccessful) error("HTTP ${resp.code}")
-                val json = JSONObject(text)
-                if (!json.optBoolean("success", true)) error("upload rejected")
-                val url = json.optJSONArray("files")?.optJSONObject(0)?.optString("url").orEmpty()
-                if (!url.startsWith("http")) error("pomf2: no url")
-                return UploadResult(url, SERVICE)
+                val text = resp.body?.string().orEmpty().trim()
+                if (!resp.isSuccessful || !text.startsWith("https://")) error("litterbox HTTP ${resp.code}")
+                return UploadResult(text, "litterbox.catbox.moe")
             }
-        }.onFailure { errors += "pomf2:${it.message}" }
+        }.onFailure { errors += "litterbox:${it.message}" }
 
+        // 2. catbox.moe — permanent direct HTTPS files with Range support
         runCatching {
             val body = ProgressUriBody(resolver, uri, mime.toMediaType(), size, onProgress)
             val multipart = MultipartBody.Builder()
@@ -99,6 +106,32 @@ object FileUploader {
             }
         }.onFailure { errors += "catbox:${it.message}" }
 
+        // 3. pomf2.lain.la — direct Range-capable media links up to 1 GiB
+        runCatching {
+            val body = ProgressUriBody(resolver, uri, mime.toMediaType(), size, onProgress)
+            val multipart = MultipartBody.Builder()
+                .setType(MultipartBody.FORM)
+                .addFormDataPart("files[]", safeName, body)
+                .build()
+            val req = Request.Builder()
+                .url(UPLOAD_URL)
+                .header("User-Agent", "WMT-Android")
+                .header("Accept", "application/json")
+                .post(multipart)
+                .build()
+            client.newCall(req).execute().use { resp ->
+                val text = resp.body?.string().orEmpty()
+                if (!resp.isSuccessful) error("HTTP ${resp.code}")
+                val json = JSONObject(text)
+                if (!json.optBoolean("success", true)) error("upload rejected")
+                val raw = json.optJSONArray("files")?.optJSONObject(0)?.optString("url").orEmpty()
+                val url = if (raw.startsWith("http://")) raw.replaceFirst("http://", "https://") else raw
+                if (!url.startsWith("https://")) error("pomf2: no url")
+                return UploadResult(url, SERVICE)
+            }
+        }.onFailure { errors += "pomf2:${it.message}" }
+
+        // 4. tmpfiles.org/dl/ direct fallback
         runCatching {
             val body = ProgressUriBody(resolver, uri, mime.toMediaType(), size, onProgress)
             val multipart = MultipartBody.Builder()
@@ -141,7 +174,7 @@ object FileUploader {
 
         override fun writeTo(sink: BufferedSink) {
             resolver.openInputStream(uri)?.use { input ->
-                val buf = ByteArray(64 * 1024)
+                val buf = ByteArray(256 * 1024)
                 var done = 0L
                 var lastEmit = 0L
                 while (true) {
@@ -149,7 +182,7 @@ object FileUploader {
                     if (n <= 0) break
                     sink.write(buf, 0, n)
                     done += n
-                    if (total > 0 && (done - lastEmit > total / 100 || done - lastEmit > 512 * 1024)) {
+                    if (total > 0 && (done - lastEmit > total / 100 || done - lastEmit > 256 * 1024)) {
                         lastEmit = done
                         onProgress((done.toFloat() / total.toFloat()).coerceIn(0f, 1f))
                     }

@@ -97,6 +97,12 @@ class OnlineLink(
         sendRaw(json, retain = true)
     }
 
+    override fun sendRetainedMusic(json: JSONObject) {
+        if (!connected.get() || stopped) return
+        val c = client ?: return
+        c.publishTo("${cipher.topic}/m", cipher.encrypt(json.toString()).toByteArray(Charsets.UTF_8), retain = true)
+    }
+
     private fun sendRaw(json: JSONObject, retain: Boolean = false) {
         if (!connected.get() || stopped) return
         val c = client ?: return

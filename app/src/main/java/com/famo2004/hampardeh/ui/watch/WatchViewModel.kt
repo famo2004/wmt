@@ -616,7 +616,7 @@ class WatchViewModel(private val app: Application, val config: WatchConfig) {
                 send(JSONObject().put("t", "join_ok").put("to", from).put("name", myName).put("role", "host"))
                 sendStateTo(from)
                 updateParticipantsUi()
-                return
+                if (type == "hello" || type == "presence") return
             }
             if (peers.size >= SyncPolicy.MAX_PARTICIPANTS - 1) {
                 blockedIds.add(from)
@@ -700,11 +700,7 @@ class WatchViewModel(private val app: Application, val config: WatchConfig) {
                 }
             }
             "lyrics" -> {
-                if (!isMusicRoom()) {
-                    val text = normalizeLyrics(json.optString("text"))
-                    val title = json.optString("title").trim().take(80)
-                    _ui.update { it.copy(lyricsText = text, lyricsTitle = title) }
-                }
+                // Song lyrics do not belong in the Film Room overlay.
             }
             "music_list" -> {
                 // Legacy bridge: old clients send a full list; only the master applies it and re-broadcasts v2.
@@ -754,7 +750,7 @@ class WatchViewModel(private val app: Application, val config: WatchConfig) {
                     val parsed = parseMusicQueue(mq)
                     if (parsed.rev > musicQueueState.rev) applyMusicQueueState(parsed, pause = mq.optString("reason") in setOf("current_removed", "replaced"), reason = mq.optString("reason"))
                 }
-                if (json.has("lyricsText") && !isMusicRoom()) {
+                if (json.has("lyricsText") && isMusicRoom()) {
                     val lt = json.optString("lyricsText").take(60000)
                     val ltitle = json.optString("lyricsTitle").trim().take(80)
                     _ui.update { it.copy(lyricsText = lt, lyricsTitle = ltitle) }
@@ -849,7 +845,7 @@ class WatchViewModel(private val app: Application, val config: WatchConfig) {
             .put("pos", if (hasLoaded) player.currentPosition.coerceAtLeast(0L) else 0L)
         val src = currentSourceJson
         if (src != null) msg.put("source", src) else msg.put("source", JSONObject.NULL)
-        if (!isMusicRoom() && _ui.value.lyricsText.isNotEmpty()) {
+        if (isMusicRoom() && _ui.value.lyricsText.isNotEmpty()) {
             msg.put("lyricsText", _ui.value.lyricsText).put("lyricsTitle", _ui.value.lyricsTitle)
         }
         if (_ui.value.musicTracks.isNotEmpty()) {
@@ -1308,6 +1304,7 @@ class WatchViewModel(private val app: Application, val config: WatchConfig) {
             .put("reason", reason)
             .put("tracks", JSONArray().also { arr -> state.tracks.forEach { arr.put(trackJson(it)) } })
         send(msg)
+        if (isMusicRoom()) link?.sendRetainedMusic(msg)
         // Legacy clients still receive music_list (url tracks only).
         send(JSONObject().put("t", "music_list").put("tracks", musicTracksJson(_ui.value.musicTracks)))
     }
@@ -1390,8 +1387,9 @@ class WatchViewModel(private val app: Application, val config: WatchConfig) {
     }
 
     private fun handleMusicBroadcast(json: JSONObject) {
-        if (isMasterNow()) return
         val parsed = parseMusicQueue(json)
+        // Allow master to restore a retained music queue when joining with an empty queue (rev == 0).
+        if (isMasterNow() && (musicQueueState.rev > 0 || parsed.rev <= 0)) return
         if (parsed.rev <= musicQueueState.rev) return
         val reason = json.optString("reason", "")
         applyMusicQueueState(parsed, pause = reason == "current_removed" || reason == "replaced", reason = reason)
@@ -1496,7 +1494,7 @@ class WatchViewModel(private val app: Application, val config: WatchConfig) {
     }
 
     fun setLyrics(raw: String, title: String = "") {
-        if (closed || isMusicRoom()) return
+        if (closed || !isMusicRoom()) return
         val text = normalizeLyrics(raw)
         val cleanTitle = title.trim().take(80)
         _ui.update { it.copy(lyricsText = text, lyricsTitle = cleanTitle) }
@@ -1504,7 +1502,7 @@ class WatchViewModel(private val app: Application, val config: WatchConfig) {
     }
 
     fun clearLyrics() {
-        if (closed || isMusicRoom()) return
+        if (closed || !isMusicRoom()) return
         _ui.update { it.copy(lyricsText = "", lyricsTitle = "") }
         send(JSONObject().put("t", "lyrics").put("text", "").put("title", ""))
     }
@@ -2257,43 +2255,76 @@ class WatchViewModel(private val app: Application, val config: WatchConfig) {
         return AudioMeta(title.take(MusicQueue.MAX_TITLE), artist.take(MusicQueue.MAX_ARTIST), durMs, coverB64)
     }
 
-    fun uploadMusicAndBroadcast(uri: Uri, name: String) {
-        if (_ui.value.uploadBusy) return
+    fun uploadMusicAndBroadcast(uri: Uri, name: String, replaceId: String? = null) {
+        uploadMusicBatchAndBroadcast(listOf(uri to name), replaceId)
+    }
+
+    fun uploadMusicBatchAndBroadcast(files: List<Pair<Uri, String>>, replaceId: String? = null) {
+        if (_ui.value.uploadBusy || files.isEmpty()) return
+        val remaining = if (replaceId != null) 1 else (MusicQueue.MAX_TRACKS - musicQueueState.tracks.size).coerceAtLeast(0)
+        if (remaining <= 0) {
+            Toast.makeText(app, R.string.music_limit, Toast.LENGTH_SHORT).show()
+            return
+        }
+        val batch = files.take(remaining)
         _ui.update { it.copy(uploadBusy = true, uploadProgress = 0, uploadUrl = null, uploadError = false) }
         Thread {
-            val meta = extractAudioMetaAndCover(uri, name)
-            FileUploader.upload(
-                context = app,
-                uri = uri,
-                name = name,
-                onProgress = { p ->
-                    mainHandler.post { if (!closed) _ui.update { it.copy(uploadProgress = (p * 100).toInt().coerceIn(0, 100)) } }
-                },
-                onResult = { result ->
-                    mainHandler.post {
-                        if (closed) return@post
-                        result.onSuccess { r ->
-                            _ui.update { it.copy(uploadBusy = false, uploadProgress = 100, uploadUrl = r.url, uploadError = false) }
-                            val track = MusicTrackUi(
-                                id = "m" + java.util.UUID.randomUUID().toString().replace("-", "").take(10),
-                                title = meta.title,
-                                url = r.url,
-                                uploader = myName,
-                                kind = "url",
-                                artist = meta.artist,
-                                durMs = meta.durMs,
-                                coverB64 = meta.coverB64
-                            )
-                            addMusicTracks(listOf(track), cur = track.id)
-                            playMusicTrack(track)
-                            Toast.makeText(app, R.string.upload_done, Toast.LENGTH_LONG).show()
-                        }.onFailure {
-                            _ui.update { it.copy(uploadBusy = false, uploadError = true) }
-                            Toast.makeText(app, R.string.upload_failed, Toast.LENGTH_LONG).show()
+            val uploaded = ArrayList<Pair<MusicTrackUi, Uri>>()
+            val total = batch.size
+            for ((idx, pair) in batch.withIndex()) {
+                if (closed) break
+                val (uri, name) = pair
+                val meta = extractAudioMetaAndCover(uri, name)
+                val baseP = idx.toFloat() / total.toFloat()
+                val res = kotlin.runCatching {
+                    FileUploader.uploadBlocking(
+                        context = app,
+                        uri = uri,
+                        name = name,
+                        onProgress = { p ->
+                            val overall = ((baseP + p / total.toFloat()) * 100f).toInt().coerceIn(0, 100)
+                            mainHandler.post { if (!closed) _ui.update { it.copy(uploadProgress = overall) } }
                         }
-                    }
+                    )
+                }.getOrNull()
+                if (res != null) {
+                    val trackId = replaceId ?: ("m" + java.util.UUID.randomUUID().toString().replace("-", "").take(10))
+                    val track = MusicTrackUi(
+                        id = trackId,
+                        title = meta.title,
+                        url = res.url,
+                        uploader = myName,
+                        kind = "url",
+                        artist = meta.artist,
+                        durMs = meta.durMs,
+                        coverB64 = meta.coverB64
+                    )
+                    uploaded.add(track to uri)
                 }
-            )
+            }
+            mainHandler.post {
+                if (closed) return@post
+                if (uploaded.isEmpty()) {
+                    _ui.update { it.copy(uploadBusy = false, uploadError = true) }
+                    Toast.makeText(app, R.string.upload_failed, Toast.LENGTH_LONG).show()
+                    return@post
+                }
+                _ui.update { it.copy(uploadBusy = false, uploadProgress = 100, uploadUrl = uploaded.last().first.url, uploadError = false) }
+                if (replaceId != null) {
+                    val (newTrack, uri) = uploaded.first()
+                    musicLocalUris[newTrack.id] = uri.toString()
+                    val replaced = musicQueueState.tracks.map { if (it.id == replaceId) trackToModel(newTrack) else it }
+                    requestMusic("replace_all", tracks = replaced, cur = newTrack.id)
+                    playMusicTrack(newTrack)
+                } else {
+                    val tracksOnly = uploaded.map { it.first }
+                    uploaded.forEach { (t, u) -> musicLocalUris[t.id] = u.toString() }
+                    val first = tracksOnly.first()
+                    addMusicTracks(tracksOnly, cur = first.id)
+                    if (!hasLoaded) playMusicTrack(first)
+                }
+                Toast.makeText(app, R.string.upload_done, Toast.LENGTH_SHORT).show()
+            }
         }.start()
     }
 

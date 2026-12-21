@@ -76,21 +76,29 @@ function connectPacket(clientId) {
   return packet(0x10, Buffer.concat([mqttStr('MQTT'), Buffer.from([4, 2, 0, 120]), mqttStr(clientId)]));
 }
 
-function subscribePacket(topic) {
-  return packet(0x82, Buffer.concat([Buffer.from([0, 1]), mqttStr(topic), Buffer.from([0])]));
+function subscribePacket(topics) {
+  const list = Array.isArray(topics) ? topics : [topics];
+  const parts = [Buffer.from([0, 1])];
+  for (const t of list) parts.push(mqttStr(t), Buffer.from([0]));
+  return packet(0x82, Buffer.concat(parts));
 }
 
 function publishPacket(topic, payload, retain) {
   return packet(retain ? 0x31 : 0x30, Buffer.concat([mqttStr(topic), payload]));
 }
 
-function skipRemainingLength(data, start) {
+function decodeRemainingLength(data, start) {
   let i = start;
+  let value = 0;
+  let mult = 1;
   while (i < data.length) {
     const b = data[i++];
-    if ((b & 0x80) === 0) break;
+    value += (b & 0x7f) * mult;
+    if ((b & 0x80) === 0) return { length: value, next: i };
+    mult *= 128;
+    if (mult > 128 * 128 * 128 * 128) return null;
   }
-  return i;
+  return null;
 }
 
 class RoomConnection {
@@ -135,41 +143,53 @@ class RoomConnection {
     if (this.pingTimer) { clearInterval(this.pingTimer); this.pingTimer = null; }
     this.onStatus({ phase: 'connecting', detail: reason });
     if (!this.retry) {
-      this.retry = setTimeout(() => { this.retry = null; this.connect(); }, 3000);
+      this.retry = setTimeout(() => { this.retry = null; this.connect(); }, 2000);
     }
   }
 
   handlePacket(data) {
-    if (!data.length) return;
-    const type = data[0] >> 4;
-    if (type === 2) {
-      const code = data.length >= 4 ? data[3] : 1;
-      if (code === 0 && this.ws) {
-        try { this.ws.send(subscribePacket(this.cipher.topic), { binary: true }); } catch (_) {}
-      } else {
-        this.handleClosed('broker refused ' + code);
-      }
-    } else if (type === 9) {
-      this.subscribed = true;
-      this.onStatus({ phase: 'ready' });
-      this.pingTimer = setInterval(() => {
-        if (this.subscribed && this.ws) {
-          const ping = Buffer.from([0xC0, 0x00]);
-          try { this.ws.send(ping, { binary: true }); } catch (_) {}
+    let off = 0;
+    while (off < data.length) {
+      const header = data[off];
+      const type = header >> 4;
+      const rem = decodeRemainingLength(data, off + 1);
+      if (!rem) return;
+      const bodyStart = rem.next;
+      const bodyEnd = bodyStart + rem.length;
+      if (bodyEnd > data.length) return;
+      const body = data.subarray(bodyStart, bodyEnd);
+      off = bodyEnd;
+      if (type === 2) {
+        const code = body.length >= 2 ? body[1] : 1;
+        if (code === 0 && this.ws) {
+          try { this.ws.send(subscribePacket([this.cipher.topic, this.cipher.topic + '/m']), { binary: true }); } catch (_) {}
+        } else {
+          this.handleClosed('broker refused ' + code);
+          return;
         }
-      }, 45000);
-      if (this.pingTimer.unref) this.pingTimer.unref();
-    } else if (type === 3) {
-      const qos = (data[0] >> 1) & 3;
-      let p = skipRemainingLength(data, 1);
-      if (p + 2 > data.length) return;
-      const tlen = data.readUInt16BE(p);
-      p += 2 + tlen;
-      if (qos > 0) p += 2;
-      if (p > data.length) return;
-      const plain = this.cipher.decrypt(data.subarray(p).toString('utf8'));
-      if (!plain) return;
-      try { this.onMessage(JSON.parse(plain)); } catch (_) {}
+      } else if (type === 9) {
+        this.subscribed = true;
+        this.onStatus({ phase: 'ready' });
+        if (!this.pingTimer) {
+          this.pingTimer = setInterval(() => {
+            if (this.subscribed && this.ws) {
+              const ping = Buffer.from([0xC0, 0x00]);
+              try { this.ws.send(ping, { binary: true }); } catch (_) {}
+            }
+          }, 35000);
+          if (this.pingTimer.unref) this.pingTimer.unref();
+        }
+      } else if (type === 3) {
+        const qos = (header >> 1) & 3;
+        if (body.length < 2) continue;
+        const tlen = body.readUInt16BE(0);
+        let p = 2 + tlen;
+        if (qos > 0) p += 2;
+        if (p > body.length) continue;
+        const plain = this.cipher.decrypt(body.subarray(p).toString('utf8').trim());
+        if (!plain) continue;
+        try { this.onMessage(JSON.parse(plain)); } catch (_) {}
+      }
     }
   }
 
@@ -177,6 +197,13 @@ class RoomConnection {
     if (!this.subscribed || !this.ws) return;
     try {
       this.ws.send(publishPacket(this.cipher.topic, Buffer.from(this.cipher.encrypt(JSON.stringify(obj)), 'utf8'), !!retain), { binary: true });
+    } catch (_) {}
+  }
+
+  sendMusicState(obj) {
+    if (!this.subscribed || !this.ws) return;
+    try {
+      this.ws.send(publishPacket(this.cipher.topic + '/m', Buffer.from(this.cipher.encrypt(JSON.stringify(obj)), 'utf8'), true), { binary: true });
     } catch (_) {}
   }
 

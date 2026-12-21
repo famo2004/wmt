@@ -16,6 +16,8 @@ interface RoomLink {
     fun send(json: JSONObject)
     /** Publish a retained tombstone (online links only); LAN uses normal send. */
     fun sendRetained(json: JSONObject) { send(json) }
+    /** Publish retained music room state on dedicated /m subtopic (online links only). */
+    fun sendRetainedMusic(json: JSONObject) {}
     fun stop()
 }
 

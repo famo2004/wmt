@@ -324,6 +324,7 @@
     <string name="all">همه</string>
     <string name="add_playlist">افزودن به پلی‌لیست</string>
     <string name="video_sort_default">مرتب‌سازی</string>
+    <string name="video_room_section_title">اتاق ویدیو</string>
     <string name="music_room_section_title">اتاق موزیک</string>
     <string name="sort_duration">مدت</string>
     <string name="folder_all">همه</string>

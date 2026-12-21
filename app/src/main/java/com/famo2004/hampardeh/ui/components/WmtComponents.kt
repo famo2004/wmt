@@ -100,21 +100,21 @@ fun GradientButton(
                     modifier = Modifier
                         .size(28.dp)
                         .clip(RoundedCornerShape(10.dp))
-                        .background(Color.White.copy(alpha = 0.14f))
+                        .background(MaterialTheme.colorScheme.onPrimary.copy(alpha = 0.14f))
                         .border(1.dp, glassBorderColor(0.85f), RoundedCornerShape(10.dp)),
                     contentAlignment = Alignment.Center
                 ) {
                     Icon(
                         imageVector = icon,
                         contentDescription = null,
-                        tint = Color.White,
+                        tint = if (enabled) MaterialTheme.colorScheme.onPrimary else Color.White.copy(alpha = 0.6f),
                         modifier = Modifier.size(18.dp)
                     )
                 }
             }
             Text(
                 text = text,
-                color = Color.White,
+                color = if (enabled) MaterialTheme.colorScheme.onPrimary else Color.White.copy(alpha = 0.6f),
                 style = MaterialTheme.typography.labelLarge,
                 fontWeight = FontWeight.Bold,
                 textAlign = TextAlign.Center,
@@ -139,7 +139,7 @@ fun SoftCard(
     Surface(
         modifier = base,
         shape = shape,
-        color = glassFillColor(0.20f),
+        color = glassFillColor(0.16f),
         border = BorderStroke(1.1.dp, glassBorderColor(0.88f)),
         tonalElevation = 0.dp
     ) {
@@ -200,7 +200,7 @@ fun GlassIconButton(
         Icon(
             imageVector = icon,
             contentDescription = contentDescription,
-            tint = Color.White,
+            tint = if (filled) MaterialTheme.colorScheme.onPrimary else Color.White,
             modifier = Modifier.size(size * 0.50f)
         )
     }

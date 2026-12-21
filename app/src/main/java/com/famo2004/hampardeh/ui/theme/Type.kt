@@ -14,6 +14,11 @@ val VazirFamily = FontFamily(
     Font(R.font.vazirmatn_bold, FontWeight.Bold)
 )
 
+/** Offline bundled script/cursive font (Grand Hotel, SIL OFL 1.1) for the WMT English wordmark. */
+val WmtWordmarkFont = FontFamily(
+    Font(R.font.grand_hotel_regular, FontWeight.Normal)
+)
+
 private val base = Typography()
 val AppTypography = Typography(
     displaySmall = base.displaySmall.copy(fontFamily = VazirFamily, fontWeight = FontWeight.Bold),

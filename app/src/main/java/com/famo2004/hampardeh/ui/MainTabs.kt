@@ -127,14 +127,14 @@ private fun FloatingGlassBottomBar(
             .fillMaxWidth()
             .shadow(16.dp, barShape, ambientColor = themeColor, spotColor = Color.Black.copy(alpha = 0.32f)),
         shape = barShape,
-        color = glassFillColor(0.24f),
+        color = glassFillColor(0.14f),
         border = BorderStroke(1.2.dp, glassBorderColor(0.90f)),
         tonalElevation = 0.dp
     ) {
         Row(
             modifier = Modifier
                 .fillMaxWidth()
-                .background(Color.White.copy(alpha = 0.10f))
+                .background(Color.White.copy(alpha = 0.05f))
                 .padding(horizontal = 8.dp, vertical = 7.dp),
             horizontalArrangement = Arrangement.spacedBy(6.dp),
             verticalAlignment = Alignment.CenterVertically
@@ -174,6 +174,7 @@ private fun FloatingTabItem(
 ) {
     val itemShape = RoundedCornerShape(22.dp)
     val themeColor = MaterialTheme.colorScheme.primary
+    val activeInk = if (selected) MaterialTheme.colorScheme.onPrimary else Color.White
     Column(
         modifier = modifier
             .clip(itemShape)
@@ -191,13 +192,13 @@ private fun FloatingTabItem(
         Icon(
             imageVector = icon,
             contentDescription = label,
-            tint = Color.White,
+            tint = activeInk,
             modifier = Modifier.size(22.dp)
         )
         Spacer(Modifier.height(2.dp))
         Text(
             text = label,
-            color = Color.White,
+            color = activeInk,
             style = MaterialTheme.typography.labelSmall,
             fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium,
             maxLines = 1,

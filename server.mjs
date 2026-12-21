@@ -1,4 +1,7 @@
 import http from 'node:http';
+import https from 'node:https';
+import dns from 'node:dns/promises';
+import net from 'node:net';
 import fs from 'node:fs';
 import path from 'node:path';
 import crypto from 'node:crypto';
@@ -42,9 +45,135 @@ const MIME_TYPES = {
   '.mp4': 'video/mp4',
   '.webm': 'video/webm',
   '.mkv': 'video/x-matroska',
+  '.m3u8': 'application/vnd.apple.mpegurl',
+  '.ts': 'video/mp2t',
 };
 
 const ALLOWED_MEDIA_EXTS = new Set(['.mp3', '.m4a', '.wav', '.ogg', '.opus', '.flac', '.aac', '.oga', '.mp4', '.webm', '.m4v', '.mov', '.mkv']);
+
+function isPrivateIp(ip) {
+  if (!ip) return true;
+  if (net.isIPv4(ip)) {
+    const [a, b] = ip.split('.').map(Number);
+    if (a === 0 || a === 10 || a === 127) return true;
+    if (a === 169 && b === 254) return true;
+    if (a === 172 && b >= 16 && b <= 31) return true;
+    if (a === 192 && b === 168) return true;
+    if (a >= 224) return true;
+    return false;
+  }
+  const low = ip.toLowerCase();
+  if (low === '::1' || low === '::' || low.startsWith('fe80:') || low.startsWith('fc') || low.startsWith('fd')) return true;
+  if (low.startsWith('::ffff:')) return isPrivateIp(low.slice(7));
+  return false;
+}
+
+async function validateProxyTarget(raw) {
+  let u;
+  try { u = new URL(raw); } catch { return null; }
+  if (u.protocol !== 'http:' && u.protocol !== 'https:') return null;
+  const host = u.hostname.replace(/^\[|\]$/g, '').toLowerCase();
+  if (!host || host === 'localhost' || host.endsWith('.local')) return null;
+  if (net.isIP(host)) {
+    if (isPrivateIp(host)) return null;
+    return u;
+  }
+  try {
+    const addrs = await dns.lookup(host, { all: true });
+    if (!addrs.length || addrs.some((a) => isPrivateIp(a.address))) return null;
+  } catch {
+    return null;
+  }
+  return u;
+}
+
+function rewriteM3u8(body, baseUrl) {
+  return body.split(/\r?\n/).map((line) => {
+    const trimmed = line.trim();
+    if (!trimmed) return line;
+    if (trimmed.startsWith('#')) {
+      return line.replace(/URI="([^"]+)"/g, (_m, uri) => {
+        try {
+          const abs = new URL(uri, baseUrl).toString();
+          return `URI="/api/proxy?url=${encodeURIComponent(abs)}"`;
+        } catch {
+          return _m;
+        }
+      });
+    }
+    try {
+      const abs = new URL(trimmed, baseUrl).toString();
+      return `/api/proxy?url=${encodeURIComponent(abs)}`;
+    } catch {
+      return line;
+    }
+  }).join('\n');
+}
+
+async function handleMediaProxy(req, res, rawUrl, hops = 0) {
+  if (hops > 5) { res.writeHead(502); res.end('Too many redirects'); return; }
+  const target = await validateProxyTarget(rawUrl);
+  if (!target) { res.writeHead(400); res.end('Invalid or blocked URL'); return; }
+  const client = target.protocol === 'https:' ? https : http;
+  const headers = {
+    'User-Agent': 'Mozilla/5.0 (compatible; WMT-MediaProxy/1.0)',
+    'Accept': '*/*',
+  };
+  if (req.headers.range) headers['Range'] = req.headers.range;
+
+  const proxyReq = client.request(target, { method: req.method === 'HEAD' ? 'HEAD' : 'GET', headers }, (upRes) => {
+    const status = upRes.statusCode || 502;
+    if ([301, 302, 303, 307, 308].includes(status) && upRes.headers.location) {
+      upRes.resume();
+      try {
+        const nextUrl = new URL(upRes.headers.location, target).toString();
+        handleMediaProxy(req, res, nextUrl, hops + 1);
+      } catch {
+        if (!res.headersSent) { res.writeHead(502); res.end('Bad redirect'); }
+      }
+      return;
+    }
+
+    const ct = String(upRes.headers['content-type'] || '');
+    const isM3u8 = /\.m3u8(\?|$)/i.test(target.pathname) || /mpegurl/i.test(ct);
+    if (isM3u8 && req.method === 'GET' && status >= 200 && status < 300) {
+      const chunks = [];
+      let size = 0;
+      upRes.on('data', (c) => {
+        size += c.length;
+        if (size <= 4 * 1024 * 1024) chunks.push(c);
+      });
+      upRes.on('end', () => {
+        const rewritten = rewriteM3u8(Buffer.concat(chunks).toString('utf8'), target.toString());
+        res.writeHead(200, {
+          'Content-Type': 'application/vnd.apple.mpegurl; charset=utf-8',
+          'Cache-Control': 'no-store',
+        });
+        res.end(rewritten);
+      });
+      return;
+    }
+
+    const outHeaders = {
+      'Accept-Ranges': upRes.headers['accept-ranges'] || 'bytes',
+      'Cache-Control': 'no-store',
+    };
+    const ext = path.extname(target.pathname).toLowerCase();
+    outHeaders['Content-Type'] = ct && ct !== 'application/octet-stream' ? ct : (MIME_TYPES[ext] || 'video/mp4');
+    if (upRes.headers['content-length']) outHeaders['Content-Length'] = upRes.headers['content-length'];
+    if (upRes.headers['content-range']) outHeaders['Content-Range'] = upRes.headers['content-range'];
+    res.writeHead(status, outHeaders);
+    if (req.method === 'HEAD') { upRes.resume(); res.end(); return; }
+    upRes.pipe(res);
+  });
+
+  proxyReq.setTimeout(25000, () => { proxyReq.destroy(new Error('timeout')); });
+  proxyReq.on('error', () => {
+    if (!res.headersSent) { res.writeHead(502); res.end('Upstream error'); }
+  });
+  req.on('close', () => { proxyReq.destroy(); });
+  proxyReq.end();
+}
 
 function setCors(res) {
   res.setHeader('Access-Control-Allow-Origin', '*');
@@ -208,6 +337,17 @@ const server = http.createServer((req, res) => {
       const ext = path.extname(name).toLowerCase();
       serveWithRange(req, res, target, stats, MIME_TYPES[ext] || 'application/octet-stream');
     });
+    return;
+  }
+
+  // Range-capable SSRF-safe proxy for external HTTP/CORS-blocked video and HLS links
+  if (urlPath === '/api/proxy' && (req.method === 'GET' || req.method === 'HEAD')) {
+    let rawUrl = '';
+    try {
+      const parsed = new URL(req.url || '/api/proxy', `http://127.0.0.1:${PORT}`);
+      rawUrl = parsed.searchParams.get('url') || '';
+    } catch {}
+    handleMediaProxy(req, res, rawUrl);
     return;
   }
 

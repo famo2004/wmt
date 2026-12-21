@@ -60,7 +60,7 @@
     name: localStorage.getItem('wmt_name') || '',
     roomCode: '',
     isHost: false,
-    clientId: localStorage.getItem('wmt_client_id') || newClientId(),
+    clientId: (typeof sessionStorage !== 'undefined' && sessionStorage.getItem('wmt_client_id')) || newClientId(),
     conn: 'disconnected',
     transportReady: false,
     everReady: false,
@@ -124,7 +124,7 @@
     localCopyUrl: '',
     localCopyName: ''
   };
-  localStorage.setItem('wmt_client_id', state.clientId);
+  try { sessionStorage.setItem('wmt_client_id', state.clientId); } catch (_) {}
 
   function newClientId() {
     const r = new Uint8Array(10);
@@ -467,7 +467,7 @@
     const el = $('lyrics-overlay');
     if (!el) return;
     el.innerHTML = '';
-    if (isMusicRoom()) { state.lyricsText = ''; state.lyricsTitle = ''; el.classList.add('hidden'); return; }
+    if (!isMusicRoom()) { state.lyricsText = ''; state.lyricsTitle = ''; el.classList.add('hidden'); return; }
     const t = state.lyricsText.trim();
     if (!t) { el.classList.add('hidden'); return; }
     if (state.lyricsTitle) {
@@ -660,18 +660,19 @@
     const cf = $('music-coverflow');
     if (cf) {
       cf.innerHTML = '';
-      if (tracks.length > 0) {
-        for (let off = -2; off <= 2; off++) {
-          let idx = activeIdx + off;
-          if (idx < 0 || idx >= tracks.length) {
-            if (tracks.length >= 2) idx = ((idx % tracks.length) + tracks.length) % tracks.length;
-            else if (off !== 0) continue;
-          }
-          const t = tracks[idx];
-          if (!t) continue;
-          const card = document.createElement('div');
-          card.className = 'cf-card';
-          card.dataset.offset = String(off);
+      const slotMap = { '-2': null, '-1': null, '0': current, '1': null, '2': null };
+      if (tracks.length > 1) {
+        const fillOrder = [1, -1, 2, -2];
+        for (let k = 0; k < fillOrder.length && k < tracks.length - 1; k++) {
+          slotMap[String(fillOrder[k])] = tracks[(activeIdx + 1 + k) % tracks.length];
+        }
+      }
+      for (let off = -2; off <= 2; off++) {
+        const t = slotMap[String(off)] || null;
+        const card = document.createElement('div');
+        card.className = 'cf-card' + (t ? '' : ' cf-empty');
+        card.dataset.offset = String(off);
+        if (t) {
           const cov = trackCoverSrc(t);
           if (cov) {
             const img = document.createElement('img');
@@ -681,6 +682,12 @@
             const fb = document.createElement('div');
             fb.className = 'cf-fallback'; fb.textContent = '♪';
             card.appendChild(fb);
+          }
+          if (off === 0 && isPlaying) {
+            const eqOv = document.createElement('span');
+            eqOv.className = 'cf-eq-overlay';
+            eqOv.innerHTML = '<i></i><i></i><i></i><i></i><i></i>';
+            card.appendChild(eqOv);
           }
           const cap = document.createElement('div');
           cap.className = 'cf-caption';
@@ -695,35 +702,53 @@
               else if ($('music-sheet')) $('music-sheet').classList.remove('hidden');
             } else playMusicTrack(t);
           });
-          cf.appendChild(card);
-        }
-      } else {
-        const glyphs = ['♫', '♪', '♪', '♫', '♪'];
-        const hues = [
-          'linear-gradient(145deg,#356BCE,#5A3B8C)',
-          'linear-gradient(145deg,#D97706,#5A3B8C)',
-          'linear-gradient(145deg,#D6598F,#D97706)',
-          'linear-gradient(145deg,#3E5A3F,#356BCE)',
-          'linear-gradient(145deg,#5A3B8C,#D6598F)'
-        ];
-        for (let off = -2; off <= 2; off++) {
-          const i = off + 2;
-          const card = document.createElement('div');
-          card.className = 'cf-card'; card.dataset.offset = String(off);
+        } else {
           const fb = document.createElement('div');
-          fb.className = 'cf-fallback'; fb.style.background = hues[i % 5]; fb.textContent = glyphs[i % 5];
+          fb.className = 'cf-fallback';
+          fb.style.background = 'linear-gradient(155deg, rgba(255,255,255,.10), rgba(18,16,28,.62))';
+          const plus = document.createElement('span');
+          plus.className = 'cf-empty-plus';
+          plus.textContent = '+';
+          fb.appendChild(plus);
           card.appendChild(fb);
-          const cap = document.createElement('div');
-          cap.className = 'cf-caption';
-          const ct = document.createElement('div');
-          ct.className = 'cf-title'; ct.textContent = off === 0 ? 'اتاق موزیک' : 'صف خالی';
-          const cs = document.createElement('div');
-          cs.className = 'cf-sub'; cs.textContent = off === 0 ? 'برای افزودن آهنگ کلیک کن' : 'WMT Music';
-          cap.appendChild(ct); cap.appendChild(cs); card.appendChild(cap);
-          if (off === 0) card.addEventListener('click', () => openMusicDialog());
-          cf.appendChild(card);
+          if (off === 0) {
+            const cap = document.createElement('div');
+            cap.className = 'cf-caption';
+            const ct = document.createElement('div');
+            ct.className = 'cf-title'; ct.textContent = 'موزیکی نیست';
+            const cs = document.createElement('div');
+            cs.className = 'cf-sub'; cs.textContent = 'برای آپلود + را بزن';
+            cap.appendChild(ct); cap.appendChild(cs); card.appendChild(cap);
+          }
+          card.addEventListener('click', () => openMusicDialog());
         }
+        cf.appendChild(card);
       }
+    }
+    const dlgList = $('music-dialog-list');
+    if (dlgList) {
+      dlgList.innerHTML = '';
+      state.musicTracks.forEach((t) => {
+        const r = document.createElement('div');
+        r.className = 'music-dialog-row';
+        const nm = document.createElement('span');
+        nm.className = 'music-dialog-title';
+        nm.textContent = t.title || 'موزیک';
+        const repBtn = document.createElement('button');
+        repBtn.type = 'button';
+        repBtn.className = 'music-row-replace';
+        repBtn.textContent = 'جایگزین';
+        repBtn.addEventListener('click', () => replaceMusicTrackDesktop(t.id));
+        const delBtn = document.createElement('button');
+        delBtn.type = 'button';
+        delBtn.className = 'music-row-del';
+        delBtn.textContent = 'حذف';
+        delBtn.addEventListener('click', () => removeMusicTrack(t.id));
+        r.appendChild(nm);
+        r.appendChild(repBtn);
+        r.appendChild(delBtn);
+        dlgList.appendChild(r);
+      });
     }
     if (!list) return;
     list.innerHTML = '';
@@ -791,15 +816,19 @@
       if (state.musicSeenReqs.size > 100) state.musicSeenReqs.delete(state.musicSeenReqs.values().next().value);
     }
     applyMusicQueueState(res.state, { pause: res.pause });
-    send({
-      t: 'music_q', rev: res.state.rev, tracks: res.state.tracks, cur: res.state.cur,
+    const bcast = {
+      t: 'music_q', from: state.clientId, rev: res.state.rev, tracks: res.state.tracks, cur: res.state.cur,
       repeat: res.state.repeat, reqId, by: state.name || 'کاربر', reason: res.reason
-    });
+    };
+    send(bcast);
+    if (wmt && wmt.room && typeof wmt.room.sendRetainedMusic === 'function') wmt.room.sendRetainedMusic(bcast);
     send({ t: 'music_list', tracks: res.state.tracks.filter(t => t.kind === 'url' || t.kind === 'up') });
     return true;
   }
   function applyMusicBroadcast(msg) {
-    if (!isMusicRoom() || isMaster()) return;
+    if (!isMusicRoom()) return;
+    const incomingRev = Number(msg.rev) || 0;
+    if (isMaster() && !(state.musicQueue.rev === 0 && incomingRev > 0)) return;
     const res = C.applyQueueBroadcast(state.musicQueue, msg, { web: false, pause: msg.reason === 'current_removed' || msg.reason === 'replaced' });
     if (res.applied) applyMusicQueueState(res.state, { pause: res.pause });
   }
@@ -939,6 +968,45 @@
       toast('آپلود موزیک ناموفق بود');
     } finally {
       if (btn) btn.disabled = false;
+    }
+  }
+  async function replaceMusicTrackDesktop(oldId) {
+    if (!isMusicRoom() || !oldId || !wmt.replaceMusic) return;
+    const status = $('music-upload-status');
+    const wasCurrent = state.currentTrackId === oldId;
+    if (status) status.textContent = 'در حال انتخاب و آپلود موزیک جایگزین...';
+    try {
+      const res = await wmt.replaceMusic();
+      if (!res || res.canceled) { if (status) status.textContent = ''; return; }
+      const f = res.file;
+      if (!f || !f.ok || !f.url) {
+        if (status) status.textContent = 'جایگزینی ناموفق بود: ' + ((f && f.error) || '');
+        toast('آپلود موزیک جایگزین ناموفق بود');
+        return;
+      }
+      const track = {
+        id: newTrackId('m'), kind: 'url', title: f.title || parseTrackName(f.name).title,
+        artist: f.artist || parseTrackName(f.name).artist, url: f.url,
+        uploader: state.name || 'کاربر', coverB64: f.coverB64 || ''
+      };
+      musicRequest('remove', { ids: [oldId] });
+      musicRequest('add', wasCurrent ? { tracks: [track], cur: track.id } : { tracks: [track] });
+      if (wasCurrent) {
+        state.currentTrackId = track.id;
+        const src = { kind: 'url', trackId: track.id, url: track.url, title: track.title };
+        send({ t: 'source', source: src });
+        applySource(src);
+        try { video.currentTime = 0; } catch (_) {}
+        playVideo();
+        broadcastSync(0, true, true);
+      }
+      updateControls();
+      renderMusicPanel();
+      if (status) status.textContent = 'موزیک جایگزین شد: ' + track.title;
+      toast('موزیک جایگزین شد');
+    } catch (_) {
+      if (status) status.textContent = 'جایگزینی ناموفق بود؛ اتصال اینترنت یا حجم فایل را بررسی کن.';
+      toast('جایگزینی ناموفق بود');
     }
   }
   function pickMusicLocalFor(trackId) {
@@ -1243,7 +1311,7 @@
         }
         break;
       }
-      case 'lyrics': if (!isMusicRoom()) applyLyrics(msg.text, msg.title); break;
+      case 'lyrics': if (isMusicRoom()) applyLyrics(msg.text, msg.title); break;
       case 'reaction': {
         const emoji = REACTION_EMOJI[String(msg.emoji || '')];
         const text = String(msg.text || '');
@@ -1353,7 +1421,7 @@
     if ($('music-panel')) $('music-panel').classList.toggle('hidden', !music);
     if ($('btn-source')) $('btn-source').classList.toggle('hidden', !!music);
     if ($('btn-subs')) $('btn-subs').classList.toggle('hidden', !!music);
-    if ($('btn-lyrics')) $('btn-lyrics').classList.toggle('hidden', !!music);
+    if ($('btn-lyrics')) $('btn-lyrics').classList.add('hidden');
     renderMusicPanel();
     state.bothLocal = !!bothLocal;
     state.localCopyUrl = '';
@@ -1435,7 +1503,7 @@
       info.appendChild(nm); info.appendChild(sub);
       row.appendChild(info);
       const join = document.createElement('button');
-      join.className = 'btn outline small';
+      join.className = 'btn rejoin-btn small';
       join.textContent = 'ورود دوباره';
       join.addEventListener('click', (ev) => {
         ev.stopPropagation();
@@ -1551,7 +1619,7 @@
 
   function syncRailVisibility() {
     const rail = $('reaction-rail');
-    if (rail) rail.classList.toggle('dim', !state.loaded || (!state.controlsVisible && !isMusicRoom()));
+    if (rail) rail.classList.remove('dim');
     layoutReactionRail();
   }
   function layoutReactionRail() {
@@ -1569,7 +1637,9 @@
     wr.style.right = (sideBar >= 64 ? Math.max(2, (sideBar - 64) / 2) : 4) + 'px';
   }
   function updateControls() {
-    $('btn-play').textContent = wantsPlaying() ? 'توقف' : 'پخش';
+    $('btn-play').innerHTML = wantsPlaying()
+      ? '<svg viewBox="0 0 24 24" width="24" height="24" fill="currentColor"><path d="M6 19h4V5H6v14zm8-14v14h4V5h-4z"/></svg>'
+      : '<svg viewBox="0 0 24 24" width="24" height="24" fill="currentColor"><path d="M8 5v14l11-7z"/></svg>';
     const mp = $('mini-play');
     if (mp) mp.textContent = wantsPlaying() ? 'توقف' : 'پخش';
     if (state.mediaKind === 'music') renderMusicPanel();
@@ -1638,6 +1708,10 @@
   }
   function resetControlsTimer() {
     clearTimeout(state.controlsTimer);
+    if (isMusicRoom()) {
+      state.controlsVisible = true;
+      return;
+    }
     state.controlsTimer = setTimeout(() => {
       if (state.loaded && wantsPlaying() && !state.drawerOpen && !document.querySelector('.modal:not(.hidden)')) {
         state.controlsVisible = false;
@@ -2259,9 +2333,10 @@
   $('tab-people').addEventListener('click', () => openDrawer('people'));
   $('btn-source').addEventListener('click', openSourceDialog);
   $('btn-subs').addEventListener('click', () => { renderSubsDialog(); showModal('dialog-subs', true); });
+  if ($('btn-subs-bar')) $('btn-subs-bar').addEventListener('click', () => { renderSubsDialog(); showModal('dialog-subs', true); });
   if ($('btn-lyrics') && $('lyrics-input')) {
     $('btn-lyrics').addEventListener('click', () => {
-      if (state.mediaKind !== 'music') $('lyrics-input').click();
+      if (state.mediaKind === 'music') $('lyrics-input').click();
     });
     $('lyrics-input').addEventListener('change', (e) => {
       const f = e.target.files && e.target.files[0];

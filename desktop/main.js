@@ -368,6 +368,24 @@ ipcMain.handle('music:upload', async () => {
   return { canceled: false, files };
 });
 
+ipcMain.handle('music:replace', async () => {
+  const res = await dialog.showOpenDialog(win, {
+    title: 'انتخاب موزیک جایگزین',
+    properties: ['openFile'],
+    filters: [{ name: 'فایل صوتی', extensions: ['mp3', 'm4a', 'wav', 'ogg', 'oga', 'flac', 'aac', 'opus'] }]
+  });
+  if (res.canceled || !res.filePaths.length) return { canceled: true };
+  const filePath = res.filePaths[0];
+  const base = path.basename(filePath);
+  const meta = parseMusicTrackName(base);
+  const coverB64 = extractCoverB64(filePath);
+  const up = await uploadToHost(filePath, 'pomf2.lain.la');
+  if (up && up.ok) {
+    return { canceled: false, file: { ok: true, url: up.url, service: up.service, name: base, title: meta.title, artist: meta.artist, coverB64 } };
+  }
+  return { canceled: false, file: { ok: false, name: base, error: (up && up.error) || 'upload failed' } };
+});
+
 const WMT_ANDROID_VERSION = '1.0.0';
 
 function isNewerVersion(remote, current) {
@@ -505,7 +523,8 @@ ipcMain.handle('room:connect', (_e, { code, clientId }) => {
 
 ipcMain.on('room:send', (_e, payload) => {
   if (!conn) return;
-  if (payload && payload.__wmtRetain) conn.send(payload.obj, true);
+  if (payload && payload.__wmtRetainMusic) conn.sendMusicState(payload.obj);
+  else if (payload && payload.__wmtRetain) conn.send(payload.obj, true);
   else conn.send(payload);
 });
 
