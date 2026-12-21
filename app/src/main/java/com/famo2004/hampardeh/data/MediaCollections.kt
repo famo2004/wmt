@@ -160,11 +160,12 @@ object VideoProgressStore {
         return Progress(pos, dur)
     }
 
-    fun save(context: Context, uri: String, posMs: Long, durMs: Long) {
+    fun save(context: Context, uri: String, posMs: Long, durMs: Long, immediate: Boolean = false) {
         if (uri.isBlank() || durMs <= 0L) return
         val obj = root(context)
         obj.put(uri, JSONObject().put("p", posMs.coerceAtLeast(0L)).put("d", durMs))
-        prefs(context).edit().putString(KEY, obj.toString()).apply()
+        val edit = prefs(context).edit().putString(KEY, obj.toString())
+        if (immediate) edit.commit() else edit.apply()
     }
 
     fun reset(context: Context, uri: String) {

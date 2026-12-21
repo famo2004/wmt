@@ -1880,15 +1880,19 @@ private fun LocalVideoPlayer(
         tvCastServer.subBold = subBold
     }
 
-    // Load & AUTO-PLAY immediately whenever item changes.
+    // Load & AUTO-PLAY immediately whenever item changes, starting at the saved resume position.
     LaunchedEffect(item.key) {
         MusicPlaybackService.stopForOtherMedia(context)
         bufferedEmbeddedCues.clear()
         cueText = ""
-        position = 0L
         duration = 0L
-        restored[0] = false
-        player.setMediaItem(MediaItem.fromUri(item.uri))
+        val saved = VideoProgressStore.get(context, item.key)
+        val resumeAt = saved?.takeIf {
+            !it.completed && it.posMs >= 1500L && it.durMs > 0L && it.posMs < it.durMs - 3000L
+        }?.posMs ?: 0L
+        position = resumeAt
+        restored[0] = true
+        player.setMediaItem(MediaItem.fromUri(item.uri), resumeAt)
         player.setPlaybackSpeed(speeds[speedIdx])
         player.trackSelectionParameters = player.trackSelectionParameters.buildUpon()
             .setTrackTypeDisabled(C.TRACK_TYPE_TEXT, false)
@@ -1907,18 +1911,8 @@ private fun LocalVideoPlayer(
                 val d = player.duration
                 duration = if (d == C.TIME_UNSET || d < 0) 0L else d
                 val activeKey = currentKeyState.value
-                if (state == Player.STATE_READY && !restored[0]) {
-                    restored[0] = true
-                    val saved = VideoProgressStore.get(context, activeKey)
-                    val total = duration
-                    if (saved != null && !saved.completed && total > 0L && saved.posMs in 1500L until total) {
-                        player.seekTo(saved.posMs)
-                    }
-                    player.setPlaybackSpeed(speeds[speedIdx])
-                    player.play()
-                }
                 if (state == Player.STATE_ENDED) {
-                    VideoProgressStore.save(context, activeKey, duration.coerceAtLeast(1L), duration.coerceAtLeast(1L))
+                    VideoProgressStore.save(context, activeKey, duration.coerceAtLeast(1L), duration.coerceAtLeast(1L), immediate = true)
                 }
             }
             override fun onCues(cueGroup: CueGroup) {
@@ -1948,7 +1942,7 @@ private fun LocalVideoPlayer(
         onDispose {
             val d = player.duration
             val safeDur = if (d != C.TIME_UNSET && d > 0) d else duration
-            if (safeDur > 0L) VideoProgressStore.save(context, currentKeyState.value, player.currentPosition.coerceAtLeast(0L), safeDur)
+            if (safeDur > 0L) VideoProgressStore.save(context, currentKeyState.value, player.currentPosition.coerceAtLeast(0L), safeDur, immediate = true)
             runCatching { tvPresentation?.releasePlayerSurface() }
             runCatching { tvPresentation?.dismiss() }
             tvCastServer.stop()
@@ -1970,7 +1964,10 @@ private fun LocalVideoPlayer(
             tvCastServer.isPlaying = playing
             val now = System.currentTimeMillis()
             if (duration > 0L && now - lastSave > 1000L) {
-                VideoProgressStore.save(context, item.key, position, duration)
+                val savePos = position.coerceIn(0L, duration)
+                if (!(savePos <= 1000L && lastSave > 0L)) {
+                    VideoProgressStore.save(context, item.key, savePos, duration)
+                }
                 lastSave = now
             }
             delay(250)
@@ -1980,7 +1977,7 @@ private fun LocalVideoPlayer(
     val saveNow: () -> Unit = {
         val d = player.duration
         val safeDur = if (d != C.TIME_UNSET && d > 0) d else duration
-        if (safeDur > 0L) VideoProgressStore.save(context, item.key, player.currentPosition.coerceAtLeast(0L), safeDur)
+        if (safeDur > 0L) VideoProgressStore.save(context, item.key, player.currentPosition.coerceAtLeast(0L), safeDur, immediate = true)
     }
 
     BackHandler {
