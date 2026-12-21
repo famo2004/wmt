@@ -102,6 +102,22 @@ must(watch, r'GlassDropdownMenu', 'Android glass room menu')
 must(watch, r'fontFamily = VazirFamily', 'Android room bold subtitle font')
 must(watch, r'vm\.config\.mediaKind != MediaKind\.MUSIC', 'Android room lyrics hidden in music rooms')
 
+# Shared glass dialogs, typing indicator and music-room layout/resume guards.
+must('app/src/main/java/com/famo2004/hampardeh/ui/components/WmtComponents.kt', r'fun GlassAlertDialog', 'Android glass dialog wrapper')
+must('app/src/main/java/com/famo2004/hampardeh/ui/watch/WatchScreen.kt', r'BorderStroke\(1\.2\.dp, MaterialTheme\.colorScheme\.primary\)', 'Android theme-stroked typing banner')
+must('web/style.css', r'\.typing-banner \{[^}]*border:\s*1\.2px solid var\(--primary\)', 'web theme-stroked typing banner')
+must('desktop/renderer/style.css', r'\.typing-banner \{[^}]*border:\s*1\.2px solid var\(--primary\)', 'desktop theme-stroked typing banner')
+must('web/style.css', r'\.modal-box \{[^}]*border:\s*1\.4px solid', 'web glass dialog border')
+must('desktop/renderer/style.css', r'\.modal-box \{[^}]*border:\s*1\.4px solid', 'desktop glass dialog border')
+must('web/style.css', r'#screen-room\.music-room-active \.live-feed', 'web music-room live feed')
+must('desktop/renderer/style.css', r'#screen-room\.music-room-active \.live-feed', 'desktop music-room live feed')
+for rel in ['web/style.css', 'desktop/renderer/style.css']:
+    must(rel, r'orientation: landscape\)[\s\S]*?music-room-active #music-panel\.music-panel[\s\S]*?overflow-y: auto', 'music-room landscape scroll')
+for rel in ['web/app.js', 'desktop/renderer/app.js']:
+    must(rel, r"case 'state_req': if \(state\.isHost", 'rejoin state request')
+must('app/src/main/java/com/famo2004/hampardeh/ui/watch/WatchViewModel.kt', r'pendingInitialMusicUpload[\s\S]*?uploadMusicBatchAndBroadcast', 'Android upload when transferring local music to room')
+must('app/src/main/java/com/famo2004/hampardeh/ui/watch/WatchViewModel.kt', r'"state_req" -> if \(isHost\) sendStateTo\(from\)', 'Android rejoin state request')
+
 # New Google AI Studio update surfaces: subtitle delay, Smart View cast, mini-player, dedicated /m topic.
 must('app/src/main/java/com/famo2004/hampardeh/ui/video/VideoPlayerScreen.kt', r'subOffsetMs', 'Android subtitle offset')
 must('web/app.js', r'subOffset', 'web subtitle offset')
