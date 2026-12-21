@@ -965,6 +965,7 @@
         return;
       }
       const added = [];
+      const hasCurrent = state.musicTracks.length > 0 && !!state.currentTrackId;
       for (let i = 0; i < picked.length; i++) {
         const f = picked[i];
         const track = {
@@ -973,20 +974,22 @@
           uploader: state.name || 'کاربر', coverB64: f.coverB64 || ''
         };
         added.push(track);
-        musicRequest('add', i === 0 ? { tracks: [track], cur: track.id } : { tracks: [track] });
+        musicRequest('add', (!hasCurrent && i === 0) ? { tracks: [track], cur: track.id } : { tracks: [track] });
         if (status) status.textContent = 'در حال افزودن (' + (i + 1) + '/' + picked.length + '): ' + track.title;
       }
-      const first = added[0];
-      state.currentTrackId = first.id;
-      const src = { kind: 'url', trackId: first.id, url: first.url, title: first.title };
-      send({ t: 'source', source: src });
-      applySource(src);
-      try { video.currentTime = 0; } catch (_) {}
-      playVideo();
-      broadcastSync(0, true, true);
+      if (!hasCurrent) {
+        const first = added[0];
+        state.currentTrackId = first.id;
+        const src = { kind: 'url', trackId: first.id, url: first.url, title: first.title };
+        send({ t: 'source', source: src });
+        applySource(src);
+        try { video.currentTime = 0; } catch (_) {}
+        playVideo();
+        broadcastSync(0, true, true);
+      }
       updateControls();
       renderMusicPanel();
-      if (status) status.textContent = added.length + ' آهنگ آپلود شد و برای همه پخش شد!';
+      if (status) status.textContent = added.length + (hasCurrent ? ' آهنگ آپلود و به صف اضافه شد؛ پخش فعلی ادامه دارد.' : ' آهنگ آپلود شد و برای همه پخش شد!');
       toast(added.length + ' آهنگ برای همه اضافه شد');
       showModal('dialog-music', false);
     } catch (e) {
@@ -1581,10 +1584,15 @@
     updateControls();
     resetControlsTimer();
   }
+  let renameRoomEntry = null;
+  function sameRecentRoom(a, b) {
+    return a.code === b.code && !!a.isHost === !!b.isHost && !!a.bothLocal === !!b.bothLocal && !!a.music === !!b.music;
+  }
   function rememberRoom(code, isHost, bothLocal, music) {
     try {
-      let list = loadRecent().filter(r => !(r.code === code && !!r.isHost === !!isHost && !!r.bothLocal === !!bothLocal && !!r.music === !!music));
-      list.unshift({ code, isHost: !!isHost, bothLocal: !!bothLocal, music: !!music, ts: Date.now() });
+      const old = loadRecent().find(r => sameRecentRoom(r, { code, isHost: !!isHost, bothLocal: !!bothLocal, music: !!music }));
+      let list = loadRecent().filter(r => !sameRecentRoom(r, { code, isHost: !!isHost, bothLocal: !!bothLocal, music: !!music }));
+      list.unshift({ code, isHost: !!isHost, bothLocal: !!bothLocal, music: !!music, roomName: (old && old.roomName) || '', ts: Date.now() });
       list = list.slice(0, 8);
       localStorage.setItem('wmt_recent_rooms', JSON.stringify(list));
       renderRecent();
@@ -1592,6 +1600,13 @@
   }
   function loadRecent() {
     try { return JSON.parse(localStorage.getItem('wmt_recent_rooms') || '[]'); } catch (_) { return []; }
+  }
+  function openRoomRename(r) {
+    renameRoomEntry = r;
+    const inp = $('room-name-input');
+    if (inp) inp.value = r.roomName || '';
+    showModal('dialog-room-name', true);
+    if (inp) setTimeout(() => inp.focus(), 30);
   }
   function renderRecent() {
     const card = $('recent-card');
@@ -1607,10 +1622,11 @@
       info.className = 'lib-info';
       const nm = document.createElement('div');
       nm.className = 'lib-name';
-      nm.textContent = prettyCode(r.code);
+      const customName = String(r.roomName || '').trim();
+      nm.textContent = customName || prettyCode(r.code);
       const sub = document.createElement('div');
       sub.className = 'lib-size';
-      sub.textContent = (r.music ? 'اتاق موزیک · ' : (r.bothLocal ? 'هر دو فیلم را داریم · ' : '')) + (r.isHost ? 'میزبان' : 'مهمان');
+      sub.textContent = (customName ? prettyCode(r.code) + ' · ' : '') + (r.music ? 'اتاق موزیک · ' : (r.bothLocal ? 'هر دو فیلم را داریم · ' : '')) + (r.isHost ? 'میزبان' : 'مهمان');
       info.appendChild(nm); info.appendChild(sub);
       row.appendChild(info);
       const join = document.createElement('button');
@@ -1622,6 +1638,11 @@
         enterRoom(r.code, !!r.isHost, !!r.bothLocal, !!r.music);
       });
       row.appendChild(join);
+      const rename = document.createElement('button');
+      rename.className = 'btn ghost small';
+      rename.textContent = 'نام';
+      rename.addEventListener('click', (ev) => { ev.stopPropagation(); openRoomRename(r); });
+      row.appendChild(rename);
       const del = document.createElement('button');
       del.className = 'btn ghost small';
       del.textContent = 'حذف';
@@ -2791,6 +2812,18 @@
   setInterval(checkAppUpdate, 30 * 60 * 1000);
   document.addEventListener('visibilitychange', () => { if (!document.hidden) checkAppUpdate(); });
   wmt.getInfo().then(info => { $('version-label').textContent = 'v' + info.version + ' • Windows'; }).catch(() => {});
+  if ($('room-name-ok')) $('room-name-ok').addEventListener('click', () => {
+    if (renameRoomEntry) {
+      const val = String($('room-name-input').value || '').trim().slice(0, 40);
+      const list = loadRecent().map(r => sameRecentRoom(r, renameRoomEntry) ? Object.assign({}, r, { roomName: val }) : r);
+      localStorage.setItem('wmt_recent_rooms', JSON.stringify(list));
+      renderRecent();
+    }
+    showModal('dialog-room-name', false);
+    renameRoomEntry = null;
+  });
+  if ($('room-name-cancel')) $('room-name-cancel').addEventListener('click', () => { showModal('dialog-room-name', false); renameRoomEntry = null; });
+  if ($('room-name-input')) $('room-name-input').addEventListener('keydown', (e) => { if (e.key === 'Enter') $('room-name-ok').click(); });
   refreshLibrary();
   renderSupport();
   window.addEventListener('beforeunload', () => { saveVideoProgressNow(false); });

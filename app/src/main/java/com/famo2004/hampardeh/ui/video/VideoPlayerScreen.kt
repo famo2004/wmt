@@ -178,7 +178,6 @@ import com.famo2004.hampardeh.ui.components.GlassDropdownMenu
 import com.famo2004.hampardeh.ui.components.GlassIconButton
 import com.famo2004.hampardeh.ui.components.GradientButton
 import com.famo2004.hampardeh.ui.components.KeepScreenOnWhile
-import com.famo2004.hampardeh.ui.components.SubtitleDelayControl
 import com.famo2004.hampardeh.ui.components.TransferDialog
 import com.famo2004.hampardeh.ui.components.TransferTarget
 import com.famo2004.hampardeh.ui.components.wmtFieldColors
@@ -813,63 +812,55 @@ fun VideoPlayerScreen(
                                 verticalArrangement = Arrangement.spacedBy(10.dp)
                             ) {
                                 val hapticPl = LocalHapticFeedback.current
-                                val chunked = orderedPlaylists.chunked(2)
-                                Column(
+                                FlowRow(
+                                    horizontalArrangement = Arrangement.spacedBy(10.dp),
                                     verticalArrangement = Arrangement.spacedBy(10.dp),
                                     modifier = Modifier.fillMaxWidth()
                                 ) {
-                                    chunked.forEach { rowItems ->
-                                        Row(
-                                            horizontalArrangement = Arrangement.spacedBy(10.dp),
-                                            modifier = Modifier.fillMaxWidth()
-                                        ) {
-                                            rowItems.forEach { p ->
-                                                val entryMap = allEntries.associateBy { it.key }
-                                                val thumbs = p.uris.mapNotNull { entryMap[it]?.uri }.take(4)
-                                                val isDragged = dragPlaylistId == p.id
-                                                val isTarget = dragOverPlaylistId == p.id && dragPlaylistId != null && dragPlaylistId != p.id
-                                                PlaylistFolderCard(
-                                                    playlist = p,
-                                                    videoCount = p.uris.count { it in entryMap },
-                                                    fallbackThumbs = thumbs,
-                                                    modifier = Modifier
-                                                        .weight(1f)
-                                                        .graphicsLayer {
-                                                            scaleX = if (isDragged) 1.04f else 1f
-                                                            scaleY = if (isDragged) 1.04f else 1f
-                                                            alpha = if (isDragged) 0.92f else 1f
-                                                        }
-                                                        .then(
-                                                            if (isTarget) Modifier.border(2.dp, themeColor, RoundedCornerShape(22.dp))
-                                                            else Modifier
-                                                        ),
-                                                    onClick = {
-                                                        if (dragPlaylistId != null) {
-                                                            movePlaylist(dragPlaylistId!!, p.id)
-                                                            dragPlaylistId = null
-                                                            dragOverPlaylistId = null
-                                                        } else {
-                                                            activePlaylistId = p.id
-                                                            selected = emptySet()
-                                                        }
-                                                    },
-                                                    onLongClick = {
-                                                        hapticPl.performHapticFeedback(HapticFeedbackType.LongPress)
-                                                        if (dragPlaylistId == null && orderedPlaylists.size > 1) {
-                                                            dragPlaylistId = p.id
-                                                            Toast.makeText(context, R.string.watch_ok, Toast.LENGTH_SHORT).show()
-                                                        } else {
-                                                            dragPlaylistId = null
-                                                            playlistToDelete = p
-                                                        }
-                                                    }
-                                                )
+                                    orderedPlaylists.forEach { p ->
+                                        val entryMap = allEntries.associateBy { it.key }
+                                        val thumbs = p.uris.mapNotNull { entryMap[it]?.uri }.take(4)
+                                        val isDragged = dragPlaylistId == p.id
+                                        val isTarget = dragOverPlaylistId == p.id && dragPlaylistId != null && dragPlaylistId != p.id
+                                        PlaylistFolderCard(
+                                            playlist = p,
+                                            videoCount = p.uris.count { it in entryMap },
+                                            fallbackThumbs = thumbs,
+                                            modifier = Modifier
+                                                .width(cell)
+                                                .graphicsLayer {
+                                                    scaleX = if (isDragged) 1.04f else 1f
+                                                    scaleY = if (isDragged) 1.04f else 1f
+                                                    alpha = if (isDragged) 0.92f else 1f
+                                                }
+                                                .then(
+                                                    if (isTarget) Modifier.border(2.dp, themeColor, RoundedCornerShape(22.dp))
+                                                    else Modifier
+                                                ),
+                                            onClick = {
+                                                if (dragPlaylistId != null) {
+                                                    movePlaylist(dragPlaylistId!!, p.id)
+                                                    dragPlaylistId = null
+                                                    dragOverPlaylistId = null
+                                                } else {
+                                                    activePlaylistId = p.id
+                                                    selected = emptySet()
+                                                }
+                                            },
+                                            onLongClick = {
+                                                hapticPl.performHapticFeedback(HapticFeedbackType.LongPress)
+                                                if (dragPlaylistId == null && orderedPlaylists.size > 1) {
+                                                    dragPlaylistId = p.id
+                                                    Toast.makeText(context, R.string.watch_ok, Toast.LENGTH_SHORT).show()
+                                                } else {
+                                                    dragPlaylistId = null
+                                                    playlistToDelete = p
+                                                }
                                             }
-                                            if (rowItems.size == 1) {
-                                                Spacer(Modifier.weight(1f))
-                                            }
-                                        }
+                                        )
                                     }
+                                }
+                                Column(verticalArrangement = Arrangement.spacedBy(10.dp), modifier = Modifier.fillMaxWidth()) {
                                     if (dragPlaylistId != null) {
                                         Row(
                                             modifier = Modifier
@@ -2614,10 +2605,6 @@ private fun LocalSubtitleDialog(
                         }
                     }
                 }
-                SubtitleDelayControl(
-                    offsetMs = offsetMs,
-                    onOffsetChange = onSetOffsetMs
-                )
                 Text(
                     text = stringResource(R.string.subtitle_size) + "  " + sizeSp.toInt(),
                     style = MaterialTheme.typography.labelMedium,

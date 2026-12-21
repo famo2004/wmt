@@ -105,6 +105,8 @@
     homeTab: 'watch',
     pendingSeek: null,
     pendingRoomPlay: null,
+    subHelpLink: '',
+    subHelpDismissedFor: '',
     videoProgressKey: '',
     videoResumeMs: 0,
     videoResumeDone: true,
@@ -383,6 +385,27 @@
       state.extractAbort = null;
     }
   }
+  function currentRemoteVideoLink() {
+    if (isMusicRoom() || state.localCopyFile) return '';
+    const u = state.source && state.source.kind === 'url' ? String(state.source.url || '') : '';
+    return /^https?:\/\//i.test(u) ? u : '';
+  }
+  function openSubHelp(link, manual) {
+    const clean = String(link || currentRemoteVideoLink() || '').trim();
+    if (!clean) return;
+    state.subHelpLink = clean;
+    const el = $('sub-help-link');
+    if (el) el.textContent = clean;
+    showModal('dialog-sub-help', true);
+    if (!manual) state.subHelpDismissedFor = clean;
+  }
+  function maybeAutoOpenSubHelp() {
+    const link = currentRemoteVideoLink();
+    const ex = state.extractedSubs;
+    if (!link || !ex || ex.scanning || !ex.unreadable) return;
+    if (state.subHelpDismissedFor === link) return;
+    setTimeout(() => openSubHelp(link, false), 300);
+  }
   function startEmbeddedSubExtraction(file, url) {
     stopEmbeddedSubExtraction();
     state.extractedSubs = null;
@@ -448,28 +471,36 @@
     };
     Promise.resolve(runExtract()).then((res) => {
       if (state.extractAbort !== ctrl) return;
+      const remoteLink = currentRemoteVideoLink();
+      const tracks = (res && res.tracks) ? res.tracks : [];
+      const hasText = tracks.some(t => t && t.isText);
+      const unreadable = !!remoteLink && (!res || !res.cancelled && tracks.length > 0 && !hasText);
       if (res && !res.cancelled) {
         state.extractedSubs = {
           format: res.format || '',
-          tracks: res.tracks || [],
+          tracks,
           cuesByTrack: res.cuesByTrack || {},
           scanning: false,
           done: !!res.done,
           partial: !!res.partial,
           progress: 1,
-          count: res.count || 0
+          count: res.count || 0,
+          unreadable
         };
       } else {
-        state.extractedSubs = { format: '', tracks: [], cuesByTrack: {}, scanning: false, done: true, progress: 1, count: 0 };
+        state.extractedSubs = { format: '', tracks: [], cuesByTrack: {}, scanning: false, done: true, progress: 1, count: 0, unreadable: !!remoteLink };
       }
       state.extractAbort = null;
       applyActiveSubtitle();
       refreshDialog();
+      maybeAutoOpenSubHelp();
     }).catch(() => {
       if (state.extractAbort !== ctrl) return;
-      state.extractedSubs = { format: '', tracks: [], cuesByTrack: {}, scanning: false, done: true, progress: 1, count: 0 };
+      state.extractedSubs = { format: '', tracks: [], cuesByTrack: {}, scanning: false, done: true, progress: 1, count: 0, unreadable: !!currentRemoteVideoLink() };
       state.extractAbort = null;
+      applyActiveSubtitle();
       refreshDialog();
+      maybeAutoOpenSubHelp();
     });
   }
   function pickPreferredEmbeddedTrack(list) {
@@ -1504,10 +1535,15 @@
       localStorage.setItem('wmt_recent_rooms', JSON.stringify(rest));
     } catch (_) {}
   }
+  let renameRoomEntry = null;
+  function sameRecentRoom(a, b) {
+    return a.code === b.code && !!a.isHost === !!b.isHost && !!a.bothLocal === !!b.bothLocal && !!a.music === !!b.music;
+  }
   function rememberRoom(code, isHost, bothLocal, music) {
     try {
-      let list = loadRecent().filter(r => !(r.code === code && !!r.isHost === !!isHost && !!r.bothLocal === !!bothLocal && !!r.music === !!music));
-      list.unshift({ code, isHost: !!isHost, bothLocal: !!bothLocal, music: !!music, ts: Date.now() });
+      const old = loadRecent().find(r => sameRecentRoom(r, { code, isHost: !!isHost, bothLocal: !!bothLocal, music: !!music }));
+      let list = loadRecent().filter(r => !sameRecentRoom(r, { code, isHost: !!isHost, bothLocal: !!bothLocal, music: !!music }));
+      list.unshift({ code, isHost: !!isHost, bothLocal: !!bothLocal, music: !!music, roomName: (old && old.roomName) || '', ts: Date.now() });
       list = list.slice(0, 12);
       localStorage.setItem('wmt_recent_rooms', JSON.stringify(list));
       renderRecent();
@@ -1516,6 +1552,13 @@
   function loadRecent() {
     try { return JSON.parse(localStorage.getItem('wmt_recent_rooms') || '[]'); } catch (_) { return []; }
   }
+  function openRoomRename(r) {
+    renameRoomEntry = r;
+    const inp = $('room-name-input');
+    if (inp) inp.value = r.roomName || '';
+    showModal('dialog-room-name', true);
+    if (inp) setTimeout(() => inp.focus(), 30);
+  }
   function renderRecentRow(r) {
     const row = document.createElement('div');
     row.className = 'lib-row';
@@ -1523,10 +1566,11 @@
     info.className = 'lib-info';
     const nm = document.createElement('div');
     nm.className = 'lib-name';
-    nm.textContent = R.prettyCode(r.code);
+    const customName = String(r.roomName || '').trim();
+    nm.textContent = customName || R.prettyCode(r.code);
     const sub = document.createElement('div');
     sub.className = 'lib-size';
-    sub.textContent = (r.bothLocal && !r.music ? 'هر دو فیلم را داریم · ' : '') + (r.isHost ? 'میزبان' : 'مهمان');
+    sub.textContent = (customName ? R.prettyCode(r.code) + ' · ' : '') + (r.bothLocal && !r.music ? 'هر دو فیلم را داریم · ' : '') + (r.isHost ? 'میزبان' : 'مهمان');
     info.appendChild(nm); info.appendChild(sub);
     row.appendChild(info);
     const join = document.createElement('button');
@@ -1538,6 +1582,11 @@
       enterRoom(r.code, !!r.isHost, !!r.bothLocal, !!r.music);
     });
     row.appendChild(join);
+    const rename = document.createElement('button');
+    rename.className = 'btn ghost small';
+    rename.textContent = 'نام';
+    rename.addEventListener('click', (ev) => { ev.stopPropagation(); openRoomRename(r); });
+    row.appendChild(rename);
     const del = document.createElement('button');
     del.className = 'btn ghost small';
     del.textContent = 'حذف';
@@ -2325,6 +2374,7 @@
     const btn = $('btn-music-upload');
     if (btn) btn.disabled = true;
     const addedTracks = [];
+    const hasCurrent = state.musicTracks.length > 0 && !!state.currentTrackId;
     try {
       for (let i = 0; i < picked.length; i++) {
         const file = picked[i];
@@ -2353,9 +2403,9 @@
         if (replaceId) {
           musicRequest('replace', { ids: [replaceId], tracks: [track], cur: track.id });
         } else {
-          musicRequest('add', i === 0 ? { tracks: [track], cur: track.id } : { tracks: [track] });
+          musicRequest('add', (!hasCurrent && i === 0) ? { tracks: [track], cur: track.id } : { tracks: [track] });
         }
-        if (i === 0) {
+        if (!replaceId && !hasCurrent && i === 0) {
           state.currentTrackId = track.id;
           const src = { kind: 'url', trackId: track.id, url: link, title: track.title };
           send({ t: 'source', source: src });
@@ -2368,7 +2418,7 @@
         }
       }
       if (addedTracks.length) {
-        if (status) status.textContent = addedTracks.length + ' آهنگ آپلود شد و برای همه پخش شد!';
+        if (status) status.textContent = addedTracks.length + (hasCurrent && !replaceId ? ' آهنگ آپلود و به صف اضافه شد؛ پخش فعلی ادامه دارد.' : ' آهنگ آپلود شد و برای همه پخش شد!');
         toast(replaceId ? 'آهنگ جایگزین شد' : (addedTracks.length + ' آهنگ برای همه اضافه شد'));
         if ($('music-upload-file')) $('music-upload-file').value = '';
         if (!replaceId) showModal('dialog-music', false);
@@ -2437,11 +2487,15 @@
           renderSubsDialog();
         });
       });
+      const botHelpBtn = $('subs-bot-help');
+      if (botHelpBtn) botHelpBtn.classList.toggle('hidden', !(ex && ex.unreadable));
       if (noteEl) {
         if (!state.loaded) noteEl.textContent = 'اول یک فیلم یا سریال انتخاب کن.';
         else if (ex && ex.scanning) {
           const pct = Math.round((ex.progress || 0) * 100);
           noteEl.textContent = 'در حال استخراج مستقیم زیرنویس از داخل فایل...' + (pct > 0 ? (' ' + pct + '٪') : '') + (ex.count ? (' (' + ex.count + ' خط)') : '');
+        } else if (ex && ex.unreadable) {
+          noteEl.textContent = 'زیرنویس چسبیده‌ی این لینک در مرورگر قابل خواندن نیست. برای جدا کردن آن، لینک را به ربات تلگرام بفرست.';
         } else if (exTracks.length > 0) {
           noteEl.textContent = exTracks.length + ' زیرنویس متنی از داخل فایل ' + String(ex.format || '').toUpperCase() + ' استخراج شد و خودکار نمایش داده می‌شود.' + (ex.partial ? ' (بخشی از لینک خوانده شد)' : '');
         } else if (embedded.length > 0) {
@@ -2772,6 +2826,23 @@
   if ($('music-play')) $('music-play').addEventListener('click', toggleMusicPlay);
   if ($('music-repeat')) $('music-repeat').addEventListener('click', cycleMusicRepeat);
   $('subs-close').addEventListener('click', () => showModal('dialog-subs', false));
+  if ($('subs-bot-help')) $('subs-bot-help').addEventListener('click', () => openSubHelp(currentRemoteVideoLink(), true));
+  if ($('sub-help-close')) $('sub-help-close').addEventListener('click', () => {
+    if (state.subHelpLink) state.subHelpDismissedFor = state.subHelpLink;
+    showModal('dialog-sub-help', false);
+  });
+  if ($('sub-help-copy')) $('sub-help-copy').addEventListener('click', () => {
+    const link = state.subHelpLink || currentRemoteVideoLink();
+    if (!link) return;
+    if (navigator.clipboard && navigator.clipboard.writeText) navigator.clipboard.writeText(link).then(() => toast('لینک کپی شد')).catch(() => toast(link));
+    else toast(link);
+  });
+  if ($('sub-help-telegram')) $('sub-help-telegram').addEventListener('click', () => {
+    const link = state.subHelpLink || currentRemoteVideoLink();
+    if (!link) return;
+    const msg = 'جدا کردن زیرنویس\n' + link;
+    window.open('https://t.me/faamo_bot?text=' + encodeURIComponent(msg), '_blank', 'noopener');
+  });
   $('subs-file').addEventListener('change', async (e) => {
     const f = e.target.files && e.target.files[0];
     if (!f) return;
@@ -2979,6 +3050,19 @@
     if (state.drawerTab === 'chat') openDrawer('people'); else openDrawer('chat');
   });
   $('btn-tg-support').addEventListener('click', () => window.open('https://t.me/faamo_bot', '_blank', 'noopener'));
+  if ($('room-name-ok')) $('room-name-ok').addEventListener('click', () => {
+    if (renameRoomEntry) {
+      const val = String($('room-name-input').value || '').trim().slice(0, 40);
+      const list = loadRecent().map(r => sameRecentRoom(r, renameRoomEntry) ? Object.assign({}, r, { roomName: val }) : r);
+      localStorage.setItem('wmt_recent_rooms', JSON.stringify(list));
+      renderRecent();
+    }
+    showModal('dialog-room-name', false);
+    renameRoomEntry = null;
+  });
+  if ($('room-name-cancel')) $('room-name-cancel').addEventListener('click', () => { showModal('dialog-room-name', false); renameRoomEntry = null; });
+  if ($('room-name-input')) $('room-name-input').addEventListener('keydown', (e) => { if (e.key === 'Enter') $('room-name-ok').click(); });
+
 
   // AI film picker (offline recommender + local DeepSeek-like chat)
   const aiMy = new Set(JSON.parse(localStorage.getItem('wmt_ai_my') || '[]'));

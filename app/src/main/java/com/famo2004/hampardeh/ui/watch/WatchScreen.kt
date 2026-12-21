@@ -221,7 +221,6 @@ import com.famo2004.hampardeh.ui.components.GlassDropdownMenu
 import com.famo2004.hampardeh.ui.components.GradientButton
 import com.famo2004.hampardeh.ui.components.KeepScreenOnWhile
 import com.famo2004.hampardeh.ui.components.IconBadge
-import com.famo2004.hampardeh.ui.components.SubtitleDelayControl
 import com.famo2004.hampardeh.ui.components.wmtFieldColors
 import com.famo2004.hampardeh.ui.theme.brandGradient
 import com.famo2004.hampardeh.ui.theme.glassBorderColor
@@ -298,6 +297,14 @@ fun WatchScreen(vm: WatchViewModel, onMinimize: () -> Unit = {}, onLeave: () -> 
     val ui by vm.ui.collectAsStateWithLifecycle()
     var inPip by remember { mutableStateOf(false) }
     val playingForPip = androidx.compose.runtime.rememberUpdatedState(ui.isPlaying)
+    val enterPipNow: () -> Boolean = {
+        val mainAct = activity as? com.famo2004.hampardeh.MainActivity
+        if (mainAct == null) false else runCatching {
+            val params = buildPipParams(context, playingForPip.value)
+            mainAct.setPictureInPictureParams(params)
+            mainAct.enterPictureInPictureMode(params)
+        }.isSuccess
+    }
     DisposableEffect(activity) {
         val mainAct = activity as? com.famo2004.hampardeh.MainActivity
         if (mainAct != null) {
@@ -305,7 +312,7 @@ fun WatchScreen(vm: WatchViewModel, onMinimize: () -> Unit = {}, onLeave: () -> 
             mainAct.onPipTogglePlay = { vm.togglePlay() }
             mainAct.onPipSkip = { delta -> vm.skipBy(delta) }
             mainAct.onUserLeave = {
-                if (vm.config.mediaKind == MediaKind.MUSIC) false else runCatching {
+                runCatching {
                     val params = buildPipParams(context, playingForPip.value)
                     mainAct.setPictureInPictureParams(params)
                     mainAct.enterPictureInPictureMode(params)
@@ -323,7 +330,7 @@ fun WatchScreen(vm: WatchViewModel, onMinimize: () -> Unit = {}, onLeave: () -> 
     }
     LaunchedEffect(ui.isPlaying, ui.hasSource, activity, vm.config.mediaKind) {
         val mainAct = activity as? com.famo2004.hampardeh.MainActivity ?: return@LaunchedEffect
-        if (ui.hasSource && vm.config.mediaKind != MediaKind.MUSIC) {
+        if (ui.hasSource || ui.musicTracks.isNotEmpty()) {
             runCatching { mainAct.setPictureInPictureParams(buildPipParams(context, ui.isPlaying)) }
         } else {
             mainAct.disablePipAutoEnter()
@@ -640,7 +647,7 @@ fun WatchScreen(vm: WatchViewModel, onMinimize: () -> Unit = {}, onLeave: () -> 
         targetValue = if (controlsVisible) 132.dp else 18.dp,
         label = "portraitRailBottom"
     )
-    val portraitMusicRailBottom = 156.dp
+    val portraitMusicRailBottom = 190.dp
     Box(
         Modifier
             .fillMaxSize()
@@ -679,9 +686,12 @@ fun WatchScreen(vm: WatchViewModel, onMinimize: () -> Unit = {}, onLeave: () -> 
                 onOpenPeople = { showPeople = true },
                 onCopyCode = copyCode,
                 onOpenMenu = { moreExpanded = true },
-                onMinimize = onMinimize,
+                onMinimize = { if (!enterPipNow()) onMinimize() },
                 onLeave = onLeave,
                 onCloseRoom = vm::closeRoomForAll,
+                onDeleteMusic = { vm.removeMusicTrack(it) },
+                orientationLocked = orientationLocked,
+                onToggleOrientationLock = toggleOrientationLock,
                 isHost = vm.isHost,
                 modifier = Modifier.fillMaxSize()
             )
@@ -881,7 +891,7 @@ fun WatchScreen(vm: WatchViewModel, onMinimize: () -> Unit = {}, onLeave: () -> 
                 onShareScreen = startScreenShare,
                 onStopShare = stopScreenShare,
                 onRetryConnection = vm::retryConnection,
-                onMinimize = onMinimize,
+                onMinimize = { if (isMusic) { if (!enterPipNow()) onMinimize() } else onMinimize() },
                 onCloseRoom = vm::closeRoomForAll,
                 onLeave = onLeave
             )
@@ -948,21 +958,30 @@ fun WatchScreen(vm: WatchViewModel, onMinimize: () -> Unit = {}, onLeave: () -> 
                         onWord = { text -> vm.sendTextReaction(text) },
                         modifier = Modifier.align(Alignment.BottomEnd).padding(end = 10.dp, bottom = portraitRailBottom)
                     )
-                } else {
-                    com.famo2004.hampardeh.ui.components.GlassIconButton(
-                        icon = Icons.Rounded.ChatBubbleOutline,
-                        contentDescription = stringResource(R.string.drawer_chat),
-                        onClick = openComposer,
-                        size = 44.dp,
-                        corner = 14.dp,
-                        modifier = Modifier.align(Alignment.BottomEnd).padding(end = 14.dp, bottom = portraitMusicRailBottom)
+                    EmojiRail(
+                        vertical = false,
+                        onEmoji = { key -> vm.sendReaction(key) },
+                        modifier = Modifier.align(Alignment.BottomStart).padding(start = 10.dp, bottom = portraitRailBottom)
                     )
+                } else {
+                    Row(
+                        modifier = Modifier
+                            .align(Alignment.BottomCenter)
+                            .fillMaxWidth()
+                            .padding(start = 10.dp, end = 14.dp, bottom = portraitMusicRailBottom),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.SpaceBetween
+                    ) {
+                        EmojiRail(vertical = false, onEmoji = { key -> vm.sendReaction(key) }, modifier = Modifier)
+                        com.famo2004.hampardeh.ui.components.GlassIconButton(
+                            icon = Icons.Rounded.ChatBubbleOutline,
+                            contentDescription = stringResource(R.string.drawer_chat),
+                            onClick = openComposer,
+                            size = 38.dp,
+                            corner = 13.dp
+                        )
+                    }
                 }
-                EmojiRail(
-                    vertical = false,
-                    onEmoji = { key -> vm.sendReaction(key) },
-                    modifier = Modifier.align(Alignment.BottomStart).padding(start = 10.dp, bottom = if (isMusic) portraitMusicRailBottom else portraitRailBottom)
-                )
             }
         }
 
@@ -1208,6 +1227,9 @@ private fun MusicStage(
     onMinimize: () -> Unit,
     onLeave: () -> Unit,
     onCloseRoom: () -> Unit,
+    onDeleteMusic: (String) -> Unit,
+    orientationLocked: Boolean,
+    onToggleOrientationLock: () -> Unit,
     isHost: Boolean,
     modifier: Modifier = Modifier
 ) {
@@ -1330,6 +1352,7 @@ private fun MusicStage(
                         },
                         onAddMusic = onAddMusic,
                         onPickCopy = { if (trackItem != null) onPickCopy(trackItem) },
+                        onDelete = { if (trackItem != null) onDeleteMusic(trackItem.id) },
                         modifier = Modifier
                             .size(width = cardW, height = cardH)
                             .offset(x = shiftX)
@@ -1458,17 +1481,25 @@ private fun MusicStage(
                         }
                     }
 
-                    IconButton(onClick = onCopyCode, modifier = Modifier.size(32.dp)) {
-                        Icon(Icons.Rounded.ContentCopy, contentDescription = stringResource(R.string.watch_copy), tint = Color.White, modifier = Modifier.size(18.dp))
+                    IconButton(onClick = onCopyCode, modifier = Modifier.size(28.dp)) {
+                        Icon(Icons.Rounded.ContentCopy, contentDescription = stringResource(R.string.watch_copy), tint = Color.White, modifier = Modifier.size(17.dp))
                     }
-                    IconButton(onClick = onAddMusic, modifier = Modifier.size(32.dp)) {
-                        Icon(Icons.Rounded.Add, contentDescription = stringResource(R.string.music_room_add_hint), tint = Color.White, modifier = Modifier.size(20.dp))
+                    IconButton(onClick = onAddMusic, modifier = Modifier.size(28.dp)) {
+                        Icon(Icons.Rounded.Add, contentDescription = stringResource(R.string.music_room_add_hint), tint = Color.White, modifier = Modifier.size(18.dp))
                     }
-                    IconButton(onClick = onOpenPeople, modifier = Modifier.size(32.dp)) {
-                        Icon(Icons.Rounded.People, contentDescription = stringResource(R.string.watch_people_label), tint = Color.White, modifier = Modifier.size(18.dp))
+                    IconButton(onClick = onOpenPeople, modifier = Modifier.size(28.dp)) {
+                        Icon(Icons.Rounded.People, contentDescription = stringResource(R.string.watch_people_label), tint = Color.White, modifier = Modifier.size(17.dp))
                     }
-                    IconButton(onClick = onMinimize, modifier = Modifier.size(32.dp)) {
-                        Icon(Icons.Rounded.PictureInPictureAlt, contentDescription = stringResource(R.string.pip_player), tint = Color.White, modifier = Modifier.size(18.dp))
+                    IconButton(onClick = onToggleOrientationLock, modifier = Modifier.size(28.dp)) {
+                        Icon(
+                            imageVector = if (orientationLocked) Icons.Rounded.LockOpen else Icons.Rounded.Lock,
+                            contentDescription = stringResource(if (orientationLocked) R.string.orientation_unlock else R.string.orientation_lock),
+                            tint = Color.White,
+                            modifier = Modifier.size(17.dp)
+                        )
+                    }
+                    IconButton(onClick = onMinimize, modifier = Modifier.size(28.dp)) {
+                        Icon(Icons.Rounded.PictureInPictureAlt, contentDescription = stringResource(R.string.pip_player), tint = Color.White, modifier = Modifier.size(17.dp))
                     }
                 }
             }
@@ -1511,6 +1542,7 @@ private fun MusicCoverflowCard(
     onClick: () -> Unit,
     onAddMusic: () -> Unit,
     onPickCopy: () -> Unit,
+    onDelete: () -> Unit,
     modifier: Modifier = Modifier
 ) {
     val shape = RoundedCornerShape(22.dp)
@@ -1587,6 +1619,22 @@ private fun MusicCoverflowCard(
                             )
                         }
                     }
+                }
+            }
+
+            if (track != null) {
+                Box(
+                    modifier = Modifier
+                        .align(Alignment.TopStart)
+                        .padding(10.dp)
+                        .size(30.dp)
+                        .clip(CircleShape)
+                        .background(Color.Black.copy(alpha = 0.48f))
+                        .border(1.dp, MaterialTheme.colorScheme.error.copy(alpha = 0.85f), CircleShape)
+                        .clickable(onClick = onDelete),
+                    contentAlignment = Alignment.Center
+                ) {
+                    Icon(Icons.Rounded.DeleteOutline, contentDescription = stringResource(R.string.delete_action), tint = MaterialTheme.colorScheme.error, modifier = Modifier.size(17.dp))
                 }
             }
 
@@ -3500,10 +3548,6 @@ private fun SubtitleDialog(
                     text = stringResource(R.string.subtitle_add_help),
                     style = MaterialTheme.typography.labelSmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant
-                )
-                SubtitleDelayControl(
-                    offsetMs = ui.subtitleOffsetMs,
-                    onOffsetChange = onSetOffsetMs
                 )
                 HorizontalDivider()
                 Text(

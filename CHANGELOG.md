@@ -1,5 +1,15 @@
 # Changelog
 
+## [Unreleased] - 2026-12-21 (Room names, transfer flow, gallery grids and subtitle safety)
+- Android subtitle settings crash mitigation: removed the new delay-control composable from both room and local-player subtitle dialogs (restoring the previously stable dialog content).
+- Transfer from Android local music library now uses the room upload path for the already-selected audio, uploads it to the server as a shared URL track, preserves all previous queue tracks, and starts it only when the room has no current track. New uploads in an active room no longer interrupt the current playing track on Android/Web/Windows.
+- Transfer dialog now lists recent rooms by media type with their custom names, and selecting the active minimized room uploads directly into it without recreating the room.
+- Custom room names (`roomName`) added to recent rooms on Android, Web and Windows with edit UI; recent lists show name + code.
+- Android music room: delete button on every coverflow card; rotation lock button in the music control bar; music room now enters system Picture-in-Picture when leaving the app or pressing PiP; portrait chat icon aligned with the emoji row.
+- Music albums/artists now use a two-column gallery grid on Android; video playlists use the same two-column FlowRow placement as local folders.
+- Web: unreadable attached subtitles on a linked video open a glass panel with instructions and a Telegram button that opens `@faamo_bot` with the extraction request and link; subtitle file/extracted display fallback retained.
+- Web/Windows: transparent typing pill with theme-colored stroke, glass dialogs, visible music-room live feed/reactions, portrait rail raise, landscape music scrolling.
+
 ## [Unreleased] - 2026-12-21 (Web/Windows room polish, glass dialogs and music transfer fixes)
 - Web music room: emoji/message rail moved above the timeline in portrait, landscape music panel is scrollable (including queue/add controls), live fading chat/reaction feed now sits above the panel (z-index fix), and emoji clicks are visible/sent again.
 - All popup dialogs/modals now use glassmorphism with a visible theme-colored stroke: Android `GlassAlertDialog` wrapper applied to every dialog; Web/Windows `.modal-box`, `.panel`, `#music-sheet` updated with theme-gradient glass and border.

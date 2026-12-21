@@ -35,7 +35,12 @@ WMT ships three clients (Android, Web PWA, Windows Electron). Shared rules live 
 | Typing indicator | Transparent glass pill with theme-colored stroke | Transparent glass pill with `--primary` stroke | Same as Web |
 | Rejoin / late-join music sync | `state_req` asks host for queue + source + position; host restores current playing track | Same (`state_req` + `applyRoomPlayback`) | Same |
 | Local music transfer to room | Android uploads selected local audio to server as a shared URL track (previous queue preserved) | Upload dialog adds shared server URLs | Same with desktop upload |
-| Music-room layout | Portrait rails raised; live feed visible | Portrait rails above controls, landscape scroll, visible live feed/reactions | Mirrored Web layout |
+| Music-room layout | Portrait rails raised; live feed visible; chat aligned with emoji row; rotation lock + PiP outside app | Portrait rails above controls, landscape scroll, visible live feed/reactions | Mirrored Web layout |
+| Room names + recent picker | Local custom room name (`roomName`) editable in recent rooms; transfer dialog lists recent rooms by media type | Recent rooms show/edit custom room name | Recent rooms show/edit custom room name |
+| Local gallery grids | Music albums/artists two per row; video playlists use same 2-column FlowRow gallery placement as local folders | N/A (no local gallery) | N/A |
+| Upload behavior | New uploaded tracks are added without interrupting current playback; transfer button uses same upload path for the preselected file | Same (`hasCurrent` guard) | Same (`hasCurrent` guard) |
+| Room music card delete | Delete button on every coverflow card | Queue row delete buttons | Queue row delete buttons |
+| Web attached-subtitle fallback | N/A (not a web setting) | Auto panel when linked video subtitles are unreadable; button sends link to `faamo_bot` for subtitle extraction | N/A |
 | Auto-login without approval screens | Yes | Host auto-admits via `join_ok` | Host auto-admits via `join_ok` |
 | Screen sharing | Preserved (`ScreenShareService.kt`) | Player share flow preserved | Player share flow preserved |
 | Smart View / TV cast | `SmartViewCast.kt` (Presentation display + TV browser link with subtitles) | N/A | N/A |

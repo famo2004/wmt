@@ -5,6 +5,7 @@ import android.app.Application
 import android.content.Context
 import android.content.Intent
 import android.content.pm.PackageManager
+import android.net.Uri
 import android.content.res.Configuration
 import android.os.Build
 import androidx.activity.ComponentActivity
@@ -31,6 +32,7 @@ import com.famo2004.hampardeh.ui.home.HomeScreen
 import com.famo2004.hampardeh.ui.support.SupportScreen
 import com.famo2004.hampardeh.ui.theme.AppTheme
 import com.famo2004.hampardeh.ui.theme.normalizeThemeId
+import com.famo2004.hampardeh.ui.watch.MediaKind
 import com.famo2004.hampardeh.ui.watch.WatchConfig
 import com.famo2004.hampardeh.ui.watch.WatchScreen
 import com.famo2004.hampardeh.ui.watch.WatchViewModel
@@ -129,7 +131,16 @@ fun AppRoot() {
             prefs.edit().putInt("last_tab", 2).putString("last_screen", "tabs").apply()
         }
     }
-    val openWatch: (WatchConfig) -> Unit = { cfg ->
+    val openWatch: (WatchConfig) -> Unit = openWatch@{ cfg ->
+        val active = roomVm
+        if (active != null && cfg.mediaKind == MediaKind.MUSIC && !cfg.localCopyUri.isNullOrBlank() &&
+            cfg.roomCode.isNotBlank() && active.config.roomCode == cfg.roomCode) {
+            roomMinimized = false
+            runCatching {
+                active.transferLocalMusic(Uri.parse(cfg.localCopyUri), cfg.localCopyName?.takeIf { it.isNotBlank() } ?: "music.mp3")
+            }
+            return@openWatch
+        }
         val created = runCatching { WatchViewModel(app, cfg) }.getOrNull()
         if (created != null) {
             roomMinimized = false

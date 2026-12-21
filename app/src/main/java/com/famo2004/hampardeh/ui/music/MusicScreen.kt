@@ -38,6 +38,7 @@ import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.gestures.detectVerticalDragGestures
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
@@ -1154,34 +1155,18 @@ fun MusicScreen(
                                 onShare = { shareTrack(it) },
                                 onDetails = { detailsTrack = it }
                             )
-                            MusicSection.ALBUMS -> LazyColumn(
-                                contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 4.dp, bottom = listBottomPad),
-                                verticalArrangement = Arrangement.spacedBy(10.dp)
-                            ) {
-                                items(albumGroups, key = { it.first }) { (album, tracks) ->
-                                    GroupRowCard(
-                                        title = album,
-                                        subtitle = stringResource(R.string.music_songs_count, tracks.size),
-                                        sampleTrack = tracks.firstOrNull(),
-                                        fallbackIcon = Icons.Rounded.Album,
-                                        onClick = { openedAlbumName = album }
-                                    )
-                                }
-                            }
-                            MusicSection.ARTISTS -> LazyColumn(
-                                contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 4.dp, bottom = listBottomPad),
-                                verticalArrangement = Arrangement.spacedBy(10.dp)
-                            ) {
-                                items(artistGroups, key = { it.first }) { (artist, tracks) ->
-                                    GroupRowCard(
-                                        title = artist,
-                                        subtitle = stringResource(R.string.music_songs_count, tracks.size),
-                                        sampleTrack = tracks.firstOrNull(),
-                                        fallbackIcon = Icons.Rounded.Person,
-                                        onClick = { openedArtistName = artist }
-                                    )
-                                }
-                            }
+                            MusicSection.ALBUMS -> MusicGroupGrid(
+                                groups = albumGroups,
+                                fallbackIcon = Icons.Rounded.Album,
+                                bottomPad = listBottomPad,
+                                onOpen = { openedAlbumName = it }
+                            )
+                            MusicSection.ARTISTS -> MusicGroupGrid(
+                                groups = artistGroups,
+                                fallbackIcon = Icons.Rounded.Person,
+                                bottomPad = listBottomPad,
+                                onOpen = { openedArtistName = it }
+                            )
                             }
                         }
                     }
@@ -1677,35 +1662,75 @@ private fun PlaylistRowCard(
 }
 
 @Composable
+private fun MusicGroupGrid(
+    groups: List<Pair<String, List<MusicTrackView>>>,
+    fallbackIcon: ImageVector,
+    bottomPad: Dp,
+    onOpen: (String) -> Unit
+) {
+    BoxWithConstraints(Modifier.fillMaxWidth().fillMaxHeight()) {
+        val cell = (maxWidth - 10.dp) / 2
+        Column(
+            modifier = Modifier.fillMaxWidth().verticalScroll(rememberScrollState()),
+            verticalArrangement = Arrangement.spacedBy(10.dp)
+        ) {
+            if (groups.isEmpty()) {
+                Box(Modifier.fillMaxWidth().padding(top = 24.dp), contentAlignment = Alignment.Center) {
+                    Text(stringResource(R.string.device_media_empty), color = Color.White.copy(alpha = 0.78f))
+                }
+            } else {
+                groups.chunked(2).forEach { rowItems ->
+                    Row(horizontalArrangement = Arrangement.spacedBy(10.dp), modifier = Modifier.fillMaxWidth()) {
+                        rowItems.forEach { (title, tracks) ->
+                            GroupRowCard(
+                                title = title,
+                                subtitle = stringResource(R.string.music_songs_count, tracks.size),
+                                sampleTrack = tracks.firstOrNull(),
+                                fallbackIcon = fallbackIcon,
+                                onClick = { onOpen(title) },
+                                modifier = Modifier.width(cell)
+                            )
+                        }
+                        if (rowItems.size == 1) Spacer(Modifier.width(cell))
+                    }
+                }
+            }
+            Spacer(Modifier.height(bottomPad))
+        }
+    }
+}
+
+@Composable
 private fun GroupRowCard(
     title: String,
     subtitle: String,
     sampleTrack: MusicTrackView?,
     fallbackIcon: ImageVector,
-    onClick: () -> Unit
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier
 ) {
     val shape = RoundedCornerShape(20.dp)
     Surface(
-        modifier = Modifier.fillMaxWidth().clip(shape).clickable(onClick = onClick),
+        modifier = modifier.clip(shape).clickable(onClick = onClick),
         shape = shape,
         color = glassFillColor(0.14f),
         border = BorderStroke(1.1.dp, glassBorderColor(0.80f))
     ) {
         Row(
-            modifier = Modifier.fillMaxWidth().padding(10.dp),
+            modifier = Modifier.fillMaxWidth().padding(8.dp),
             verticalAlignment = Alignment.CenterVertically
         ) {
             if (sampleTrack != null) {
-                TrackCoverImage(sampleTrack, size = 50.dp, corner = 13.dp, fallbackIcon = fallbackIcon)
+                TrackCoverImage(sampleTrack, size = 42.dp, corner = 12.dp, fallbackIcon = fallbackIcon)
             } else {
                 Box(
-                    modifier = Modifier.size(50.dp).clip(RoundedCornerShape(13.dp)).background(Color.White.copy(alpha = 0.12f)),
+                    modifier = Modifier.size(42.dp).clip(RoundedCornerShape(12.dp)).background(Color.White.copy(alpha = 0.12f)),
                     contentAlignment = Alignment.Center
                 ) {
-                    Icon(fallbackIcon, contentDescription = null, tint = Color.White)
+                    Icon(fallbackIcon, contentDescription = null, tint = Color.White, modifier = Modifier.size(20.dp))
                 }
             }
-            Spacer(Modifier.width(12.dp))
+            Spacer(Modifier.width(8.dp))
             Column(Modifier.weight(1f)) {
                 Text(title, color = Color.White, style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis)
                 Text(subtitle, color = Color.White.copy(alpha = 0.78f), style = MaterialTheme.typography.labelSmall)

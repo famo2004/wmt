@@ -136,6 +136,8 @@ fun HomeScreen(
     var showTheme by remember { mutableStateOf(false) }
     var showJoinMusic by remember { mutableStateOf(false) }
     var recent by remember { mutableStateOf(RoomHistory.load(context)) }
+    var renameRoom by remember { mutableStateOf<RecentRoom?>(null) }
+    var renameRoomDraft by remember { mutableStateOf("") }
     val currentVersion = remember(context) { UpdateChecker.currentVersion(context) }
     var updateInfo by remember { mutableStateOf<UpdateInfo?>(null) }
     var checkingUpdate by remember { mutableStateOf(false) }
@@ -465,6 +467,10 @@ fun HomeScreen(
                                         Toast.makeText(context, R.string.room_code_closed, Toast.LENGTH_LONG).show()
                                     } else if (hasName()) openWatch(r.toConfig(name.trim()))
                                 },
+                                onRename = {
+                                    renameRoom = r
+                                    renameRoomDraft = r.roomName
+                                },
                                 onDelete = {
                                     RoomHistory.remove(context, r)
                                     recent = RoomHistory.load(context)
@@ -476,6 +482,33 @@ fun HomeScreen(
                 Spacer(Modifier.height(4.dp))
             }
         }
+    }
+
+    renameRoom?.let { target ->
+        GlassAlertDialog(
+            onDismissRequest = { renameRoom = null },
+            title = { Text(stringResource(R.string.rename), color = Color.White, fontWeight = FontWeight.Bold) },
+            text = {
+                OutlinedTextField(
+                    value = renameRoomDraft,
+                    onValueChange = { renameRoomDraft = it.take(40) },
+                    singleLine = true,
+                    placeholder = { Text(stringResource(R.string.rename_hint)) },
+                    colors = wmtFieldColors(),
+                    modifier = Modifier.fillMaxWidth()
+                )
+            },
+            confirmButton = {
+                TextButton(onClick = {
+                    if (renameRoomDraft.isNotBlank()) RoomHistory.setRoomName(context, target, renameRoomDraft)
+                    renameRoom = null
+                    recent = RoomHistory.load(context)
+                }) { Text(stringResource(R.string.watch_ok), color = MaterialTheme.colorScheme.primary, fontWeight = FontWeight.Bold) }
+            },
+            dismissButton = {
+                TextButton(onClick = { renameRoom = null }) { Text(stringResource(R.string.watch_cancel), color = Color.White) }
+            }
+        )
     }
 
     if (showLangDialog) {
@@ -693,7 +726,7 @@ private fun SettingsDialog(
 }
 
 @Composable
-private fun RecentRoomRow(room: RecentRoom, onRejoin: () -> Unit, onDelete: () -> Unit) {
+private fun RecentRoomRow(room: RecentRoom, onRejoin: () -> Unit, onRename: () -> Unit, onDelete: () -> Unit) {
     val modeKey = when (room.mode) {
         WatchMode.ONLINE_HOST.name -> R.string.recent_mode_online_host
         WatchMode.ONLINE_GUEST.name -> R.string.recent_mode_online_guest
@@ -711,14 +744,15 @@ private fun RecentRoomRow(room: RecentRoom, onRejoin: () -> Unit, onDelete: () -
     ) {
         Column(Modifier.weight(1f)) {
             Text(
-                text = if (room.code.isNotBlank()) RoomCodes.pretty(room.code) else room.title(),
+                text = if (room.roomName.isNotBlank()) room.roomName else if (room.code.isNotBlank()) RoomCodes.pretty(room.code) else room.title(),
                 style = MaterialTheme.typography.titleSmall,
                 fontWeight = FontWeight.Bold,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis
             )
             Text(
-                text = stringResource(modeKey) + if (room.bothLocal) " · " + stringResource(R.string.home_both_title) else "",
+                text = (if (room.roomName.isNotBlank() && room.code.isNotBlank()) RoomCodes.pretty(room.code) + " · " else "") +
+                    stringResource(modeKey) + if (room.bothLocal) " · " + stringResource(R.string.home_both_title) else "",
                 style = MaterialTheme.typography.labelSmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                 maxLines = 1,
@@ -740,6 +774,9 @@ private fun RecentRoomRow(room: RecentRoom, onRejoin: () -> Unit, onDelete: () -
                 fontWeight = FontWeight.Bold,
                 maxLines = 1
             )
+        }
+        IconButton(onClick = onRename) {
+            Icon(Icons.Rounded.Edit, contentDescription = stringResource(R.string.rename), tint = Color.White)
         }
         IconButton(onClick = onDelete) {
             Icon(Icons.Rounded.DeleteOutline, contentDescription = stringResource(R.string.recent_remove), tint = MaterialTheme.colorScheme.error)

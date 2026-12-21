@@ -17,12 +17,16 @@ data class RecentRoom(
     val localCopyName: String? = null,
     val bothLocal: Boolean = false,
     val name: String = "",
+    val roomName: String = "",
     val lastUsed: Long = 0L,
     val mediaKind: String = "VIDEO"
 ) {
-    fun title(): String = when (mode) {
-        WatchMode.ONLINE_HOST.name, WatchMode.ONLINE_GUEST.name -> code
-        else -> if (hostIp.isNotBlank()) "$hostIp:$hostPort" else code.ifBlank { "LAN" }
+    fun title(): String {
+        if (roomName.isNotBlank()) return roomName
+        return when (mode) {
+            WatchMode.ONLINE_HOST.name, WatchMode.ONLINE_GUEST.name -> code
+            else -> if (hostIp.isNotBlank()) "$hostIp:$hostPort" else code.ifBlank { "LAN" }
+        }
     }
 
     fun toConfig(displayName: String): WatchConfig {
@@ -101,6 +105,7 @@ object RoomHistory {
                         localCopyName = o.optString("localCopyName").takeIf { it.isNotBlank() && it != "null" },
                         bothLocal = o.optBoolean("bothLocal", false),
                         name = o.optString("name"),
+                        roomName = o.optString("roomName"),
                         lastUsed = o.optLong("lastUsed", 0L),
                         mediaKind = o.optString("mediaKind", "VIDEO").ifBlank { "VIDEO" }
                     )
@@ -112,8 +117,17 @@ object RoomHistory {
         }
     }
 
+    private fun sameRoom(a: RecentRoom, b: RecentRoom): Boolean =
+        a.code == b.code && a.mode == b.mode && a.hostIp == b.hostIp && a.bothLocal == b.bothLocal &&
+            a.mediaKind == b.mediaKind
+
     fun remember(context: Context, cfg: WatchConfig) {
         val list = load(context).toMutableList()
+        val probe = RecentRoom(
+            code = cfg.roomCode, mode = cfg.mode.name, hostIp = cfg.hostIp, hostPort = cfg.hostPort,
+            bothLocal = cfg.bothLocal, mediaKind = cfg.mediaKind.name
+        )
+        val oldName = list.firstOrNull { sameRoom(it, probe) }?.roomName.orEmpty()
         val entry = RecentRoom(
             code = cfg.roomCode,
             mode = cfg.mode.name,
@@ -123,21 +137,24 @@ object RoomHistory {
             localCopyName = cfg.localCopyName,
             bothLocal = cfg.bothLocal,
             name = cfg.displayName,
+            roomName = oldName,
             lastUsed = System.currentTimeMillis(),
             mediaKind = cfg.mediaKind.name
         )
-        list.removeAll {
-            it.code == entry.code && it.mode == entry.mode && it.hostIp == entry.hostIp && it.bothLocal == entry.bothLocal
-        }
+        list.removeAll { sameRoom(it, entry) }
         list.add(0, entry)
         while (list.size > MAX) list.removeAt(list.size - 1)
         save(context, list)
     }
 
+    fun setRoomName(context: Context, entry: RecentRoom, roomName: String) {
+        val clean = roomName.trim().take(40)
+        val list = load(context).map { if (sameRoom(it, entry)) it.copy(roomName = clean) else it }
+        save(context, list)
+    }
+
     fun remove(context: Context, entry: RecentRoom) {
-        val list = load(context).filterNot {
-            it.code == entry.code && it.mode == entry.mode && it.hostIp == entry.hostIp && it.bothLocal == entry.bothLocal
-        }
+        val list = load(context).filterNot { sameRoom(it, entry) }
         save(context, list)
     }
 
@@ -154,6 +171,7 @@ object RoomHistory {
                     .put("localCopyName", r.localCopyName ?: JSONObject.NULL)
                     .put("bothLocal", r.bothLocal)
                     .put("name", r.name)
+                    .put("roomName", r.roomName)
                     .put("lastUsed", r.lastUsed)
                     .put("mediaKind", r.mediaKind)
             )

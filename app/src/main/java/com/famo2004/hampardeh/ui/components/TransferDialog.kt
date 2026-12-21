@@ -2,10 +2,17 @@ package com.famo2004.hampardeh.ui.components
 
 import android.content.Context
 import androidx.compose.foundation.BorderStroke
+import androidx.compose.ui.Alignment
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.border
+import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.MaterialTheme
@@ -23,8 +30,11 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.famo2004.hampardeh.R
+import com.famo2004.hampardeh.data.RecentRoom
+import com.famo2004.hampardeh.data.RoomHistory
 import com.famo2004.hampardeh.net.RoomCodes
 import com.famo2004.hampardeh.ui.watch.MediaKind
 import com.famo2004.hampardeh.ui.watch.WatchConfig
@@ -42,13 +52,64 @@ fun TransferDialog(target: TransferTarget, onOpenWatch: (WatchConfig) -> Unit, o
     var code by remember { mutableStateOf("") }
     var error by remember { mutableStateOf(false) }
     fun displayName() = savedName.trim().ifBlank { fallbackName }
+    val recentRooms = remember(target.kind, context) {
+        RoomHistory.load(context).filter { it.mediaKind == target.kind.name }.take(6)
+    }
+    fun openRoom(room: RecentRoom) {
+        val base = room.toConfig(displayName())
+        val cfg = base.copy(
+            localCopyUri = target.uri,
+            localCopyName = target.name,
+            bothLocal = target.kind != MediaKind.MUSIC
+        )
+        onDismiss()
+        onOpenWatch(cfg)
+    }
     GlassAlertDialog(
         onDismissRequest = onDismiss,
         containerColor = MaterialTheme.colorScheme.surface,
         shape = RoundedCornerShape(26.dp),
         title = { Text(stringResource(R.string.transfer_title), color = Color.White, fontWeight = FontWeight.Bold) },
         text = {
-            Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+            Column(
+                verticalArrangement = Arrangement.spacedBy(10.dp),
+                modifier = Modifier.verticalScroll(rememberScrollState())
+            ) {
+                if (recentRooms.isNotEmpty()) {
+                    Text(stringResource(R.string.recent_rooms_title), color = Color.White, fontWeight = FontWeight.Bold)
+                    recentRooms.forEach { room ->
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .clip(RoundedCornerShape(14.dp))
+                                .background(MaterialTheme.colorScheme.primary.copy(alpha = 0.20f))
+                                .border(1.dp, MaterialTheme.colorScheme.primary.copy(alpha = 0.75f), RoundedCornerShape(14.dp))
+                                .clickable { openRoom(room) }
+                                .padding(horizontal = 10.dp, vertical = 8.dp),
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Column(Modifier.weight(1f)) {
+                                Text(
+                                    text = if (room.roomName.isNotBlank()) room.roomName else RoomCodes.pretty(room.code),
+                                    color = Color.White,
+                                    fontWeight = FontWeight.Bold,
+                                    style = MaterialTheme.typography.bodyMedium,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis
+                                )
+                                if (room.roomName.isNotBlank() && room.code.isNotBlank()) {
+                                    Text(
+                                        text = RoomCodes.pretty(room.code),
+                                        color = Color.White.copy(alpha = 0.75f),
+                                        style = MaterialTheme.typography.labelSmall
+                                    )
+                                }
+                            }
+                            Text(stringResource(R.string.transfer_join), color = MaterialTheme.colorScheme.primary, fontWeight = FontWeight.Bold, style = MaterialTheme.typography.labelMedium)
+                        }
+                    }
+                    Text(stringResource(R.string.transfer_title), color = Color.White.copy(alpha = 0.8f), style = MaterialTheme.typography.labelSmall)
+                }
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     OutlinedButton(
                         onClick = {

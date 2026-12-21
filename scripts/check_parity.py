@@ -102,6 +102,25 @@ must(watch, r'GlassDropdownMenu', 'Android glass room menu')
 must(watch, r'fontFamily = VazirFamily', 'Android room bold subtitle font')
 must(watch, r'vm\.config\.mediaKind != MediaKind\.MUSIC', 'Android room lyrics hidden in music rooms')
 
+# Latest room/transfer/subtitle/PiP and gallery-layout guards.
+must_not('app/src/main/java/com/famo2004/hampardeh/ui/video/VideoPlayerScreen.kt', r'SubtitleDelayControl\(', 'crash-prone delay control in local subtitle dialog')
+must_not('app/src/main/java/com/famo2004/hampardeh/ui/watch/WatchScreen.kt', r'SubtitleDelayControl\(', 'crash-prone delay control in room subtitle dialog')
+must('app/src/main/java/com/famo2004/hampardeh/ui/watch/WatchScreen.kt', r'onDeleteMusic', 'Android room music card delete button')
+must('app/src/main/java/com/famo2004/hampardeh/ui/watch/WatchScreen.kt', r'onToggleOrientationLock', 'Android music room rotation lock')
+must('app/src/main/java/com/famo2004/hampardeh/ui/watch/WatchScreen.kt', r'val enterPipNow', 'Android music room PiP')
+must('app/src/main/java/com/famo2004/hampardeh/ui/components/TransferDialog.kt', r'RoomHistory\.load', 'recent rooms in transfer dialog')
+must('app/src/main/java/com/famo2004/hampardeh/data/RoomHistory.kt', r'roomName', 'Android custom room name')
+must('app/src/main/java/com/famo2004/hampardeh/ui/home/HomeScreen.kt', r'setRoomName', 'Android rename room UI')
+must('app/src/main/java/com/famo2004/hampardeh/ui/watch/WatchViewModel.kt', r'fun transferLocalMusic', 'Android transfer upload helper')
+must('app/src/main/java/com/famo2004/hampardeh/ui/watch/WatchViewModel.kt', r'val hasCurrent = musicQueueState', 'Android upload keeps current music')
+must('web/app.js', r'dialog-sub-help', 'web Telegram subtitle extraction panel')
+must('web/app.js', r'faamo_bot\?text=', 'web bot deep link')
+must('web/app.js', r'const hasCurrent = state\.musicTracks', 'web upload keeps current music')
+must('desktop/renderer/app.js', r'const hasCurrent = state\.musicTracks', 'desktop upload keeps current music')
+for rel in ['web/app.js','desktop/renderer/app.js']:
+    must(rel, r'roomName', 'room custom name in recent list')
+must('app/src/main/java/com/famo2004/hampardeh/ui/music/MusicScreen.kt', r'fun MusicGroupGrid', 'Android music albums two-column grid')
+
 # Shared glass dialogs, typing indicator and music-room layout/resume guards.
 must('app/src/main/java/com/famo2004/hampardeh/ui/components/WmtComponents.kt', r'fun GlassAlertDialog', 'Android glass dialog wrapper')
 must('app/src/main/java/com/famo2004/hampardeh/ui/watch/WatchScreen.kt', r'BorderStroke\(1\.2\.dp, MaterialTheme\.colorScheme\.primary\)', 'Android theme-stroked typing banner')

@@ -2346,6 +2346,11 @@ class WatchViewModel(private val app: Application, val config: WatchConfig) {
         uploadMusicBatchAndBroadcast(listOf(uri to name), replaceId)
     }
 
+    /** Same upload path as the room upload button, used when transferring a chosen local track into this room. */
+    fun transferLocalMusic(uri: Uri, name: String) {
+        uploadMusicBatchAndBroadcast(listOf(uri to name), null)
+    }
+
     fun uploadMusicBatchAndBroadcast(files: List<Pair<Uri, String>>, replaceId: String? = null) {
         if (_ui.value.uploadBusy || files.isEmpty()) return
         val remaining = if (replaceId != null) 1 else (MusicQueue.MAX_TRACKS - musicQueueState.tracks.size).coerceAtLeast(0)
@@ -2407,8 +2412,13 @@ class WatchViewModel(private val app: Application, val config: WatchConfig) {
                     val tracksOnly = uploaded.map { it.first }
                     uploaded.forEach { (t, u) -> musicLocalUris[t.id] = u.toString() }
                     val first = tracksOnly.first()
-                    addMusicTracks(tracksOnly, cur = first.id)
-                    playMusicTrack(first)
+                    val hasCurrent = musicQueueState.tracks.isNotEmpty() && musicQueueState.cur.isNotEmpty()
+                    if (hasCurrent) {
+                        addMusicTracks(tracksOnly, cur = "")
+                    } else {
+                        addMusicTracks(tracksOnly, cur = first.id)
+                        if (!hasLoaded) playMusicTrack(first)
+                    }
                 }
                 Toast.makeText(app, R.string.upload_done, Toast.LENGTH_SHORT).show()
             }

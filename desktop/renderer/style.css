@@ -1064,7 +1064,7 @@ html[data-mode="light"] .room-top .btn.ghost { color: var(--on-surface) !importa
     flex-direction: row !important;
   }
   #screen-room.music-room-active .word-rail {
-    top: calc(env(safe-area-inset-top, 0px) + 62px) !important;
+    top: calc(env(safe-area-inset-top, 0px) + 57px) !important;
     bottom: auto !important;
     right: 10px !important;
     transform: none !important;
