@@ -1129,12 +1129,14 @@ html[data-mode="light"] .room-top .btn.ghost { color: var(--on-surface) !importa
 
 /* Fullscreen film focus mode: hide all UI chrome and keep only the picture (subtitles stay visible). */
 #screen-room.film-ui-hidden .controls-layer,
+#screen-room.film-ui-hidden .status-row,
 #screen-room.film-ui-hidden .reaction-rail,
 #screen-room.film-ui-hidden .live-feed,
 #screen-room.film-ui-hidden .typing-banner,
 #screen-room.film-ui-hidden .panel,
 #screen-room.film-ui-hidden .hud,
-#screen-room.film-ui-hidden #remote-share-label {
+#screen-room.film-ui-hidden #remote-share-label,
+#screen-room.film-ui-hidden .toast {
   opacity: 0 !important;
   visibility: hidden !important;
   pointer-events: none !important;
