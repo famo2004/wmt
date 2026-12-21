@@ -458,4 +458,6 @@
     <string name="smart_view_subs_ready">Aktywne napisy pojawią się w telewizji</string>
     <string name="smart_view_tv_playing">Odtwarzanie na telewizorze — tutaj możesz sterować odtwarzaniem</string>
     <string name="copied">Skopiowano</string>
+    <string name="pip_player">Odtwarzacz wyskakujący (pozostań w pokoju)</string>
+    <string name="pip_expand">Wróć do pokoju</string>
 </resources>

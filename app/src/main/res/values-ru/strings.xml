@@ -458,4 +458,6 @@
     <string name="smart_view_subs_ready">Активные субтитры появятся на ТВ</string>
     <string name="smart_view_tv_playing">Воспроизведение на телевизоре — здесь можно управлять воспроизведением.</string>
     <string name="copied">скопировано</string>
+    <string name="pip_player">Всплывающий плеер (оставаться в комнате)</string>
+    <string name="pip_expand">Вернуться в комнату.</string>
 </resources>

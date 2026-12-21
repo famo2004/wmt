@@ -458,4 +458,6 @@
     <string name="smart_view_subs_ready">Actieve ondertitels verschijnen op tv</string>
     <string name="smart_view_tv_playing">Afspelen op tv: bedien het afspelen hier</string>
     <string name="copied">Gekopieerd</string>
+    <string name="pip_player">Pop-upspeler (blijf in de kamer)</string>
+    <string name="pip_expand">Terug naar de kamer</string>
 </resources>

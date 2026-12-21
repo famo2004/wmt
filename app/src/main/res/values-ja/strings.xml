@@ -458,4 +458,6 @@
     <string name="smart_view_subs_ready">アクティブな字幕がテレビに表示されます</string>
     <string name="smart_view_tv_playing">テレビで再生中 — ここで再生を制御します</string>
     <string name="copied">コピーしました</string>
+    <string name="pip_player">ポップアップ プレーヤー (部屋に滞在)</string>
+    <string name="pip_expand">部屋に戻る</string>
 </resources>

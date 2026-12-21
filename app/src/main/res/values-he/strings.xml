@@ -458,4 +458,6 @@
     <string name="smart_view_subs_ready">כתוביות אקטיביות יופיעו בטלוויזיה</string>
     <string name="smart_view_tv_playing">משחק בטלוויזיה - שליטה בהשמעה כאן</string>
     <string name="copied">הועתק</string>
+    <string name="pip_player">(הישאר בחדר)</string>
+    <string name="pip_expand">חזור לחדר</string>
 </resources>

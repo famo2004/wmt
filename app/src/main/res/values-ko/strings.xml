@@ -458,4 +458,6 @@
     <string name="smart_view_subs_ready">활성 자막이 TV에 표시됩니다.</string>
     <string name="smart_view_tv_playing">TV에서 재생 — 여기서 재생 제어</string>
     <string name="copied">복사됨</string>
+    <string name="pip_player">팝업 플레이어(객실 투숙)</string>
+    <string name="pip_expand">방으로 돌아가기</string>
 </resources>

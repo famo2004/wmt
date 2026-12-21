@@ -458,4 +458,6 @@
     <string name="smart_view_subs_ready">Sari kata aktif akan muncul di TV</string>
     <string name="smart_view_tv_playing">Memainkan di TV — mengawal main balik di sini</string>
     <string name="copied">Disalin</string>
+    <string name="pip_player">Pemain timbul (tinggal di dalam bilik)</string>
+    <string name="pip_expand">Kembali ke bilik</string>
 </resources>

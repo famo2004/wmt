@@ -122,7 +122,8 @@
     lyricsText: '',
     lyricsTitle: '',
     localCopyUrl: '',
-    localCopyName: ''
+    localCopyName: '',
+    minimized: false
   };
   try { sessionStorage.setItem('wmt_client_id', state.clientId); } catch (_) {}
 
@@ -645,6 +646,7 @@
     if (playBtn) playBtn.textContent = isPlaying ? '⏸' : '▶';
     const eq = $('music-eq-bars');
     if (eq) eq.classList.toggle('playing', isPlaying);
+    if (state.minimized) syncRoomMiniUi();
     const curCover = trackCoverSrc(current);
     const thumb = $('music-mini-thumb');
     if (thumb) {
@@ -1231,7 +1233,7 @@
     }
   }
   function handleStatus(st) {
-    if (state.screen !== 'room') return;
+    if (!state.roomCode) return;
     if (st.phase === 'ready') {
       state.transportReady = true;
       state.everReady = true;
@@ -1352,7 +1354,7 @@
 
   setInterval(housekeeping, 500);
   function housekeeping() {
-    if (state.screen !== 'room' || !state.transportReady) return;
+    if (!state.roomCode || !state.transportReady) return;
     const now = Date.now();
     if (now - state.lastHelloAt >= 1800) {
       state.lastHelloAt = now;
@@ -1400,8 +1402,88 @@
       localStorage.setItem('wmt_recent_rooms', JSON.stringify(rest));
     } catch (_) {}
   }
+  function syncRoomMiniUi() {
+    const el = $('web-mini-player');
+    if (!el) return;
+    const on = !!state.minimized && !!state.roomCode;
+    el.classList.toggle('hidden', !on);
+    if (!on) return;
+    const isMus = isMusicRoom();
+    el.classList.toggle('is-music', isMus);
+    const slot = $('web-mini-video-slot');
+    const musArt = $('web-mini-music-art');
+    if (slot) slot.classList.toggle('hidden', isMus);
+    if (musArt) musArt.classList.toggle('hidden', !isMus);
+    const prevBtn = $('web-mini-prev');
+    const nextBtn = $('web-mini-next');
+    if (prevBtn) prevBtn.classList.toggle('hidden', !isMus);
+    if (nextBtn) nextBtn.classList.toggle('hidden', !isMus);
+    const curTrack = isMus ? (state.musicTracks.find(t => t.id === state.currentTrackId) || state.musicTracks[0] || null) : null;
+    const covImg = $('web-mini-cover-img');
+    const covGlyph = $('web-mini-music-glyph');
+    if (isMus && covImg) {
+      const cov = curTrack ? trackCoverSrc(curTrack) : '';
+      if (cov) {
+        covImg.src = cov;
+        covImg.classList.remove('hidden');
+        if (covGlyph) covGlyph.classList.add('hidden');
+      } else {
+        covImg.src = '';
+        covImg.classList.add('hidden');
+        if (covGlyph) covGlyph.classList.remove('hidden');
+      }
+    }
+    const titleEl = $('web-mini-title');
+    if (titleEl) {
+      if (isMus) titleEl.textContent = (curTrack && curTrack.title) ? curTrack.title : 'اتاق موزیک';
+      else titleEl.textContent = (state.source && state.source.title) ? state.source.title : 'اتاق ویدیو';
+    }
+    const subEl = $('web-mini-subtext');
+    if (subEl) {
+      subEl.textContent = prettyCode(state.roomCode) + ' · ' + (1 + state.peers.size) + '/8';
+    }
+    const playBtn = $('web-mini-play');
+    if (playBtn) {
+      const playing = wantsPlaying();
+      playBtn.innerHTML = playing
+        ? '<svg viewBox="0 0 24 24" width="16" height="16" fill="currentColor"><path d="M6 19h4V5H6v14zm8-14v14h4V5h-4z"/></svg>'
+        : '<svg viewBox="0 0 24 24" width="16" height="16" fill="currentColor"><path d="M8 5v14l11-7z"/></svg>';
+    }
+  }
+  function minimizeRoom() {
+    if (!state.roomCode) return;
+    state.minimized = true;
+    const isMus = isMusicRoom();
+    const slot = $('web-mini-video-slot');
+    if (!isMus && slot && video && video.parentElement !== slot) {
+      slot.appendChild(video);
+    }
+    const box = $('web-mini-player');
+    if (box) { box.style.left = '16px'; box.style.top = ''; box.style.bottom = '16px'; }
+    syncRoomMiniUi();
+    showScreen('home');
+    renderRecent();
+  }
+  function restoreRoom() {
+    const stage = $('stage');
+    if (stage && video && video.parentElement !== stage) {
+      stage.insertBefore(video, stage.firstChild);
+    }
+    state.minimized = false;
+    syncRoomMiniUi();
+    if ($('web-mini-sub')) { $('web-mini-sub').classList.add('hidden'); $('web-mini-sub').textContent = ''; }
+    if (state.roomCode) {
+      showScreen('room');
+      resetControlsTimer();
+    }
+  }
   function enterRoom(code, isHost, bothLocal, music) {
     if (isClosedCode(code)) { toast('این اتاق بسته شده و کد آن دیگر معتبر نیست.'); return; }
+    if (state.roomCode === code && state.minimized && !!music === (state.mediaKind === 'music')) {
+      restoreRoom();
+      return;
+    }
+    if (state.minimized) restoreRoom();
     saveVideoProgressNow(false);
     state.roomCode = code;
     state.isHost = isHost;
@@ -1526,8 +1608,15 @@
     }
   }
   function leaveRoom() {
+    state.minimized = false;
+    const stage = $('stage');
+    if (stage && video && video.parentElement !== stage) {
+      stage.insertBefore(video, stage.firstChild);
+    }
+    syncRoomMiniUi();
     try { send({ t: 'bye' }); } catch (_) {}
     wmt.room.disconnect();
+    state.roomCode = '';
     state.transportReady = false;
     stopShare();
     hideRemoteShare();
@@ -1557,6 +1646,7 @@
     } else {
       row.appendChild(pill('متصل', false));
     }
+    if (state.minimized) syncRoomMiniUi();
   }
   function pill(text, spinner) {
     const d = document.createElement('div');
@@ -1650,16 +1740,20 @@
       if (state._lastPlayingForMini !== pl) { state._lastPlayingForMini = pl; wmt.setPlaying(pl); }
     }
     updateTimes();
+    if (state.minimized) syncRoomMiniUi();
     if (wantsPlaying()) resetControlsTimer();
   }
   let sliderDragging = false;
   let musicSeekDragging = false;
   function updateTimes() {
     const dur = durationMs();
-    const cur = sliderDragging ? Number($('seek-slider').value) / 1000 * dur : currentPosMs();
+    const slider = $('seek-slider');
+    const cur = sliderDragging ? Number(slider.value) / 1000 * dur : currentPosMs();
     $('time-cur').textContent = fmtTime(cur);
     $('time-dur').textContent = fmtTime(dur);
-    if (!sliderDragging) $('seek-slider').value = dur > 0 ? String(Math.round(cur / dur * 1000)) : '0';
+    const val = sliderDragging ? Number(slider.value) : (dur > 0 ? Math.round(cur / dur * 1000) : 0);
+    if (!sliderDragging) slider.value = String(val);
+    slider.style.setProperty('--seek-pct', (Math.max(0, Math.min(1000, val)) / 10).toFixed(2) + '%');
     if ($('music-time-cur')) $('music-time-cur').textContent = fmtTime(musicSeekDragging ? Number($('music-seek').value) / 1000 * dur : cur);
     if ($('music-time-dur')) $('music-time-dur').textContent = fmtTime(dur);
     if ($('music-seek') && !musicSeekDragging) $('music-seek').value = dur > 0 ? String(Math.round(cur / dur * 1000)) : '0';
@@ -1706,6 +1800,11 @@
     }
     if (merged) { el.textContent = merged; el.classList.remove('hidden'); }
     else { el.classList.add('hidden'); el.textContent = ''; }
+    const miniSub = $('web-mini-sub');
+    if (miniSub) {
+      if (state.minimized && !isMusicRoom() && merged) { miniSub.textContent = merged; miniSub.classList.remove('hidden'); }
+      else { miniSub.textContent = ''; miniSub.classList.add('hidden'); }
+    }
   }
   video.addEventListener('timeupdate', updateSubtitleOverlay);
   video.addEventListener('seeked', updateSubtitleOverlay);
@@ -2319,23 +2418,6 @@
     if (state.drawerTab === 'chat') openDrawer('people'); else openDrawer('chat');
   });
   if ($('ai-recommend')) $('ai-recommend').addEventListener('click', runAiRecommend);
-  async function doUpload(service) {
-    const status = $('upload-status');
-    status.textContent = 'انتخاب فایل...';
-    let res;
-    try { res = await wmt.uploadFile(service); } catch (e) { res = { ok: false, error: String(e) }; }
-    if (!res || res.canceled) { status.textContent = ''; return; }
-    if (res.ok) {
-      status.textContent = 'لینک آماده شد: ' + res.url;
-      setUrlSource(res.url);
-      toast('آپلود تمام شد و لینک به عنوان فیلم اتاق تنظیم شد.');
-    } else {
-      status.textContent = 'آپلود نشد: ' + (res.error || '');
-      toast('آپلود نشد. سرویس دیگر یا ربات تلگرام را امتحان کن.');
-    }
-  }
-  if (wmt.onUploadProgress) wmt.onUploadProgress((p) => { const st = $('upload-status'); if (st) st.textContent = 'در حال آپلود... ' + p + '%'; });
-  if ($('src-upload-pomf')) $('src-upload-pomf').addEventListener('click', () => doUpload('pomf2.lain.la'));
   $('code-chip').addEventListener('click', () => wmt.copyText(prettyCode(state.roomCode)).then(() => toast('کد اتاق کپی شد')));
   $('btn-chat').addEventListener('click', () => { if (state.drawerOpen && state.drawerTab === 'chat') closeDrawer(); else openDrawer('chat'); });
   $('people-chip').addEventListener('click', () => { if (state.drawerOpen && state.drawerTab === 'people') closeDrawer(); else openDrawer('people'); });
@@ -2471,7 +2553,47 @@
     if (p) p.textContent = wantsPlaying() ? '⏸' : '▶';
   }
   if (wmt.mini && wmt.mini.onChanged) wmt.mini.onChanged(syncMiniUi);
-  if ($('btn-pip')) $('btn-pip').addEventListener('click', () => { if (wmt.mini) wmt.mini.toggle(); });
+  if ($('btn-pip')) $('btn-pip').addEventListener('click', () => { if (wmt.mini) wmt.mini.toggle(); else minimizeRoom(); });
+  if ($('btn-room-mini')) $('btn-room-mini').addEventListener('click', minimizeRoom);
+  if ($('music-mini-btn')) $('music-mini-btn').addEventListener('click', minimizeRoom);
+  if ($('web-mini-restore')) $('web-mini-restore').addEventListener('click', (e) => { e.stopPropagation(); restoreRoom(); });
+  if ($('web-mini-close')) $('web-mini-close').addEventListener('click', (e) => { e.stopPropagation(); leaveRoom(); });
+  if ($('web-mini-play')) $('web-mini-play').addEventListener('click', (e) => { e.stopPropagation(); if (isMusicRoom()) toggleMusicPlay(); else togglePlay(); });
+  if ($('web-mini-prev')) $('web-mini-prev').addEventListener('click', (e) => { e.stopPropagation(); skipMusic(-1); });
+  if ($('web-mini-next')) $('web-mini-next').addEventListener('click', (e) => { e.stopPropagation(); skipMusic(1); });
+  if ($('web-mini-player')) {
+    const miniBox = $('web-mini-player');
+    let dragId = null, startX = 0, startY = 0, baseL = 0, baseT = 0, moved = false;
+    miniBox.addEventListener('pointerdown', (e) => {
+      if (e.target.closest('button')) return;
+      dragId = e.pointerId;
+      moved = false;
+      startX = e.clientX;
+      startY = e.clientY;
+      const r = miniBox.getBoundingClientRect();
+      baseL = r.left;
+      baseT = r.top;
+      try { miniBox.setPointerCapture(dragId); } catch (_) {}
+    });
+    miniBox.addEventListener('pointermove', (e) => {
+      if (dragId === null || e.pointerId !== dragId) return;
+      const dx = e.clientX - startX;
+      const dy = e.clientY - startY;
+      if (Math.hypot(dx, dy) > 6) moved = true;
+      if (!moved) return;
+      const maxL = Math.max(8, window.innerWidth - miniBox.offsetWidth - 8);
+      const maxT = Math.max(8, window.innerHeight - miniBox.offsetHeight - 8);
+      miniBox.style.left = Math.max(8, Math.min(maxL, baseL + dx)) + 'px';
+      miniBox.style.top = Math.max(8, Math.min(maxT, baseT + dy)) + 'px';
+      miniBox.style.bottom = 'auto';
+    });
+    miniBox.addEventListener('pointerup', (e) => {
+      if (dragId === null || e.pointerId !== dragId) return;
+      dragId = null;
+      if (!moved && !e.target.closest('button')) restoreRoom();
+    });
+    miniBox.addEventListener('pointercancel', () => { dragId = null; });
+  }
   if ($('mini-restore')) $('mini-restore').addEventListener('click', () => { if (wmt.mini) wmt.mini.toggle(); });
   if ($('mini-play')) $('mini-play').addEventListener('click', togglePlay);
   if ($('mini-back10')) $('mini-back10').addEventListener('click', () => skipBy(-10000));

@@ -458,4 +458,6 @@
     <string name="smart_view_subs_ready">सक्रिय उपशीर्षक टीवी पर दिखाई देंगे</string>
     <string name="smart_view_tv_playing">टीवी पर चल रहा है - प्लेबैक को यहां नियंत्रित करें</string>
     <string name="copied">कॉपी किया गया</string>
+    <string name="pip_player">पॉपअप प्लेयर (कमरे में रहें)</string>
+    <string name="pip_expand">कमरे में लौटें</string>
 </resources>

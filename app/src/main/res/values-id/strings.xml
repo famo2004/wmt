@@ -458,4 +458,6 @@
     <string name="smart_view_subs_ready">Subtitle aktif akan muncul di TV</string>
     <string name="smart_view_tv_playing">Memutar di TV — mengontrol pemutaran di sini</string>
     <string name="copied">Disalin</string>
+    <string name="pip_player">Pemutar popup (tetap di kamar)</string>
+    <string name="pip_expand">Kembali ke kamar</string>
 </resources>

@@ -458,4 +458,6 @@
     <string name="smart_view_subs_ready">Active subtitles will appear on TV</string>
     <string name="smart_view_tv_playing">Reproducción en TV: controla la reproducción aquí</string>
     <string name="copied">Copied</string>
+    <string name="pip_player">Reproductor emergente (permanecer en la habitación)</string>
+    <string name="pip_expand">Regresar a la habitación</string>
 </resources>

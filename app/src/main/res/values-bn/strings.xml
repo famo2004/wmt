@@ -458,4 +458,6 @@
     <string name="smart_view_subs_ready">সক্রিয় সাবটাইটেল টিভিতে প্রদর্শিত হবে</string>
     <string name="smart_view_tv_playing">টিভিতে চলছে — এখানে প্লেব্যাক নিয়ন্ত্রণ করুন</string>
     <string name="copied">কপি করা হয়েছে</string>
+    <string name="pip_player">পপআপ প্লেয়ার (রুমে থাকুন)</string>
+    <string name="pip_expand">রুমে ফিরে যান</string>
 </resources>

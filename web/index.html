@@ -10,7 +10,7 @@
 <link rel="manifest" href="manifest.webmanifest">
 <link rel="icon" href="assets/icon-192.png">
 <link rel="apple-touch-icon" href="assets/icon-192.png">
-<link rel="stylesheet" href="style.css?v=23">
+<link rel="stylesheet" href="style.css?v=26">
 </head>
 <body>
 <div id="toast" class="toast hidden"></div>
@@ -77,9 +77,26 @@
         </div>
       </div>
 
-      <div class="card hidden" id="recent-card">
+      <div class="card recent-card hidden" id="recent-card">
         <div class="card-head"><div><h3>اتاق‌های اخیر</h3></div></div>
-        <div id="recent-list" class="lib-list"></div>
+        <div class="recent-columns">
+          <div class="recent-col">
+            <div class="recent-col-head">
+              <span class="recent-col-icon"><svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="2" y="4" width="20" height="16" rx="2"/><path d="M7 4v16M17 4v16M2 9h5M2 15h5M17 9h5M17 15h5"/></svg></span>
+              <h4 class="recent-col-title">اتاق‌های ویدیو</h4>
+            </div>
+            <div id="recent-video-list" class="lib-list"></div>
+            <div id="recent-video-empty" class="recent-empty hidden">اتاق ویدیویی ثبت نشده است</div>
+          </div>
+          <div class="recent-col">
+            <div class="recent-col-head">
+              <span class="recent-col-icon"><svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M9 18V5l12-2v13"/><circle cx="6" cy="18" r="3"/><circle cx="18" cy="16" r="3"/></svg></span>
+              <h4 class="recent-col-title">اتاق‌های موزیک</h4>
+            </div>
+            <div id="recent-music-list" class="lib-list"></div>
+            <div id="recent-music-empty" class="recent-empty hidden">اتاق موزیکی ثبت نشده است</div>
+          </div>
+        </div>
       </div>
     </div>
 
@@ -108,6 +125,7 @@
     <div class="film-area" id="film-area">
   <div class="room-top" id="room-top">
     <button id="btn-leave" class="btn ghost small" title="خروج از اتاق">خروج</button>
+    <button id="btn-room-mini" class="btn ghost small room-mini-btn" title="پنجره شناور (ماندن در اتاق)" aria-label="پنجره شناور (ماندن در اتاق)"><svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="5" width="18" height="14" rx="2"/><rect x="12" y="11" width="7" height="6" rx="1"/></svg></button>
     <button id="code-chip" class="glass-chip" title="کپی کد اتاق">—</button>
     <span class="flex1"></span>
     <button id="people-chip" class="glass-chip" title="اعضا">اعضا <span id="people-count">1/8</span></button>
@@ -162,6 +180,9 @@
                 </button>
                 <button id="music-people-btn" type="button" class="music-pill-icon" title="اعضا" aria-label="اعضا">
                   <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M22 21v-2a4 4 0 0 0-3-3.87"/><path d="M16 3.13a4 4 0 0 1 0 7.75"/></svg>
+                </button>
+                <button id="music-mini-btn" type="button" class="music-pill-icon" title="پنجره شناور (ماندن در اتاق)" aria-label="پنجره شناور (ماندن در اتاق)">
+                  <svg viewBox="0 0 24 24" width="19" height="19" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="5" width="18" height="14" rx="2"/><rect x="12" y="11" width="7" height="6" rx="1"/></svg>
                 </button>
               </div>
             </div>
@@ -285,13 +306,6 @@
     <div class="muted small">فایل محلی (حالت هر دو فیلم را داریم):</div>
     <input id="local-file" class="input file-input" type="file" accept="video/*,audio/*">
     <div id="local-name" class="muted small"></div>
-    <div class="divider"></div>
-    <div class="upload-box">
-      <div class="muted small">آپلود تا ۱ گیگابایت:</div>
-      <input id="upload-file" class="input file-input" type="file" accept="video/*,audio/*">
-      <button id="btn-upload" class="btn cyan">آپلود و گرفتن لینک</button>
-      <div id="upload-status" class="muted small"></div>
-    </div>
     <div class="modal-actions"><button id="src-close" class="btn ghost">بستن</button></div>
   </div></div>
 
@@ -383,11 +397,47 @@
   <div id="room-full" class="modal hidden"><div class="modal-box"><h3>اتاق پر است</h3><p>این اتاق ۸ نفر دارد.</p><div class="modal-actions"><button id="full-ok" class="btn primary">باشه</button></div></div></div>
 </section>
 
+<div id="web-mini-player" class="web-mini-player hidden" role="region" aria-label="پخش‌کننده شناور">
+  <div id="web-mini-media" class="web-mini-media">
+    <div id="web-mini-video-slot" class="web-mini-video-slot"></div>
+    <div id="web-mini-sub" class="web-mini-sub hidden"></div>
+    <div id="web-mini-music-art" class="web-mini-music-art hidden">
+      <img id="web-mini-cover-img" class="hidden" alt="">
+      <span id="web-mini-music-glyph" class="web-mini-music-glyph">♪</span>
+    </div>
+    <div class="web-mini-top-actions">
+      <button id="web-mini-restore" type="button" class="web-mini-icon" title="بازگشت به اتاق" aria-label="بازگشت به اتاق">
+        <svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M15 3h6v6M9 21H3v-6M21 3l-7 7M3 21l7-7"/></svg>
+      </button>
+      <button id="web-mini-close" type="button" class="web-mini-icon close" title="خروج کامل از اتاق" aria-label="خروج کامل از اتاق">
+        <svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><path d="M18 6L6 18M6 6l12 12"/></svg>
+      </button>
+    </div>
+  </div>
+  <div class="web-mini-bar">
+    <div class="web-mini-meta">
+      <div id="web-mini-title" class="web-mini-title">—</div>
+      <div id="web-mini-subtext" class="web-mini-subtext">—</div>
+    </div>
+    <div class="web-mini-ctrls">
+      <button id="web-mini-prev" type="button" class="web-mini-icon hidden" title="قبلی" aria-label="قبلی">
+        <svg viewBox="0 0 24 24" width="16" height="16" fill="currentColor"><path d="M11 18V6l-8.5 6 8.5 6zm.5-6l8.5 6V6l-8.5 6z"/></svg>
+      </button>
+      <button id="web-mini-play" type="button" class="web-mini-icon primary" title="پخش / توقف" aria-label="پخش / توقف">
+        <svg viewBox="0 0 24 24" width="16" height="16" fill="currentColor"><path d="M8 5v14l11-7z"/></svg>
+      </button>
+      <button id="web-mini-next" type="button" class="web-mini-icon hidden" title="بعدی" aria-label="بعدی">
+        <svg viewBox="0 0 24 24" width="16" height="16" fill="currentColor"><path d="M4 18l8.5-6L4 6v12zm9-12v12l8.5-6L13 6z"/></svg>
+      </button>
+    </div>
+  </div>
+</div>
+
 <input id="music-copy-input" type="file" accept="audio/*" class="hidden">
 <script src="subtitles.js?v=2"></script>
 <script src="embedded-subs.js?v=2"></script>
 <script src="core.js?v=1"></script>
 <script src="room.js?v=10"></script>
-<script src="app.js?v=19"></script>
+<script src="app.js?v=23"></script>
 </body>
 </html>

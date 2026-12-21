@@ -118,6 +118,7 @@ import androidx.compose.material.icons.rounded.SkipPrevious
 import androidx.compose.material.icons.rounded.VideoLibrary
 import androidx.compose.material.icons.rounded.Pause
 import androidx.compose.material.icons.rounded.People
+import androidx.compose.material.icons.rounded.PictureInPictureAlt
 import androidx.compose.material.icons.rounded.PlayArrow
 import androidx.compose.material.icons.rounded.Refresh
 import androidx.compose.material.icons.rounded.Replay10
@@ -199,6 +200,7 @@ import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.viewinterop.AndroidView
@@ -211,7 +213,6 @@ import androidx.media3.ui.PlayerView
 import com.famo2004.hampardeh.R
 import com.famo2004.hampardeh.data.LibraryFilm
 import com.famo2004.hampardeh.ui.TestTags
-import com.famo2004.hampardeh.net.FileUploader
 import com.famo2004.hampardeh.net.RoomCodes
 import com.famo2004.hampardeh.screenshare.ScreenShareService
 import com.famo2004.hampardeh.ui.components.GlassDropdownDivider
@@ -289,7 +290,7 @@ private fun buildPipParams(context: Context, playing: Boolean): PictureInPicture
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-fun WatchScreen(vm: WatchViewModel, onLeave: () -> Unit) {
+fun WatchScreen(vm: WatchViewModel, onMinimize: () -> Unit = {}, onLeave: () -> Unit) {
     val context = LocalContext.current
     val view = LocalView.current
     val activity = remember(view) { view.context.findActivity() }
@@ -356,12 +357,8 @@ fun WatchScreen(vm: WatchViewModel, onLeave: () -> Unit) {
     var showTimeDialog by remember { mutableStateOf(false) }
     var showSubtitleDialog by remember { mutableStateOf(false) }
     var showSourceDialog by remember { mutableStateOf(false) }
-    var showUploadDialog by remember { mutableStateOf(false) }
     val scope = rememberCoroutineScope()
     var pendingPickForLibrary by remember { mutableStateOf(false) }
-    var pendingPickForUpload by remember { mutableStateOf(false) }
-    var uploadUri by remember { mutableStateOf<Uri?>(null) }
-    var uploadName by remember { mutableStateOf("film.mp4") }
     var moreExpanded by remember { mutableStateOf(false) }
     var hud by remember { mutableStateOf<GestureHud?>(null) }
     var brightnessValue by remember { mutableFloatStateOf(-1f) }
@@ -424,11 +421,6 @@ fun WatchScreen(vm: WatchViewModel, onLeave: () -> Unit) {
             if (pendingPickForLibrary) {
                 pendingPickForLibrary = false
                 vm.addFilmToLibraryAndUse(uri)
-            } else if (pendingPickForUpload) {
-                pendingPickForUpload = false
-                uploadUri = uri
-                uploadName = queryDisplayName(context, uri) ?: (uri.lastPathSegment ?: "film.mp4")
-                showUploadDialog = true
             } else {
                 vm.onLocalFilePicked(uri)
             }
@@ -686,6 +678,7 @@ fun WatchScreen(vm: WatchViewModel, onLeave: () -> Unit) {
                 onOpenPeople = { showPeople = true },
                 onCopyCode = copyCode,
                 onOpenMenu = { moreExpanded = true },
+                onMinimize = onMinimize,
                 onLeave = onLeave,
                 onCloseRoom = vm::closeRoomForAll,
                 isHost = vm.isHost,
@@ -887,6 +880,7 @@ fun WatchScreen(vm: WatchViewModel, onLeave: () -> Unit) {
                 onShareScreen = startScreenShare,
                 onStopShare = stopScreenShare,
                 onRetryConnection = vm::retryConnection,
+                onMinimize = onMinimize,
                 onCloseRoom = vm::closeRoomForAll,
                 onLeave = onLeave
             )
@@ -909,7 +903,8 @@ fun WatchScreen(vm: WatchViewModel, onLeave: () -> Unit) {
                         onSkip = vm::skipBy,
                         onJumpTime = { showTimeDialog = true },
                         orientationLocked = orientationLocked,
-                        onToggleOrientationLock = toggleOrientationLock
+                        onToggleOrientationLock = toggleOrientationLock,
+                        onMinimize = onMinimize
                     )
                 }
             }
@@ -1100,30 +1095,9 @@ fun WatchScreen(vm: WatchViewModel, onLeave: () -> Unit) {
                     showSourceDialog = false
                     showDevicePicker = true
                 },
-                isMusic = false,
-                onUpload = {
-                    showSourceDialog = false
-                    vm.clearUploadResult()
-                    showUploadDialog = true
-                }
+                isMusic = false
             )
         }
-    }
-    if (showUploadDialog && !isMusic) {
-        UploadDialog(
-            ui = ui,
-            fileName = if (uploadUri != null) uploadName else null,
-            onPickFile = {
-                pendingPickForUpload = true
-                picker.launch(pickerMime)
-            },
-            onStart = {
-                val u = uploadUri
-                if (u != null) vm.uploadFilmAndSetSource(u, uploadName, FileUploader.SERVICE)
-            },
-            onCopy = { url -> copyText(url) },
-            onDismiss = { showUploadDialog = false }
-        )
     }
     if (showSubtitleDialog) {
         SubtitleDialog(
@@ -1229,6 +1203,7 @@ private fun MusicStage(
     onOpenPeople: () -> Unit,
     onCopyCode: () -> Unit,
     onOpenMenu: () -> Unit,
+    onMinimize: () -> Unit,
     onLeave: () -> Unit,
     onCloseRoom: () -> Unit,
     isHost: Boolean,
@@ -1489,6 +1464,9 @@ private fun MusicStage(
                     }
                     IconButton(onClick = onOpenPeople, modifier = Modifier.size(32.dp)) {
                         Icon(Icons.Rounded.People, contentDescription = stringResource(R.string.watch_people_label), tint = Color.White, modifier = Modifier.size(18.dp))
+                    }
+                    IconButton(onClick = onMinimize, modifier = Modifier.size(32.dp)) {
+                        Icon(Icons.Rounded.PictureInPictureAlt, contentDescription = stringResource(R.string.pip_player), tint = Color.White, modifier = Modifier.size(18.dp))
                     }
                 }
             }
@@ -2553,6 +2531,7 @@ private fun TopOverlay(
     onShareScreen: () -> Unit,
     onStopShare: () -> Unit,
     onRetryConnection: () -> Unit,
+    onMinimize: () -> Unit,
     onCloseRoom: () -> Unit,
     onLeave: () -> Unit
 ) {
@@ -2577,6 +2556,14 @@ private fun TopOverlay(
                     contentDescription = stringResource(R.string.watch_leave),
                     tint = Color.White,
                     modifier = Modifier.size(21.dp)
+                )
+            }
+            IconButton(onClick = onMinimize, modifier = Modifier.size(38.dp)) {
+                Icon(
+                    imageVector = Icons.Rounded.PictureInPictureAlt,
+                    contentDescription = stringResource(R.string.pip_player),
+                    tint = Color.White,
+                    modifier = Modifier.size(20.dp)
                 )
             }
             if (online) {
@@ -2799,7 +2786,8 @@ private fun BottomControls(
     onSkip: (Long) -> Unit,
     onJumpTime: () -> Unit,
     orientationLocked: Boolean,
-    onToggleOrientationLock: () -> Unit
+    onToggleOrientationLock: () -> Unit,
+    onMinimize: () -> Unit
 ) {
     var dragging by remember { mutableStateOf<Float?>(null) }
     val duration = ui.durationMs.coerceAtLeast(0L)
@@ -2825,6 +2813,7 @@ private fun BottomControls(
                 style = MaterialTheme.typography.labelSmall,
                 color = Color.White
             )
+            val themeColor = MaterialTheme.colorScheme.primary
             Slider(
                 value = shownPos.toFloat().coerceIn(0f, sliderMax),
                 onValueChange = { dragging = it },
@@ -2836,9 +2825,12 @@ private fun BottomControls(
                 enabled = duration > 0,
                 modifier = Modifier.weight(1f).padding(horizontal = 6.dp),
                 colors = SliderDefaults.colors(
-                    thumbColor = MaterialTheme.colorScheme.primary,
-                    activeTrackColor = MaterialTheme.colorScheme.primary,
-                    inactiveTrackColor = Color.White.copy(alpha = 0.3f)
+                    thumbColor = themeColor,
+                    activeTrackColor = themeColor,
+                    inactiveTrackColor = Color.White.copy(alpha = 0.3f),
+                    disabledThumbColor = themeColor.copy(alpha = 0.65f),
+                    disabledActiveTrackColor = themeColor.copy(alpha = 0.65f),
+                    disabledInactiveTrackColor = Color.White.copy(alpha = 0.24f)
                 )
             )
             Text(
@@ -2883,6 +2875,9 @@ private fun BottomControls(
                 }
             }
             Row(modifier = Modifier.align(Alignment.CenterEnd)) {
+                IconButton(onClick = onMinimize, modifier = Modifier.size(40.dp)) {
+                    Icon(Icons.Rounded.PictureInPictureAlt, contentDescription = stringResource(R.string.pip_player), tint = Color.White, modifier = Modifier.size(20.dp))
+                }
                 IconButton(onClick = onJumpTime, modifier = Modifier.size(40.dp).testTag(TestTags.OPEN_TIME_JUMP)) {
                     Icon(Icons.Rounded.Timer, contentDescription = stringResource(R.string.time_jump_title), tint = Color.White, modifier = Modifier.size(20.dp))
                 }
@@ -3248,8 +3243,7 @@ private fun SourceDialog(
     onDeleteLibrary: (LibraryFilm) -> Unit,
     onRenameLibrary: (LibraryFilm) -> Unit,
     onPickDeviceMedia: () -> Unit,
-    isMusic: Boolean,
-    onUpload: () -> Unit
+    isMusic: Boolean
 ) {
     val context = LocalContext.current
     AlertDialog(
@@ -3276,13 +3270,6 @@ private fun SourceDialog(
                     subtitle = "",
                     enabled = true,
                     onClick = onPickDeviceMedia
-                )
-                DialogActionRow(
-                    icon = Icons.Rounded.Share,
-                    title = stringResource(R.string.upload_link_title),
-                    subtitle = stringResource(R.string.upload_link_desc),
-                    enabled = true,
-                    onClick = onUpload
                 )
                 DialogActionRow(
                     icon = Icons.Rounded.Upload,
@@ -3645,104 +3632,6 @@ private fun SubtitleDialog(
     )
 }
 
-@OptIn(androidx.compose.foundation.layout.ExperimentalLayoutApi::class)
-@Composable
-private fun UploadDialog(
-    ui: WatchUiState,
-    fileName: String?,
-    onPickFile: () -> Unit,
-    onStart: () -> Unit,
-    onCopy: (String) -> Unit,
-    onDismiss: () -> Unit
-) {
-    AlertDialog(
-        onDismissRequest = onDismiss,
-        shape = MaterialTheme.shapes.large,
-        title = { Text(stringResource(R.string.upload_link_title)) },
-        text = {
-            Column(
-                verticalArrangement = Arrangement.spacedBy(10.dp),
-                modifier = Modifier.verticalScroll(rememberScrollState())
-            ) {
-                Text(
-                    text = stringResource(R.string.upload_link_desc),
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant
-                )
-                GradientButton(
-                    text = if (fileName == null) stringResource(R.string.upload_pick_file) else fileName,
-                    onClick = onPickFile,
-                    icon = Icons.Rounded.Movie,
-                    enabled = !ui.uploadBusy,
-                    modifier = Modifier.fillMaxWidth(),
-                    height = 46.dp
-                )
-                Surface(
-                    shape = RoundedCornerShape(12.dp),
-                    color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.45f)
-                ) {
-                    Column(Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 10.dp)) {
-                        Text(
-                            text = FileUploader.SERVICE,
-                            style = MaterialTheme.typography.bodyMedium,
-                            fontWeight = FontWeight.SemiBold
-                        )
-                        Text(
-                            text = stringResource(R.string.upload_pomf_note),
-                            style = MaterialTheme.typography.labelSmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant
-                        )
-                    }
-                }
-                if (ui.uploadBusy) {
-                    LinearProgressIndicator(
-                        progress = { ui.uploadProgress / 100f },
-                        modifier = Modifier.fillMaxWidth()
-                    )
-                    Text(
-                        text = stringResource(R.string.upload_progress, ui.uploadProgress),
-                        style = MaterialTheme.typography.labelMedium
-                    )
-                }
-                if (ui.uploadError) {
-                    Text(
-                        text = stringResource(R.string.upload_failed),
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.error
-                    )
-                }
-                if (ui.uploadUrl != null) {
-                    Text(
-                        text = ui.uploadUrl,
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.primary,
-                        maxLines = 3,
-                        overflow = TextOverflow.Ellipsis
-                    )
-                    OutlinedButton(
-                        onClick = { onCopy(ui.uploadUrl) },
-                        shape = RoundedCornerShape(14.dp),
-                        modifier = Modifier.fillMaxWidth()
-                    ) {
-                        Icon(Icons.Rounded.ContentCopy, contentDescription = null, modifier = Modifier.size(18.dp))
-                        Spacer(Modifier.width(8.dp))
-                        Text(stringResource(R.string.upload_copy_link))
-                    }
-                }
-            }
-        },
-        confirmButton = {
-            TextButton(
-                onClick = onStart,
-                enabled = fileName != null && !ui.uploadBusy
-            ) { Text(stringResource(R.string.upload_start)) }
-        },
-        dismissButton = {
-            TextButton(onClick = onDismiss) { Text(stringResource(R.string.watch_cancel)) }
-        }
-    )
-}
-
 private fun laneSenderColor(name: String): Color {
     val palette = listOf(
         Color(0xFF93C5FD), Color(0xFFFCA5A5), Color(0xFF86EFAC), Color(0xFFFDE68A),
@@ -3754,6 +3643,247 @@ private fun laneSenderColor(name: String): Color {
 
 private fun formatSize(context: Context, bytes: Long): String =
     if (bytes <= 0) "" else context.getString(R.string.size_mb, String.format(java.util.Locale.US, "%.1f", bytes / 1048576.0))
+
+@Composable
+fun RoomMiniPlayerPopup(
+    vm: WatchViewModel,
+    onRestore: () -> Unit,
+    onLeave: () -> Unit
+) {
+    val context = LocalContext.current
+    val ui by vm.ui.collectAsStateWithLifecycle()
+    val isMusic = vm.config.mediaKind == MediaKind.MUSIC
+    val themeColor = MaterialTheme.colorScheme.primary
+    var offX by remember { mutableFloatStateOf(0f) }
+    var offY by remember { mutableFloatStateOf(0f) }
+
+    LaunchedEffect(ui.roomClosed, ui.kicked) {
+        if (ui.roomClosed) {
+            Toast.makeText(context, R.string.room_closed_text, Toast.LENGTH_SHORT).show()
+            delay(500)
+            onLeave()
+        } else if (ui.kicked) {
+            Toast.makeText(context, R.string.kicked_text, Toast.LENGTH_SHORT).show()
+            delay(500)
+            onLeave()
+        }
+    }
+
+    Box(
+        modifier = Modifier
+            .fillMaxSize()
+            .navigationBarsPadding()
+            .padding(horizontal = 14.dp, vertical = 72.dp),
+        contentAlignment = Alignment.BottomEnd
+    ) {
+        val dragMod = Modifier
+            .offset { IntOffset(offX.roundToInt(), offY.roundToInt()) }
+            .pointerInput(Unit) {
+                detectDragGestures { change, drag ->
+                    change.consume()
+                    offX += drag.x
+                    offY += drag.y
+                }
+            }
+
+        if (isMusic) {
+            val active = ui.musicTracks.firstOrNull { it.id == ui.currentTrackId } ?: ui.musicTracks.firstOrNull()
+            val coverBmp = remember(active?.coverB64) {
+                active?.coverB64?.takeIf { it.isNotBlank() }?.let { raw ->
+                    val clean = raw.substringAfter("base64,", raw)
+                    runCatching { android.util.Base64.decode(clean, android.util.Base64.DEFAULT) }
+                        .getOrNull()?.let { bytes -> android.graphics.BitmapFactory.decodeByteArray(bytes, 0, bytes.size) }
+                }
+            }
+            Surface(
+                shape = RoundedCornerShape(20.dp),
+                color = Color(0xFF171326).copy(alpha = 0.96f),
+                border = BorderStroke(1.2.dp, themeColor.copy(alpha = 0.72f)),
+                shadowElevation = 12.dp,
+                modifier = dragMod
+                    .widthIn(min = 248.dp, max = 300.dp)
+                    .clickable(onClick = onRestore)
+            ) {
+                Row(
+                    modifier = Modifier.padding(horizontal = 10.dp, vertical = 8.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    Box(
+                        modifier = Modifier
+                            .size(42.dp)
+                            .clip(RoundedCornerShape(12.dp))
+                            .background(themeColor.copy(alpha = 0.25f)),
+                        contentAlignment = Alignment.Center
+                    ) {
+                        if (coverBmp != null) {
+                            Image(
+                                bitmap = coverBmp.asImageBitmap(),
+                                contentDescription = null,
+                                contentScale = androidx.compose.ui.layout.ContentScale.Crop,
+                                modifier = Modifier.fillMaxSize()
+                            )
+                        } else {
+                            Icon(Icons.Rounded.MusicNote, contentDescription = null, tint = Color.White, modifier = Modifier.size(22.dp))
+                        }
+                    }
+                    Column(Modifier.weight(1f)) {
+                        Text(
+                            text = active?.title ?: RoomCodes.pretty(vm.config.roomCode),
+                            color = Color.White,
+                            fontSize = 12.5.sp,
+                            fontWeight = FontWeight.Bold,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
+                        )
+                        Text(
+                            text = "\u202A${RoomCodes.pretty(vm.config.roomCode)}\u202C · ${(ui.participants.size).coerceAtLeast(1)}/8",
+                            color = Color.White.copy(alpha = 0.72f),
+                            fontSize = 10.5.sp,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
+                        )
+                    }
+                    IconButton(onClick = { vm.skipMusic(-1) }, modifier = Modifier.size(28.dp)) {
+                        Icon(Icons.Rounded.SkipPrevious, contentDescription = stringResource(R.string.music_previous), tint = Color.White, modifier = Modifier.size(18.dp))
+                    }
+                    IconButton(onClick = { vm.togglePlay() }, modifier = Modifier.size(30.dp)) {
+                        Icon(
+                            if (ui.isPlaying) Icons.Rounded.Pause else Icons.Rounded.PlayArrow,
+                            contentDescription = stringResource(R.string.music_play_pause),
+                            tint = Color.White,
+                            modifier = Modifier.size(21.dp)
+                        )
+                    }
+                    IconButton(onClick = { vm.skipMusic(1) }, modifier = Modifier.size(28.dp)) {
+                        Icon(Icons.Rounded.SkipNext, contentDescription = stringResource(R.string.music_next), tint = Color.White, modifier = Modifier.size(18.dp))
+                    }
+                    IconButton(onClick = onRestore, modifier = Modifier.size(26.dp)) {
+                        Icon(Icons.Rounded.Fullscreen, contentDescription = stringResource(R.string.pip_expand), tint = Color.White, modifier = Modifier.size(17.dp))
+                    }
+                    IconButton(onClick = onLeave, modifier = Modifier.size(26.dp)) {
+                        Icon(Icons.Rounded.Close, contentDescription = stringResource(R.string.watch_leave), tint = Color.White.copy(alpha = 0.85f), modifier = Modifier.size(16.dp))
+                    }
+                }
+            }
+        } else {
+            Surface(
+                shape = RoundedCornerShape(18.dp),
+                color = Color(0xFF14111E).copy(alpha = 0.96f),
+                border = BorderStroke(1.2.dp, themeColor.copy(alpha = 0.72f)),
+                shadowElevation = 12.dp,
+                modifier = dragMod
+                    .width(204.dp)
+                    .clickable(onClick = onRestore)
+            ) {
+                Column {
+                    Box(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .aspectRatio(16f / 9f)
+                            .background(Color.Black),
+                        contentAlignment = Alignment.Center
+                    ) {
+                        if (ui.screenShare != null && ui.jpegShare != null) {
+                            Image(
+                                bitmap = ui.jpegShare!!.asImageBitmap(),
+                                contentDescription = null,
+                                contentScale = androidx.compose.ui.layout.ContentScale.Crop,
+                                modifier = Modifier.fillMaxSize()
+                            )
+                        } else if (ui.hasSource) {
+                            AndroidView(
+                                factory = { ctx ->
+                                    PlayerView(ctx).apply {
+                                        useController = false
+                                        player = vm.player
+                                        resizeMode = AspectRatioFrameLayout.RESIZE_MODE_FIT
+                                        setShutterBackgroundColor(android.graphics.Color.BLACK)
+                                    }
+                                },
+                                update = { pv ->
+                                    pv.subtitleView?.visibility = android.view.View.GONE
+                                },
+                                modifier = Modifier.fillMaxSize()
+                            )
+                        } else {
+                            Icon(Icons.Rounded.Movie, contentDescription = null, tint = Color.White.copy(alpha = 0.75f), modifier = Modifier.size(30.dp))
+                        }
+
+                        if (ui.cueText.isNotBlank() && !ui.subtitlesOff && ui.hasSource) {
+                            Text(
+                                text = ui.cueText,
+                                color = Color.White,
+                                fontSize = 10.sp,
+                                textAlign = TextAlign.Center,
+                                maxLines = 2,
+                                overflow = TextOverflow.Ellipsis,
+                                modifier = Modifier
+                                    .align(Alignment.BottomCenter)
+                                    .padding(horizontal = 6.dp, vertical = 4.dp)
+                                    .background(Color.Black.copy(alpha = 0.65f), RoundedCornerShape(6.dp))
+                                    .padding(horizontal = 5.dp, vertical = 2.dp)
+                            )
+                        }
+
+                        Row(
+                            modifier = Modifier
+                                .align(Alignment.TopEnd)
+                                .padding(4.dp),
+                            horizontalArrangement = Arrangement.spacedBy(4.dp)
+                        ) {
+                            Box(
+                                modifier = Modifier
+                                    .size(26.dp)
+                                    .clip(CircleShape)
+                                    .background(Color.Black.copy(alpha = 0.64f))
+                                    .clickable(onClick = onRestore),
+                                contentAlignment = Alignment.Center
+                            ) {
+                                Icon(Icons.Rounded.Fullscreen, contentDescription = stringResource(R.string.pip_expand), tint = Color.White, modifier = Modifier.size(16.dp))
+                            }
+                            Box(
+                                modifier = Modifier
+                                    .size(26.dp)
+                                    .clip(CircleShape)
+                                    .background(Color.Black.copy(alpha = 0.64f))
+                                    .clickable(onClick = onLeave),
+                                contentAlignment = Alignment.Center
+                            ) {
+                                Icon(Icons.Rounded.Close, contentDescription = stringResource(R.string.watch_leave), tint = Color.White, modifier = Modifier.size(15.dp))
+                            }
+                        }
+                    }
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(horizontal = 8.dp, vertical = 5.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(6.dp)
+                    ) {
+                        IconButton(onClick = { vm.togglePlay() }, modifier = Modifier.size(28.dp)) {
+                            Icon(
+                                if (ui.isPlaying) Icons.Rounded.Pause else Icons.Rounded.PlayArrow,
+                                contentDescription = stringResource(if (ui.isPlaying) R.string.watch_pause else R.string.watch_play),
+                                tint = Color.White,
+                                modifier = Modifier.size(20.dp)
+                            )
+                        }
+                        Text(
+                            text = "\u202A${RoomCodes.pretty(vm.config.roomCode)}\u202C · ${(ui.participants.size).coerceAtLeast(1)}/8",
+                            color = Color.White,
+                            fontSize = 11.sp,
+                            fontWeight = FontWeight.Bold,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                            modifier = Modifier.weight(1f)
+                        )
+                    }
+                }
+            }
+        }
+    }
+}
 
 private fun queryDisplayName(context: Context, uri: Uri): String? {
     var name: String? = null

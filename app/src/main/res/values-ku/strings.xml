@@ -458,4 +458,6 @@
     <string name="smart_view_subs_ready">jêrnivîsên çalak dê li ser TV-yê xuya bibin</string>
     <string name="smart_view_tv_playing">Li ser TV-yê lîstin - li vir lîstin kontrol bikin</string>
     <string name="copied">Kopî kirin</string>
+    <string name="pip_player">Lîstikvanê popupê (li odeyê bimîne)</string>
+    <string name="pip_expand">Vegere odeyê</string>
 </resources>

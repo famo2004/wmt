@@ -458,4 +458,6 @@
     <string name="smart_view_subs_ready">Aktif altyazılar TV\'de görünecek</string>
     <string name="smart_view_tv_playing">TV\'de oynatma — oynatmayı buradan kontrol edin</string>
     <string name="copied">Kopyalandı</string>
+    <string name="pip_player">Açılır pencere oynatıcısı (odada kalın)</string>
+    <string name="pip_expand">Odaya dön</string>
 </resources>

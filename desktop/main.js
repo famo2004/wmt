@@ -338,17 +338,6 @@ function parseMusicTrackName(fileName) {
   return { artist: '', title: base || 'music' };
 }
 
-ipcMain.handle('upload:file', async (_e, service) => {
-  const res = await dialog.showOpenDialog(win, {
-    title: 'انتخاب فیلم برای آپلود',
-    properties: ['openFile'],
-    filters: [{ name: 'فیلم و موزیک', extensions: ['mp4', 'm4v', 'webm', 'mov', 'mkv', 'mp3', 'm4a', 'wav', 'ogg', 'flac', 'aac'] }]
-  });
-  if (res.canceled || !res.filePaths.length) return { canceled: true };
-  const result = await uploadToHost(res.filePaths[0], service);
-  return Object.assign({ canceled: false }, result);
-});
-
 ipcMain.handle('music:upload', async () => {
   const res = await dialog.showOpenDialog(win, {
     title: 'انتخاب موزیک برای آپلود',

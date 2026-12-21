@@ -1,4 +1,4 @@
-const CACHE = 'wmt-web-v16';
+const CACHE = 'wmt-web-v20';
 const ASSETS = [
   './', './index.html', './style.css', './app.js', './core.js', './room.js', './subtitles.js', './embedded-subs.js',
   './manifest.webmanifest', './assets/icon-192.png', './assets/icon-512.png', './assets/logo-mark.png', './assets/fonts/vazirmatn_regular.ttf', './assets/fonts/vazirmatn_bold.ttf', './assets/fonts/yellowtail_regular.ttf'

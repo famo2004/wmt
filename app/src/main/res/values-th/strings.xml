@@ -458,4 +458,6 @@
     <string name="smart_view_subs_ready">คำบรรยายที่ใช้งานจะปรากฏบนทีวี</string>
     <string name="smart_view_tv_playing">กำลังเล่นบนทีวี — ควบคุมการเล่นที่นี่</string>
     <string name="copied">คัดลอกแล้ว</string>
+    <string name="pip_player">(อยู่ในห้อง)</string>
+    <string name="pip_expand">กลับห้อง</string>
 </resources>

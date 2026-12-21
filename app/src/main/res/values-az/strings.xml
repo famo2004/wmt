@@ -458,4 +458,6 @@
     <string name="smart_view_subs_ready">Aktiv subtitrlər TV-də görünəcək</string>
     <string name="smart_view_tv_playing">TV-də ifa — burada oxutmaya nəzarət edin</string>
     <string name="copied">Kopyalandı</string>
+    <string name="pip_player">Popup pleyer (otaqda qalın)</string>
+    <string name="pip_expand">Otağa qayıdın</string>
 </resources>

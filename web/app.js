@@ -115,7 +115,8 @@
     shareVideo: null,
     remoteShareFrom: '',
     hostId: '',
-    blocked: new Set()
+    blocked: new Set(),
+    minimized: false
   };
   try { sessionStorage.setItem('wmt_client_id', state.clientId); } catch (_) {}
 
@@ -738,6 +739,7 @@
     }
     const eq = $('music-eq-bars');
     if (eq) eq.classList.toggle('playing', isPlaying);
+    if (state.minimized) syncWebMiniUi();
     const thumb = $('music-mini-thumb');
     const curCover = trackCoverSrc(current);
     if (thumb) {
@@ -1290,7 +1292,7 @@
     }
   }
   function handleStatus(st) {
-    if (state.screen !== 'room') return;
+    if (!state.roomCode || state.closed) return;
     if (st.phase === 'ready') {
       state.transportReady = true;
       state.everReady = true;
@@ -1422,7 +1424,7 @@
 
   setInterval(housekeeping, 500);
   function housekeeping() {
-    if (state.screen !== 'room' || !state.transportReady) return;
+    if (!state.roomCode || state.closed || !state.transportReady) return;
     const now = Date.now();
     if (now - state.lastHelloAt >= 1800) {
       state.lastHelloAt = now;
@@ -1474,7 +1476,7 @@
     try {
       let list = loadRecent().filter(r => !(r.code === code && !!r.isHost === !!isHost && !!r.bothLocal === !!bothLocal && !!r.music === !!music));
       list.unshift({ code, isHost: !!isHost, bothLocal: !!bothLocal, music: !!music, ts: Date.now() });
-      list = list.slice(0, 8);
+      list = list.slice(0, 12);
       localStorage.setItem('wmt_recent_rooms', JSON.stringify(list));
       renderRecent();
     } catch (_) {}
@@ -1482,49 +1484,139 @@
   function loadRecent() {
     try { return JSON.parse(localStorage.getItem('wmt_recent_rooms') || '[]'); } catch (_) { return []; }
   }
+  function renderRecentRow(r) {
+    const row = document.createElement('div');
+    row.className = 'lib-row';
+    const info = document.createElement('div');
+    info.className = 'lib-info';
+    const nm = document.createElement('div');
+    nm.className = 'lib-name';
+    nm.textContent = R.prettyCode(r.code);
+    const sub = document.createElement('div');
+    sub.className = 'lib-size';
+    sub.textContent = (r.bothLocal && !r.music ? 'هر دو فیلم را داریم · ' : '') + (r.isHost ? 'میزبان' : 'مهمان');
+    info.appendChild(nm); info.appendChild(sub);
+    row.appendChild(info);
+    const join = document.createElement('button');
+    join.className = 'btn rejoin-btn small';
+    join.textContent = 'ورود دوباره';
+    join.addEventListener('click', (ev) => {
+      ev.stopPropagation();
+      if (!requireName()) return;
+      enterRoom(r.code, !!r.isHost, !!r.bothLocal, !!r.music);
+    });
+    row.appendChild(join);
+    const del = document.createElement('button');
+    del.className = 'btn ghost small';
+    del.textContent = 'حذف';
+    del.addEventListener('click', (ev) => {
+      ev.stopPropagation();
+      const rest = loadRecent().filter(x => !(x.code === r.code && !!x.isHost === !!r.isHost && !!x.bothLocal === !!r.bothLocal && !!x.music === !!r.music));
+      localStorage.setItem('wmt_recent_rooms', JSON.stringify(rest));
+      renderRecent();
+    });
+    row.appendChild(del);
+    return row;
+  }
   function renderRecent() {
     const card = $('recent-card');
-    const list = $('recent-list');
-    if (!card || !list) return;
+    const videoList = $('recent-video-list');
+    const musicList = $('recent-music-list');
+    const videoEmpty = $('recent-video-empty');
+    const musicEmpty = $('recent-music-empty');
+    if (!card || !videoList || !musicList) return;
     const rooms = loadRecent().filter(r => !isClosedCode(r.code));
     card.classList.toggle('hidden', rooms.length === 0);
-    list.innerHTML = '';
-    for (const r of rooms.slice(0, 5)) {
-      const row = document.createElement('div');
-      row.className = 'lib-row';
-      const info = document.createElement('div');
-      info.className = 'lib-info';
-      const nm = document.createElement('div');
-      nm.className = 'lib-name';
-      nm.textContent = R.prettyCode(r.code);
-      const sub = document.createElement('div');
-      sub.className = 'lib-size';
-      sub.textContent = (r.music ? 'اتاق موزیک · ' : (r.bothLocal ? 'هر دو فیلم را داریم · ' : '')) + (r.isHost ? 'میزبان' : 'مهمان');
-      info.appendChild(nm); info.appendChild(sub);
-      row.appendChild(info);
-      const join = document.createElement('button');
-      join.className = 'btn rejoin-btn small';
-      join.textContent = 'ورود دوباره';
-      join.addEventListener('click', (ev) => {
-        ev.stopPropagation();
-        if (!requireName()) return;
-        enterRoom(r.code, !!r.isHost, !!r.bothLocal, !!r.music);
-      });
-      row.appendChild(join);
-      const del = document.createElement('button');
-      del.className = 'btn ghost small';
-      del.textContent = 'حذف';
-      del.addEventListener('click', (ev) => {
-        ev.stopPropagation();
-        const rest = loadRecent().filter(x => !(x.code === r.code && !!x.isHost === !!r.isHost && !!x.bothLocal === !!r.bothLocal && !!x.music === !!r.music));
-        localStorage.setItem('wmt_recent_rooms', JSON.stringify(rest));
-        renderRecent();
-      });
-      row.appendChild(del);
-      list.appendChild(row);
+    const videoRooms = rooms.filter(r => !r.music).slice(0, 5);
+    const musicRooms = rooms.filter(r => !!r.music).slice(0, 5);
+    videoList.innerHTML = '';
+    musicList.innerHTML = '';
+    for (const r of videoRooms) videoList.appendChild(renderRecentRow(r));
+    for (const r of musicRooms) musicList.appendChild(renderRecentRow(r));
+    if (videoEmpty) videoEmpty.classList.toggle('hidden', videoRooms.length > 0);
+    if (musicEmpty) musicEmpty.classList.toggle('hidden', musicRooms.length > 0);
+  }
+  function syncWebMiniUi() {
+    const el = $('web-mini-player');
+    if (!el) return;
+    const on = !!state.minimized && !!state.roomCode && !state.closed;
+    el.classList.toggle('hidden', !on);
+    if (!on) return;
+    const isMus = isMusicRoom();
+    el.classList.toggle('is-music', isMus);
+    const slot = $('web-mini-video-slot');
+    const musArt = $('web-mini-music-art');
+    if (slot) slot.classList.toggle('hidden', isMus);
+    if (musArt) musArt.classList.toggle('hidden', !isMus);
+    const prevBtn = $('web-mini-prev');
+    const nextBtn = $('web-mini-next');
+    if (prevBtn) prevBtn.classList.toggle('hidden', !isMus);
+    if (nextBtn) nextBtn.classList.toggle('hidden', !isMus);
+    const curTrack = isMus ? (state.musicTracks.find(t => t.id === state.currentTrackId) || state.musicTracks[0] || null) : null;
+    const covImg = $('web-mini-cover-img');
+    const covGlyph = $('web-mini-music-glyph');
+    if (isMus && covImg) {
+      const cov = curTrack ? trackCoverSrc(curTrack) : '';
+      if (cov) {
+        covImg.src = cov;
+        covImg.classList.remove('hidden');
+        if (covGlyph) covGlyph.classList.add('hidden');
+      } else {
+        covImg.src = '';
+        covImg.classList.add('hidden');
+        if (covGlyph) covGlyph.classList.remove('hidden');
+      }
+    }
+    const titleEl = $('web-mini-title');
+    if (titleEl) {
+      if (isMus) titleEl.textContent = (curTrack && curTrack.title) ? curTrack.title : 'اتاق موزیک';
+      else titleEl.textContent = (state.source && state.source.title) ? state.source.title : 'اتاق ویدیو';
+    }
+    const subEl = $('web-mini-subtext');
+    if (subEl) {
+      subEl.textContent = R.prettyCode(state.roomCode) + ' · ' + (1 + state.peers.size) + '/8';
+    }
+    const playBtn = $('web-mini-play');
+    if (playBtn) {
+      const playing = wantsPlaying();
+      playBtn.innerHTML = playing
+        ? '<svg viewBox="0 0 24 24" width="16" height="16" fill="currentColor"><path d="M6 19h4V5H6v14zm8-14v14h4V5h-4z"/></svg>'
+        : '<svg viewBox="0 0 24 24" width="16" height="16" fill="currentColor"><path d="M8 5v14l11-7z"/></svg>';
+    }
+  }
+  function minimizeRoom() {
+    if (!state.roomCode || state.closed) return;
+    state.minimized = true;
+    const isMus = isMusicRoom();
+    const slot = $('web-mini-video-slot');
+    if (!isMus && slot && video && video.parentElement !== slot) {
+      slot.appendChild(video);
+    }
+    const box = $('web-mini-player');
+    if (box) { box.style.left = '14px'; box.style.top = ''; box.style.bottom = '14px'; }
+    syncWebMiniUi();
+    showScreen('home');
+    renderRecent();
+  }
+  function restoreRoom() {
+    const stage = $('stage');
+    if (stage && video && video.parentElement !== stage) {
+      stage.insertBefore(video, stage.firstChild);
+    }
+    state.minimized = false;
+    syncWebMiniUi();
+    if ($('web-mini-sub')) { $('web-mini-sub').classList.add('hidden'); $('web-mini-sub').textContent = ''; }
+    if (state.roomCode && !state.closed) {
+      showScreen('room');
+      resetControlsTimer();
     }
   }
   function enterRoom(code, isHost, bothLocal, music) {
+    if (state.roomCode === code && !state.closed && state.minimized && !!music === (state.mediaKind === 'music')) {
+      restoreRoom();
+      return;
+    }
+    if (state.minimized) restoreRoom();
     saveVideoProgressNow(false);
     state.mediaKind = music ? 'music' : 'video';
     state.musicTracks = [];
@@ -1598,6 +1690,12 @@
   function leaveRoom() {
     if (state.closed) return;
     state.closed = true;
+    state.minimized = false;
+    const stage = $('stage');
+    if (stage && video && video.parentElement !== stage) {
+      stage.insertBefore(video, stage.firstChild);
+    }
+    syncWebMiniUi();
     try { send({ t: 'bye' }); } catch (_) {}
     if (state.conn) { try { state.conn.close(); } catch (_) {} state.conn = null; }
     state.transportReady = false;
@@ -1625,6 +1723,7 @@
     }
     if (state.peers.size === 0) row.appendChild(pill(state.isHost ? 'منتظر ورود بقیه...' : 'منتظر میزبان...', true));
     else row.appendChild(pill('متصل', false));
+    if (state.minimized) syncWebMiniUi();
   }
   function pill(text, spinner) {
     const d = document.createElement('div');
@@ -1719,16 +1818,20 @@
     syncRailVisibility();
     updateTimes();
     if (isMusicRoom()) renderMusicPanel();
+    if (state.minimized) syncWebMiniUi();
     if (wantsPlaying()) resetControlsTimer();
   }
   let sliderDragging = false;
   let musicSeekDragging = false;
   function updateTimes() {
     const dur = durationMs();
-    const cur = sliderDragging ? Number($('seek-slider').value) / 1000 * dur : currentPosMs();
+    const slider = $('seek-slider');
+    const cur = sliderDragging ? Number(slider.value) / 1000 * dur : currentPosMs();
     $('time-cur').textContent = fmtTime(cur);
     $('time-dur').textContent = fmtTime(dur);
-    if (!sliderDragging) $('seek-slider').value = dur > 0 ? String(Math.round(cur / dur * 1000)) : '0';
+    const val = sliderDragging ? Number(slider.value) : (dur > 0 ? Math.round(cur / dur * 1000) : 0);
+    if (!sliderDragging) slider.value = String(val);
+    slider.style.setProperty('--seek-pct', (Math.max(0, Math.min(1000, val)) / 10).toFixed(2) + '%');
     if ($('music-time-cur')) $('music-time-cur').textContent = fmtTime(musicSeekDragging ? Number($('music-seek').value) / 1000 * dur : cur);
     if ($('music-time-dur')) $('music-time-dur').textContent = fmtTime(dur);
     if ($('music-seek') && !musicSeekDragging) $('music-seek').value = dur > 0 ? String(Math.round(cur / dur * 1000)) : '0';
@@ -1784,6 +1887,11 @@
     }
     if (merged) { el.textContent = merged; el.classList.remove('hidden'); }
     else { el.classList.add('hidden'); el.textContent = ''; }
+    const miniSub = $('web-mini-sub');
+    if (miniSub) {
+      if (state.minimized && !isMusicRoom() && merged) { miniSub.textContent = merged; miniSub.classList.remove('hidden'); }
+      else { miniSub.textContent = ''; miniSub.classList.add('hidden'); }
+    }
   }
   video.addEventListener('timeupdate', updateSubtitleOverlay);
   video.addEventListener('seeked', updateSubtitleOverlay);
@@ -2243,25 +2351,6 @@
       if (btn) btn.disabled = false;
     }
   }
-  async function uploadSelected() {
-    const fileInput = $('upload-file');
-    const file = fileInput.files && fileInput.files[0];
-    if (!file) { toast('اول یک فایل فیلم انتخاب کن.'); return; }
-    const status = $('upload-status');
-    status.textContent = 'در حال آپلود... 0%';
-    try {
-      const link = await uploadMediaFast(file, (pct) => {
-        status.textContent = 'در حال آپلود... ' + pct + '%';
-      });
-      status.textContent = 'لینک آماده شد: ' + link;
-      state.localCopyFile = file;
-      setUrlSource(link, { keepLocalFile: true });
-      toast('آپلود تمام شد و لینک به عنوان فیلم اتاق تنظیم شد.');
-    } catch (e) {
-      status.textContent = 'آپلود نشد. از لینک مستقیم یا حالت «هر دو فیلم را داریم» استفاده کن.';
-      toast('آپلود ناموفق بود.');
-    }
-  }
   function renderSubsDialog() {
     const listEl = $('subs-embedded-list');
     const noteEl = $('subs-embedded-note');
@@ -2544,7 +2633,6 @@
     if (setUrlSource($('url-input').value)) { showModal('dialog-source', false); toast('فیلم برای همه تنظیم شد'); }
     else $('url-error').classList.remove('hidden');
   });
-  $('btn-upload').addEventListener('click', uploadSelected);
   $('btn-subs').addEventListener('click', () => { renderSubsDialog(); showModal('dialog-subs', true); });
   if ($('btn-subs-bar')) $('btn-subs-bar').addEventListener('click', () => { renderSubsDialog(); showModal('dialog-subs', true); });
   if ($('btn-lyrics') && $('lyrics-input')) {
@@ -2735,12 +2823,52 @@
   });
   $('jump-input').addEventListener('keydown', (e) => { if (e.key === 'Enter') $('jump-ok').click(); });
   function togglePip() {
-    if (!state.loaded) return;
+    if (!state.loaded) { minimizeRoom(); return; }
     if (document.pictureInPictureElement) { document.exitPictureInPicture().catch(() => {}); return; }
-    if (!video.requestPictureInPicture) { toast('پنجره‌ی شناور در این مرورگر پشتیبانی نمی‌شود'); return; }
-    video.requestPictureInPicture().catch(() => toast('پنجره‌ی شناور باز نشد'));
+    if (!video.requestPictureInPicture) { minimizeRoom(); return; }
+    video.requestPictureInPicture().catch(() => minimizeRoom());
   }
   if ($('btn-pip')) $('btn-pip').addEventListener('click', togglePip);
+  if ($('btn-room-mini')) $('btn-room-mini').addEventListener('click', minimizeRoom);
+  if ($('music-mini-btn')) $('music-mini-btn').addEventListener('click', minimizeRoom);
+  if ($('web-mini-restore')) $('web-mini-restore').addEventListener('click', (e) => { e.stopPropagation(); restoreRoom(); });
+  if ($('web-mini-close')) $('web-mini-close').addEventListener('click', (e) => { e.stopPropagation(); leaveRoom(); });
+  if ($('web-mini-play')) $('web-mini-play').addEventListener('click', (e) => { e.stopPropagation(); if (isMusicRoom()) toggleMusicPlay(); else togglePlay(); });
+  if ($('web-mini-prev')) $('web-mini-prev').addEventListener('click', (e) => { e.stopPropagation(); skipMusic(-1); });
+  if ($('web-mini-next')) $('web-mini-next').addEventListener('click', (e) => { e.stopPropagation(); skipMusic(1); });
+  if ($('web-mini-player')) {
+    const miniBox = $('web-mini-player');
+    let dragId = null, startX = 0, startY = 0, baseL = 0, baseT = 0, moved = false;
+    miniBox.addEventListener('pointerdown', (e) => {
+      if (e.target.closest('button')) return;
+      dragId = e.pointerId;
+      moved = false;
+      startX = e.clientX;
+      startY = e.clientY;
+      const r = miniBox.getBoundingClientRect();
+      baseL = r.left;
+      baseT = r.top;
+      try { miniBox.setPointerCapture(dragId); } catch (_) {}
+    });
+    miniBox.addEventListener('pointermove', (e) => {
+      if (dragId === null || e.pointerId !== dragId) return;
+      const dx = e.clientX - startX;
+      const dy = e.clientY - startY;
+      if (Math.hypot(dx, dy) > 6) moved = true;
+      if (!moved) return;
+      const maxL = Math.max(8, window.innerWidth - miniBox.offsetWidth - 8);
+      const maxT = Math.max(8, window.innerHeight - miniBox.offsetHeight - 8);
+      miniBox.style.left = Math.max(8, Math.min(maxL, baseL + dx)) + 'px';
+      miniBox.style.top = Math.max(8, Math.min(maxT, baseT + dy)) + 'px';
+      miniBox.style.bottom = 'auto';
+    });
+    miniBox.addEventListener('pointerup', (e) => {
+      if (dragId === null || e.pointerId !== dragId) return;
+      dragId = null;
+      if (!moved && !e.target.closest('button')) restoreRoom();
+    });
+    miniBox.addEventListener('pointercancel', () => { dragId = null; });
+  }
   document.addEventListener('visibilitychange', () => {
     if (document.hidden && state.loaded && wantsPlaying() && video.requestPictureInPicture && !document.pictureInPictureElement) {
       video.requestPictureInPicture().catch(() => {});

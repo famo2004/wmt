@@ -458,4 +458,6 @@
     <string name="smart_view_subs_ready">θα εμφανιστούν στην τηλεόραση</string>
     <string name="smart_view_tv_playing">Αναπαραγωγή στην τηλεόραση — ελέγξτε την αναπαραγωγή εδώ</string>
     <string name="copied">Αντιγράφηκε</string>
+    <string name="pip_player">Αναδυόμενο πρόγραμμα αναπαραγωγής (μείνετε στο δωμάτιο)</string>
+    <string name="pip_expand">Επιστροφή στο δωμάτιο</string>
 </resources>

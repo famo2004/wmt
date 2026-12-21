@@ -458,4 +458,6 @@
     <string name="smart_view_subs_ready">Legendas ativas aparecerão na TV</string>
     <string name="smart_view_tv_playing">Playing on TV — control playback here</string>
     <string name="copied">Copied</string>
+    <string name="pip_player">Popup player (permaneça no quarto)</string>
+    <string name="pip_expand">Voltar para o quarto</string>
 </resources>

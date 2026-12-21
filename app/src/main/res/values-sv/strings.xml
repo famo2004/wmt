@@ -458,4 +458,6 @@
     <string name="smart_view_subs_ready">Aktiva undertexter kommer att visas på TV:n</string>
     <string name="smart_view_tv_playing">Spela upp på TV — styr uppspelningen här</string>
     <string name="copied">kopierad</string>
+    <string name="pip_player">Popup-spelare (stanna i rummet)</string>
+    <string name="pip_expand">Gå tillbaka till rummet</string>
 </resources>

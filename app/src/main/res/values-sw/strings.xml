@@ -458,4 +458,6 @@
     <string name="smart_view_subs_ready">Manukuu amilifu yataonekana kwenye TV</string>
     <string name="smart_view_tv_playing">Inacheza kwenye TV — dhibiti uchezaji hapa</string>
     <string name="copied">Imenakiliwa</string>
+    <string name="pip_player">(kaa chumbani)</string>
+    <string name="pip_expand">Rudi kwenye chumba</string>
 </resources>

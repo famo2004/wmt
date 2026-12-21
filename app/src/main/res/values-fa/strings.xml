@@ -469,4 +469,6 @@
     <string name="smart_view_subs_ready">زیرنویس فعال روی تلویزیون هم نمایش داده می‌شود</string>
     <string name="smart_view_tv_playing">در حال پخش روی تلویزیون — کنترل از همین‌جا</string>
     <string name="copied">کپی شد</string>
+    <string name="pip_player">پنجره شناور (ماندن در اتاق)</string>
+    <string name="pip_expand">بازگشت به اتاق</string>
 </resources>

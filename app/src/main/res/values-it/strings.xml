@@ -458,4 +458,6 @@
     <string name="smart_view_subs_ready">I sottotitoli attivi verranno visualizzati sulla TV</string>
     <string name="smart_view_tv_playing">Riproduzione su TV: controlla qui la riproduzione</string>
     <string name="copied">Copiato</string>
+    <string name="pip_player">Lettore popup (rimanere in camera)</string>
+    <string name="pip_expand">Ritorna nella stanza</string>
 </resources>

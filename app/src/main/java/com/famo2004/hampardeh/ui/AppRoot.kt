@@ -34,6 +34,7 @@ import com.famo2004.hampardeh.ui.theme.normalizeThemeId
 import com.famo2004.hampardeh.ui.watch.WatchConfig
 import com.famo2004.hampardeh.ui.watch.WatchScreen
 import com.famo2004.hampardeh.ui.watch.WatchViewModel
+import com.famo2004.hampardeh.ui.watch.RoomMiniPlayerPopup
 import com.famo2004.hampardeh.util.AppLanguages
 import kotlinx.coroutines.delay
 import java.util.Locale
@@ -91,23 +92,32 @@ fun AppRoot() {
     var tab by remember { mutableStateOf(prefs.getInt("last_tab", 0).let { if (it in 0..2) it else 0 }) }
     var tabHistory by remember { mutableStateOf(listOf<Int>()) }
     var roomVm by remember { mutableStateOf<WatchViewModel?>(null) }
+    var roomMinimized by remember { mutableStateOf(false) }
     val direction = if (AppLanguages.isRtl(currentLang)) LayoutDirection.Rtl else LayoutDirection.Ltr
     val mainActivity = baseContext as? com.famo2004.hampardeh.MainActivity
 
-    // Ensure PiP auto-enter is strictly disabled whenever outside a room.
-    LaunchedEffect(roomVm) {
-        if (roomVm == null) {
+    // Ensure PiP auto-enter is strictly disabled whenever outside a full-screen room.
+    LaunchedEffect(roomVm, roomMinimized) {
+        if (roomVm == null || roomMinimized) {
             mainActivity?.disablePipAutoEnter()
         }
     }
 
     val closeRoom: () -> Unit = {
         mainActivity?.disablePipAutoEnter()
+        roomMinimized = false
         runCatching { roomVm?.close() }
         roomVm = null
         screen = Screen.Tabs
         tab = 0
         tabHistory = emptyList()
+    }
+    val minimizeRoom: () -> Unit = {
+        mainActivity?.disablePipAutoEnter()
+        roomMinimized = true
+    }
+    val restoreRoom: () -> Unit = {
+        roomMinimized = false
     }
     val musicRequest = mainActivity?.openMusicSignal?.intValue ?: 0
     LaunchedEffect(musicRequest) {
@@ -122,6 +132,7 @@ fun AppRoot() {
     val openWatch: (WatchConfig) -> Unit = { cfg ->
         val created = runCatching { WatchViewModel(app, cfg) }.getOrNull()
         if (created != null) {
+            roomMinimized = false
             runCatching { roomVm?.close() }
             roomVm = created
             screen = Screen.Tabs
@@ -159,8 +170,8 @@ fun AppRoot() {
                         openWatch(WatchConfig(mode = com.famo2004.hampardeh.ui.watch.WatchMode.ONLINE_GUEST, roomCode = code, displayName = name.ifBlank { fallback }))
                     }
                 }
-                if (vm != null) {
-                    WatchScreen(vm = vm, onLeave = closeRoom)
+                if (vm != null && !roomMinimized) {
+                    WatchScreen(vm = vm, onMinimize = minimizeRoom, onLeave = closeRoom)
                 } else {
                     when (screen) {
                         Screen.Tabs -> MainTabs(
@@ -190,6 +201,13 @@ fun AppRoot() {
                             screen = Screen.Tabs
                             prefs.edit().putString("last_screen", "tabs").apply()
                         })
+                    }
+                    if (vm != null && roomMinimized) {
+                        RoomMiniPlayerPopup(
+                            vm = vm,
+                            onRestore = restoreRoom,
+                            onLeave = closeRoom
+                        )
                     }
                 }
             }

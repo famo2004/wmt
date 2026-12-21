@@ -458,4 +458,6 @@
     <string name="smart_view_subs_ready">Subtitrările active vor apărea pe televizor</string>
     <string name="smart_view_tv_playing">Redare pe televizor — controlați redarea aici</string>
     <string name="copied">Copiat</string>
+    <string name="pip_player">Popup player (stai în cameră)</string>
+    <string name="pip_expand">Întoarceți-vă în cameră</string>
 </resources>

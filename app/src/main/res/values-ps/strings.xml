@@ -458,4 +458,6 @@
     <string name="smart_view_subs_ready">فعال فرعي سرلیکونه به په تلویزیون کې ښکاره شي</string>
     <string name="smart_view_tv_playing">په تلویزیون کې پلی کول - دلته پلے بیک کنټرول کړئ</string>
     <string name="copied">کاپي شوی</string>
+    <string name="pip_player">پاپ اپ پلیر (په خونه کې پاتې شئ)</string>
+    <string name="pip_expand">خونې ته راستون شو</string>
 </resources>

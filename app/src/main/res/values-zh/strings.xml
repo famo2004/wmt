@@ -458,4 +458,6 @@
     <string name="smart_view_subs_ready">活动字幕将出现在电视上</string>
     <string name="smart_view_tv_playing">在电视上播放 — 在此控制播放</string>
     <string name="copied">已复制</string>
+    <string name="pip_player">弹出播放器（留在房间）</string>
+    <string name="pip_expand">返回房间</string>
 </resources>

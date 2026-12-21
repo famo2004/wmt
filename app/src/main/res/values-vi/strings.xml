@@ -458,4 +458,6 @@
     <string name="smart_view_subs_ready">Phụ đề hoạt động sẽ xuất hiện trên TV</string>
     <string name="smart_view_tv_playing">Phát trên TV - điều khiển phát lại tại đây</string>
     <string name="copied">đã sao chép</string>
+    <string name="pip_player">(ở trong phòng)</string>
+    <string name="pip_expand">Trở về phòng</string>
 </resources>

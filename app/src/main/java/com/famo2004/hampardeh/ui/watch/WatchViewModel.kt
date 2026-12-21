@@ -2408,42 +2408,6 @@ class WatchViewModel(private val app: Application, val config: WatchConfig) {
         }.start()
     }
 
-    fun uploadFilmAndSetSource(uri: Uri, name: String, service: String) {
-        if (isMusicRoom()) {
-            uploadMusicAndBroadcast(uri, name)
-            return
-        }
-        if (_ui.value.uploadBusy) return
-        _ui.update { it.copy(uploadBusy = true, uploadProgress = 0, uploadUrl = null, uploadError = false) }
-        FileUploader.upload(
-            context = app,
-            uri = uri,
-            name = name,
-            service = service,
-            onProgress = { p ->
-                mainHandler.post { if (!closed) _ui.update { it.copy(uploadProgress = (p * 100).toInt().coerceIn(0, 100)) } }
-            },
-            onResult = { result ->
-                mainHandler.post {
-                    if (closed) return@post
-                    result.onSuccess { r ->
-                        _ui.update { it.copy(uploadBusy = false, uploadProgress = 100, uploadUrl = r.url, uploadError = false) }
-                        Toast.makeText(app, R.string.upload_done, Toast.LENGTH_LONG).show()
-                        setUrlSource(r.url)
-                        _ui.update { it.copy(uploadUrl = r.url) }
-                    }.onFailure {
-                        _ui.update { it.copy(uploadBusy = false, uploadError = true) }
-                        Toast.makeText(app, R.string.upload_failed, Toast.LENGTH_LONG).show()
-                    }
-                }
-            }
-        )
-    }
-
-    fun clearUploadResult() {
-        _ui.update { it.copy(uploadUrl = null, uploadError = false, uploadProgress = 0) }
-    }
-
     fun setSubtitleSize(sp: Float) {
         val v = sp.coerceIn(10f, 40f)
         prefs.edit().putFloat("sub_size", v).apply()

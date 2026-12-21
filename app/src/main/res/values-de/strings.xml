@@ -458,4 +458,6 @@
     <string name="smart_view_subs_ready">Aktive Untertitel werden im Fernsehen angezeigt</string>
     <string name="smart_view_tv_playing">Wiedergabe auf dem Fernseher – steuern Sie die Wiedergabe hier</string>
     <string name="copied">Kopiert</string>
+    <string name="pip_player">Popup-Player (im Zimmer bleiben)</string>
+    <string name="pip_expand">Zurück in den Raum</string>
 </resources>
