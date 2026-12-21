@@ -21,10 +21,10 @@ import android.os.Bundle
 import android.os.Handler
 import android.os.IBinder
 import android.os.Looper
-import androidx.core.app.NotificationCompat
 import androidx.core.content.ContextCompat
 import com.famo2004.hampardeh.MainActivity
 import com.famo2004.hampardeh.R
+import com.famo2004.hampardeh.notify.ChatNotifier
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
@@ -136,16 +136,19 @@ class ScreenShareService : Service() {
             flags = Intent.FLAG_ACTIVITY_SINGLE_TOP or Intent.FLAG_ACTIVITY_CLEAR_TOP
         }
         val openPi = PendingIntent.getActivity(this, 2, openIntent, PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE)
-        return NotificationCompat.Builder(this, CHANNEL_ID)
-            .setSmallIcon(R.drawable.ic_notification)
-            .setColor(0xFF7C3AED.toInt())
-            .setContentTitle(getString(R.string.notif_screen_title))
-            .setContentText(getString(R.string.notif_screen_text))
-            .setOngoing(true)
-            .setContentIntent(openPi)
-            .addAction(0, getString(R.string.notif_screen_stop), stopPi)
-            .setPriority(NotificationCompat.PRIORITY_LOW)
-            .build()
+        return ChatNotifier.glassNotification(
+            context = this,
+            channel = CHANNEL_ID,
+            title = getString(R.string.notif_screen_title),
+            text = getString(R.string.notif_screen_text),
+            textPi = openPi,
+            extraPi = stopPi,
+            extraLabel = getString(R.string.notif_screen_stop),
+            smallIcon = R.drawable.ic_notification,
+            ongoing = true,
+            autoCancel = false,
+            highPriority = false
+        )
     }
 
     private fun startForegroundCompat() {

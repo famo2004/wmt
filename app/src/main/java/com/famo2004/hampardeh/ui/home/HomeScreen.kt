@@ -459,24 +459,40 @@ fun HomeScreen(
                             )
                         }
                         Spacer(Modifier.height(4.dp))
-                        recent.take(3).forEach { r ->
-                            RecentRoomRow(
-                                room = r,
-                                onRejoin = {
-                                    if ((r.mode == WatchMode.ONLINE_HOST.name || r.mode == WatchMode.ONLINE_GUEST.name) && RoomHistory.isClosed(context, r.code)) {
-                                        Toast.makeText(context, R.string.room_code_closed, Toast.LENGTH_LONG).show()
-                                    } else if (hasName()) openWatch(r.toConfig(name.trim()))
-                                },
-                                onRename = {
-                                    renameRoom = r
-                                    renameRoomDraft = r.roomName
-                                },
-                                onDelete = {
-                                    RoomHistory.remove(context, r)
-                                    recent = RoomHistory.load(context)
-                                }
-                            )
+                        val recentVideo = recent.filter { it.mediaKind != "MUSIC" }
+                        val recentMusic = recent.filter { it.mediaKind == "MUSIC" }
+                        val rejoinRoom: (RecentRoom) -> Unit = { r ->
+                            if ((r.mode == WatchMode.ONLINE_HOST.name || r.mode == WatchMode.ONLINE_GUEST.name) && RoomHistory.isClosed(context, r.code)) {
+                                Toast.makeText(context, R.string.room_code_closed, Toast.LENGTH_LONG).show()
+                            } else if (hasName()) openWatch(r.toConfig(name.trim()))
                         }
+                        val renameRecent: (RecentRoom) -> Unit = { r ->
+                            renameRoom = r
+                            renameRoomDraft = r.roomName
+                        }
+                        val deleteRecent: (RecentRoom) -> Unit = { r ->
+                            RoomHistory.remove(context, r)
+                            recent = RoomHistory.load(context)
+                        }
+                        RecentRoomSection(
+                            titleRes = R.string.video_room_section_title,
+                            rooms = recentVideo,
+                            onRejoin = rejoinRoom,
+                            onRename = renameRecent,
+                            onDelete = deleteRecent
+                        )
+                        if (recentVideo.isNotEmpty() && recentMusic.isNotEmpty()) {
+                            Spacer(Modifier.height(6.dp))
+                            HorizontalDivider(color = MaterialTheme.colorScheme.primary.copy(alpha = 0.35f))
+                            Spacer(Modifier.height(6.dp))
+                        }
+                        RecentRoomSection(
+                            titleRes = R.string.music_room_section_title,
+                            rooms = recentMusic,
+                            onRejoin = rejoinRoom,
+                            onRename = renameRecent,
+                            onDelete = deleteRecent
+                        )
                     }
                 }
                 Spacer(Modifier.height(4.dp))
@@ -723,6 +739,32 @@ private fun SettingsDialog(
         },
         confirmButton = { TextButton(onClick = onDismiss) { Text(stringResource(R.string.watch_ok)) } }
     )
+}
+
+@Composable
+private fun RecentRoomSection(
+    titleRes: Int,
+    rooms: List<RecentRoom>,
+    onRejoin: (RecentRoom) -> Unit,
+    onRename: (RecentRoom) -> Unit,
+    onDelete: (RecentRoom) -> Unit
+) {
+    if (rooms.isEmpty()) return
+    Text(
+        text = stringResource(titleRes),
+        style = MaterialTheme.typography.labelMedium,
+        fontWeight = FontWeight.Bold,
+        color = MaterialTheme.colorScheme.primary,
+        modifier = Modifier.padding(top = 4.dp, bottom = 2.dp)
+    )
+    rooms.take(5).forEach { r ->
+        RecentRoomRow(
+            room = r,
+            onRejoin = { onRejoin(r) },
+            onRename = { onRename(r) },
+            onDelete = { onDelete(r) }
+        )
+    }
 }
 
 @Composable

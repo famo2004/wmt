@@ -1130,7 +1130,6 @@ html[data-mode="light"] .room-top .btn.ghost { color: var(--on-surface) !importa
 
 /* Fullscreen film focus mode: hide all UI chrome and keep only the picture (subtitles stay visible). */
 #screen-room.film-ui-hidden .controls-layer,
-#screen-room.film-ui-hidden .room-top,
 #screen-room.film-ui-hidden .status-row,
 #screen-room.film-ui-hidden .reaction-rail,
 #screen-room.film-ui-hidden .live-feed,
@@ -1165,3 +1164,25 @@ html.force-landscape #screen-room {
   transform-origin: top left !important;
   border-radius: 0 !important;
 }
+
+
+#screen-room.film-ui-hidden .room-top,
+#screen-room.film-ui-hidden .status-row { display: none !important; }
+#screen-room.film-ui-hidden .room-wrap,
+#screen-room.film-ui-hidden .film-area { width: 100vw !important; height: 100vh !important; }
+#screen-room.film-ui-hidden .stage {
+  position: fixed !important;
+  inset: 0 !important;
+  width: 100vw !important;
+  height: 100vh !important;
+  z-index: 1 !important;
+  background: #000 !important;
+}
+#screen-room.film-ui-hidden #video {
+  width: 100vw !important;
+  height: 100vh !important;
+  aspect-ratio: 16 / 9 !important;
+  object-fit: contain !important;
+  background: #000 !important;
+}
+#screen-room.film-ui-hidden .subtitle-overlay { z-index: 5 !important; }

@@ -1,5 +1,12 @@
 # Changelog
 
+## [Unreleased] - 2026-12-21 (Glass notifications, no subtitle bot, Android room split and 2-column grids)
+- Removed every subtitle-to-Telegram-bot redirect panel and its JS/CSS handlers from Web (the only client that had it); attached subtitles are now extracted directly, including a full-download fallback for download-only links or servers without Range/CORS support, and shown/played in the web overlay.
+- Web/Windows clean fullscreen mode now expands the stage and video to the full viewport (`100vw × 100vh`, 16:9 contain) after a single click, with subtitles kept above the video and all top/status bars removed.
+- Android recent rooms split into Video and Music sections like Web; Android local video playlists, root folders and subfolders use guaranteed two-per-row chunked rows (`chunked(2)` + weights) with one empty slot for odd rows.
+- Android notifications (music, chat, member join/leave, update, screen share) are now translucent glass with a theme-colored stroke and the in-app colorful logo tinted with the current theme color; music notification theme reads `theme_id_v2`.
+- Parity checks and docs updated for the removed bot redirect, fullscreen stage rules, Android splits/grids and glass notifications.
+
 ## [Unreleased] - 2026-12-21 (Navy theme and web film chrome fix)
 - Added the very dark navy theme to Android, Web and Windows options: background `#0A192F`, surface `#0B1628`, surface variant `#12233D`, primary `#1D3557`, accent/border `#3A6A99`, and lifeless-white text `#E6E6E6` (variant `#D6DEE8`); WCAG AA contrast verified.
 - Hidden the remaining top room bar (`.room-top`) and status row in Web/Windows film UI-hidden mode so one click hides every colored top strip and the next click restores them.

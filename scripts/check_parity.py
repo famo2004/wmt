@@ -113,6 +113,27 @@ for rel in ['web/app.js','desktop/renderer/app.js']:
 for rel in ['web/style.css','desktop/renderer/style.css']:
     must(rel, r'\.film-ui-hidden \.controls-layer', 'fullscreen hides UI chrome')
 
+# No Telegram subtitle redirect in any client.
+must_not('web/app.js', r'dialog-sub-help|subs-bot-help', 'web Telegram subtitle redirect')
+must_not('web/index.html', r'dialog-sub-help|subs-bot-help', 'web Telegram subtitle redirect markup')
+for rel in ['web/style.css','desktop/renderer/style.css']:
+    must(rel, r'film-ui-hidden \.room-wrap', 'clean fullscreen stage')
+must('app/src/main/java/com/famo2004/hampardeh/ui/home/HomeScreen.kt', r'RecentRoomSection', 'Android split recent rooms')
+must('app/src/main/java/com/famo2004/hampardeh/ui/video/VideoPlayerScreen.kt', r'rootFolders\.chunked\(2\)', 'Android 2-column video folders')
+
+must('web/embedded-subs.js', r'downloadFullBlob', 'web embedded subtitle full-download fallback')
+must('web/embedded-subs.js', r'reader\.kind = \'download\'', 'web embedded subtitle download reader')
+must('app/src/main/java/com/famo2004/hampardeh/ui/video/VideoPlayerScreen.kt', r'orderedPlaylists\.chunked\(2\)', 'Android 2-column video playlists')
+must('app/src/main/java/com/famo2004/hampardeh/ui/video/VideoPlayerScreen.kt', r'subFolders\.chunked\(2\)', 'Android 2-column video subfolders')
+must('app/src/main/java/com/famo2004/hampardeh/ui/home/HomeScreen.kt', r'recentMusic\.isNotEmpty', 'Android recent video/music sections')
+must('app/src/main/java/com/famo2004/hampardeh/notify/ChatNotifier.kt', r'R\.layout\.notification_glass', 'Android glass notification layout')
+must('app/src/main/java/com/famo2004/hampardeh/notify/ChatNotifier.kt', r'R\.drawable\.wmt_logo', 'Android notification themed app logo')
+must('app/src/main/java/com/famo2004/hampardeh/notify/ChatNotifier.kt', r'setInt\(R\.id\.notif_glass_logo, "setColorFilter", color\)', 'Android notification logo follows theme')
+must('app/src/main/java/com/famo2004/hampardeh/ui/music/MusicPlaybackService.kt', r'prefs\.getInt\("theme_id_v2", 0\)', 'Android music notification theme v2 key')
+must('app/src/main/java/com/famo2004/hampardeh/screenshare/ScreenShareService.kt', r'ChatNotifier\.glassNotification', 'Android screen-share glass notification')
+must('app/src/main/java/com/famo2004/hampardeh/ui/music/MusicPlaybackService.kt', r'R\.id\.notif_big_logo', 'Android music notification app logo')
+must('app/src/main/res/layout/notification_glass.xml', r'notif_glass_bg', 'Android glass notification background layer')
+
 # Latest room/transfer/subtitle/PiP and gallery-layout guards.
 must_not('app/src/main/java/com/famo2004/hampardeh/ui/video/VideoPlayerScreen.kt', r'SubtitleDelayControl\(', 'crash-prone delay control in local subtitle dialog')
 must_not('app/src/main/java/com/famo2004/hampardeh/ui/watch/WatchScreen.kt', r'SubtitleDelayControl\(', 'crash-prone delay control in room subtitle dialog')
@@ -124,8 +145,6 @@ must('app/src/main/java/com/famo2004/hampardeh/data/RoomHistory.kt', r'roomName'
 must('app/src/main/java/com/famo2004/hampardeh/ui/home/HomeScreen.kt', r'setRoomName', 'Android rename room UI')
 must('app/src/main/java/com/famo2004/hampardeh/ui/watch/WatchViewModel.kt', r'fun transferLocalMusic', 'Android transfer upload helper')
 must('app/src/main/java/com/famo2004/hampardeh/ui/watch/WatchViewModel.kt', r'val hasCurrent = musicQueueState', 'Android upload keeps current music')
-must('web/app.js', r'dialog-sub-help', 'web Telegram subtitle extraction panel')
-must('web/app.js', r'faamo_bot\?text=', 'web bot deep link')
 must('web/app.js', r'const hasCurrent = state\.musicTracks', 'web upload keeps current music')
 must('desktop/renderer/app.js', r'const hasCurrent = state\.musicTracks', 'desktop upload keeps current music')
 for rel in ['web/app.js','desktop/renderer/app.js']:

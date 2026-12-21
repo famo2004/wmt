@@ -327,7 +327,7 @@ class MusicPlaybackService : Service() {
 
     private fun currentThemeColor(): Int {
         val prefs = getSharedPreferences("hampardeh_prefs", MODE_PRIVATE)
-        return themePrimaryArgb(prefs.getInt("theme_id", 0))
+        return themePrimaryArgb(prefs.getInt("theme_id_v2", 0))
     }
 
     private fun loadCoverArt(uriStr: String?): Bitmap? {
@@ -417,7 +417,7 @@ class MusicPlaybackService : Service() {
             val dh = (cover.height * scale).toInt()
             val left = (widthPx - dw) / 2
             val top = (heightPx - dh) / 2
-            val p = Paint(Paint.ANTI_ALIAS_FLAG or Paint.FILTER_BITMAP_FLAG)
+            val p = Paint(Paint.ANTI_ALIAS_FLAG or Paint.FILTER_BITMAP_FLAG).apply { alpha = 78 }
             canvas.drawBitmap(cover, Rect(0, 0, cover.width, cover.height), Rect(left, top, left + dw, top + dh), p)
         } else {
             val r = Color.red(themeColor)
@@ -425,8 +425,8 @@ class MusicPlaybackService : Service() {
             val b = Color.blue(themeColor)
             val grad = LinearGradient(
                 0f, 0f, widthPx.toFloat(), heightPx.toFloat(),
-                Color.argb(245, r / 3, g / 3, b / 3),
-                Color.argb(245, 18, 12, 26),
+                Color.argb(74, r, g, b),
+                Color.argb(92, 18, 12, 26),
                 Shader.TileMode.CLAMP
             )
             canvas.drawRect(rect, Paint().apply { shader = grad })
@@ -435,21 +435,21 @@ class MusicPlaybackService : Service() {
         // Dark glassy scrim so white title/controls stay crisp on any cover art.
         val scrim = LinearGradient(
             0f, 0f, 0f, heightPx.toFloat(),
-            Color.argb(135, 10, 8, 16),
-            Color.argb(195, 10, 8, 16),
+            Color.argb(42, 10, 8, 16),
+            Color.argb(72, 10, 8, 16),
             Shader.TileMode.CLAMP
         )
         canvas.drawRect(0f, 0f, widthPx.toFloat(), heightPx.toFloat(), Paint().apply { shader = scrim })
         // Soft glass sheen tinted with theme color.
-        val tint = Color.argb(46, Color.red(themeColor), Color.green(themeColor), Color.blue(themeColor))
+        val tint = Color.argb(36, Color.red(themeColor), Color.green(themeColor), Color.blue(themeColor))
         canvas.drawRect(0f, 0f, widthPx.toFloat(), heightPx.toFloat(), Paint().apply { color = tint })
         canvas.restore()
 
         // Crisp theme-colored border stroke.
         val strokePaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
             style = Paint.Style.STROKE
-            strokeWidth = 3f
-            color = Color.argb(220, Color.red(themeColor), Color.green(themeColor), Color.blue(themeColor))
+            strokeWidth = 4f
+            color = Color.argb(255, Color.red(themeColor), Color.green(themeColor), Color.blue(themeColor))
         }
         canvas.drawRoundRect(rect, radiusPx, radiusPx, strokePaint)
         return out
@@ -733,6 +733,8 @@ class MusicPlaybackService : Service() {
         if (smallBg != null) small.setImageViewBitmap(R.id.notif_small_bg, smallBg)
         if (bigBg != null) big.setImageViewBitmap(R.id.notif_big_bg, bigBg)
         if (waveBmp != null) big.setImageViewBitmap(R.id.notif_wave_progress, waveBmp)
+        small.setInt(R.id.notif_small_icon, "setColorFilter", themeColor)
+        big.setInt(R.id.notif_big_logo, "setColorFilter", themeColor)
 
         small.setTextViewText(R.id.notif_small_title, title)
         small.setTextViewText(R.id.notif_small_artist, artist)
@@ -812,6 +814,7 @@ class MusicPlaybackService : Service() {
 
         val builder = NotificationCompat.Builder(this, CHANNEL_ID)
             .setSmallIcon(R.drawable.ic_stat_music)
+            .setColor(themeColor)
             .setContentTitle(title)
             .setContentText(artist)
             .setContentIntent(contentIntent)
@@ -820,7 +823,6 @@ class MusicPlaybackService : Service() {
             .setOnlyAlertOnce(true)
             .setShowWhen(false)
             .setSilent(true)
-            .setColor(themeColor)
             .setVisibility(NotificationCompat.VISIBILITY_PUBLIC)
             .setCategory(NotificationCompat.CATEGORY_TRANSPORT)
             .setPriority(NotificationCompat.PRIORITY_LOW)

@@ -2,6 +2,7 @@
 const assert = require('assert');
 const fs = require('fs');
 const path = require('path');
+const http = require('http');
 global.window = global;
 require('./room.js');
 require('./subtitles.js');
@@ -186,6 +187,29 @@ function contrast(a, b) {
   assert.strictEqual(exRes.cuesByTrack[2].length, 1);
   assert.strictEqual(exRes.cuesByTrack[2][0].start, 2500);
   assert.strictEqual(exRes.cuesByTrack[2][0].text, 'سلام از داخل MKV');
+
+  // Download-only link (server ignores Range, returns 200 attachment): full-download fallback must extract cues in one GET.
+  let downloadHits = 0;
+  const dlServer = http.createServer((req, res) => {
+    downloadHits++;
+    res.writeHead(200, {
+      'Content-Type': 'video/x-matroska',
+      'Content-Length': mkvBuf.length,
+      'Content-Disposition': 'attachment; filename="movie.mkv"'
+    });
+    res.end(mkvBuf);
+  });
+  await new Promise((resolve) => dlServer.listen(0, '127.0.0.1', resolve));
+  try {
+    const dlUrl = 'http://127.0.0.1:' + dlServer.address().port + '/movie.mkv';
+    const dlRes = await ES.extractFromUrl(dlUrl);
+    assert.ok(dlRes && dlRes.format === 'mkv');
+    assert.strictEqual(dlRes.tracks.length, 1);
+    assert.strictEqual(dlRes.cuesByTrack[2][0].text, 'سلام از داخل MKV');
+    assert.strictEqual(downloadHits, 1);
+  } finally {
+    await new Promise((resolve) => dlServer.close(resolve));
+  }
 
   console.log('web heavy tests passed (' + bigCues.length + ' cues parsed in ' + parseMs + 'ms)');
 })().catch((e) => { console.error(e); process.exit(1); });

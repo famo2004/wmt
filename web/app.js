@@ -107,8 +107,6 @@
     homeTab: 'watch',
     pendingSeek: null,
     pendingRoomPlay: null,
-    subHelpLink: '',
-    subHelpDismissedFor: '',
     videoProgressKey: '',
     videoResumeMs: 0,
     videoResumeDone: true,
@@ -387,27 +385,6 @@
       state.extractAbort = null;
     }
   }
-  function currentRemoteVideoLink() {
-    if (isMusicRoom() || state.localCopyFile) return '';
-    const u = state.source && state.source.kind === 'url' ? String(state.source.url || '') : '';
-    return /^https?:\/\//i.test(u) ? u : '';
-  }
-  function openSubHelp(link, manual) {
-    const clean = String(link || currentRemoteVideoLink() || '').trim();
-    if (!clean) return;
-    state.subHelpLink = clean;
-    const el = $('sub-help-link');
-    if (el) el.textContent = clean;
-    showModal('dialog-sub-help', true);
-    if (!manual) state.subHelpDismissedFor = clean;
-  }
-  function maybeAutoOpenSubHelp() {
-    const link = currentRemoteVideoLink();
-    const ex = state.extractedSubs;
-    if (!link || !ex || ex.scanning || !ex.unreadable) return;
-    if (state.subHelpDismissedFor === link) return;
-    setTimeout(() => openSubHelp(link, false), 300);
-  }
   function startEmbeddedSubExtraction(file, url) {
     stopEmbeddedSubExtraction();
     state.extractedSubs = null;
@@ -473,10 +450,7 @@
     };
     Promise.resolve(runExtract()).then((res) => {
       if (state.extractAbort !== ctrl) return;
-      const remoteLink = currentRemoteVideoLink();
       const tracks = (res && res.tracks) ? res.tracks : [];
-      const hasText = tracks.some(t => t && t.isText);
-      const unreadable = !!remoteLink && (!res || !res.cancelled && tracks.length > 0 && !hasText);
       if (res && !res.cancelled) {
         state.extractedSubs = {
           format: res.format || '',
@@ -486,23 +460,20 @@
           done: !!res.done,
           partial: !!res.partial,
           progress: 1,
-          count: res.count || 0,
-          unreadable
+          count: res.count || 0
         };
       } else {
-        state.extractedSubs = { format: '', tracks: [], cuesByTrack: {}, scanning: false, done: true, progress: 1, count: 0, unreadable: !!remoteLink };
+        state.extractedSubs = { format: '', tracks: [], cuesByTrack: {}, scanning: false, done: true, progress: 1, count: 0 };
       }
       state.extractAbort = null;
       applyActiveSubtitle();
       refreshDialog();
-      maybeAutoOpenSubHelp();
     }).catch(() => {
       if (state.extractAbort !== ctrl) return;
-      state.extractedSubs = { format: '', tracks: [], cuesByTrack: {}, scanning: false, done: true, progress: 1, count: 0, unreadable: !!currentRemoteVideoLink() };
+      state.extractedSubs = { format: '', tracks: [], cuesByTrack: {}, scanning: false, done: true, progress: 1, count: 0 };
       state.extractAbort = null;
       applyActiveSubtitle();
       refreshDialog();
-      maybeAutoOpenSubHelp();
     });
   }
   function pickPreferredEmbeddedTrack(list) {
@@ -2528,15 +2499,11 @@
           renderSubsDialog();
         });
       });
-      const botHelpBtn = $('subs-bot-help');
-      if (botHelpBtn) botHelpBtn.classList.toggle('hidden', !(ex && ex.unreadable));
       if (noteEl) {
         if (!state.loaded) noteEl.textContent = 'اول یک فیلم یا سریال انتخاب کن.';
         else if (ex && ex.scanning) {
           const pct = Math.round((ex.progress || 0) * 100);
           noteEl.textContent = 'در حال استخراج مستقیم زیرنویس از داخل فایل...' + (pct > 0 ? (' ' + pct + '٪') : '') + (ex.count ? (' (' + ex.count + ' خط)') : '');
-        } else if (ex && ex.unreadable) {
-          noteEl.textContent = 'زیرنویس چسبیده‌ی این لینک در مرورگر قابل خواندن نیست. برای جدا کردن آن، لینک را به ربات تلگرام بفرست.';
         } else if (exTracks.length > 0) {
           noteEl.textContent = exTracks.length + ' زیرنویس متنی از داخل فایل ' + String(ex.format || '').toUpperCase() + ' استخراج شد و خودکار نمایش داده می‌شود.' + (ex.partial ? ' (بخشی از لینک خوانده شد)' : '');
         } else if (embedded.length > 0) {
@@ -2544,7 +2511,7 @@
         } else if (exBitmap.length > 0) {
           noteEl.textContent = 'زیرنویس داخل این فایل از نوع تصویری (PGS/VobSub) است و فقط در نسخه اندروید پشتیبانی می‌شود.';
         } else {
-          noteEl.textContent = 'در داخل این فایل زیرنویس متنی پیدا نشد (یا سرور لینک مستقیم اجازه خواندن Range/CORS نداد). اگر زیرنویس جداگانه دارید از پایین اضافه کنید.';
+          noteEl.textContent = 'در داخل این فایل زیرنویس متنی پیدا نشد (یا سرور لینک اجازه خواندن فایل را نداد). اگر زیرنویس جداگانه دارید از پایین اضافه کنید.';
         }
       }
     }
@@ -2867,23 +2834,6 @@
   if ($('music-play')) $('music-play').addEventListener('click', toggleMusicPlay);
   if ($('music-repeat')) $('music-repeat').addEventListener('click', cycleMusicRepeat);
   $('subs-close').addEventListener('click', () => showModal('dialog-subs', false));
-  if ($('subs-bot-help')) $('subs-bot-help').addEventListener('click', () => openSubHelp(currentRemoteVideoLink(), true));
-  if ($('sub-help-close')) $('sub-help-close').addEventListener('click', () => {
-    if (state.subHelpLink) state.subHelpDismissedFor = state.subHelpLink;
-    showModal('dialog-sub-help', false);
-  });
-  if ($('sub-help-copy')) $('sub-help-copy').addEventListener('click', () => {
-    const link = state.subHelpLink || currentRemoteVideoLink();
-    if (!link) return;
-    if (navigator.clipboard && navigator.clipboard.writeText) navigator.clipboard.writeText(link).then(() => toast('لینک کپی شد')).catch(() => toast(link));
-    else toast(link);
-  });
-  if ($('sub-help-telegram')) $('sub-help-telegram').addEventListener('click', () => {
-    const link = state.subHelpLink || currentRemoteVideoLink();
-    if (!link) return;
-    const msg = 'جدا کردن زیرنویس\n' + link;
-    window.open('https://t.me/faamo_bot?text=' + encodeURIComponent(msg), '_blank', 'noopener');
-  });
   $('subs-file').addEventListener('change', async (e) => {
     const f = e.target.files && e.target.files[0];
     if (!f) return;

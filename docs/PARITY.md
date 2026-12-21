@@ -33,15 +33,18 @@ WMT ships three clients (Android, Web PWA, Windows Electron). Shared rules live 
 | Interaction animations | Tab color/scale, crossfade, cover drag/tilt, play/shuffle/repeat motion | Tab/button/glass transitions and coverflow motion | Same as Web |
 | Film fullscreen focus mode | N/A | Fullscreen button hides all UI chrome and forces landscape; single click toggles all options; double-click seek removed; room scroll enabled | Same as Web |
 | Glass dialogs + theme stroke | `GlassAlertDialog` wrapper for every Android dialog | `.modal-box`, `.panel`, `#music-sheet` frosted theme border | Same as Web |
+| Glass notifications + logo | Music/chat/member/update/screen-share notifications use translucent glass, theme stroke, and tinted in-app logo | N/A (browser notifications) | N/A (OS notifications) |
+| Clean fullscreen stage | PiP/fullscreen room behavior preserved | Single click toggles chrome and fills 100vw×100vh at 16:9; subtitles stay visible | Same as Web |
+| Web embedded subtitles | Android extracts embedded tracks natively | Direct URL/file extraction plus full-download fallback for download-only/Range/CORS links; no bot redirect | External SRT/VTT only |
 | Typing indicator | Transparent glass pill with theme-colored stroke | Transparent glass pill with `--primary` stroke | Same as Web |
 | Rejoin / late-join music sync | `state_req` asks host for queue + source + position; host restores current playing track | Same (`state_req` + `applyRoomPlayback`) | Same |
 | Local music transfer to room | Android uploads selected local audio to server as a shared URL track (previous queue preserved) | Upload dialog adds shared server URLs | Same with desktop upload |
 | Music-room layout | Portrait rails raised; live feed visible; chat aligned with emoji row; rotation lock + PiP outside app | Portrait rails above controls, landscape scroll, visible live feed/reactions | Mirrored Web layout |
-| Room names + recent picker | Local custom room name (`roomName`) editable in recent rooms; transfer dialog lists recent rooms by media type | Recent rooms show/edit custom room name | Recent rooms show/edit custom room name |
-| Local gallery grids | Music albums/artists two per row; video playlists use same 2-column FlowRow gallery placement as local folders | N/A (no local gallery) | N/A |
+| Room names + recent picker | Recent rooms split into Video/Music sections, custom `roomName` editable; transfer dialog lists recent rooms by media type | Recent rooms split into Video/Music sections with editable name | Recent rooms split into Video/Music sections with editable name |
+| Local gallery grids | Music albums/artists, video playlists, root folders and subfolders exactly 2 per row using chunked rows | N/A (no local gallery) | N/A |
 | Upload behavior | New uploaded tracks are added without interrupting current playback; transfer button uses same upload path for the preselected file | Same (`hasCurrent` guard) | Same (`hasCurrent` guard) |
 | Room music card delete | Delete button on every coverflow card | Queue row delete buttons | Queue row delete buttons |
-| Web attached-subtitle fallback | N/A (not a web setting) | Auto panel when linked video subtitles are unreadable; button sends link to `faamo_bot` for subtitle extraction | N/A |
+| Attached-subtitle extraction | Android extracts embedded subtitle tracks from local/room files | Web/Windows: web extracts embedded text tracks, with full-file download fallback for download-only links/Range/CORS limits; no Telegram bot redirect | N/A |
 | Auto-login without approval screens | Yes | Host auto-admits via `join_ok` | Host auto-admits via `join_ok` |
 | Screen sharing | Preserved (`ScreenShareService.kt`) | Player share flow preserved | Player share flow preserved |
 | Smart View / TV cast | `SmartViewCast.kt` (Presentation display + TV browser link with subtitles) | N/A | N/A |

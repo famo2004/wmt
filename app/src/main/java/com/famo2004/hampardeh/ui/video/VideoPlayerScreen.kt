@@ -812,52 +812,56 @@ fun VideoPlayerScreen(
                                 verticalArrangement = Arrangement.spacedBy(10.dp)
                             ) {
                                 val hapticPl = LocalHapticFeedback.current
-                                FlowRow(
-                                    horizontalArrangement = Arrangement.spacedBy(10.dp),
+                                Column(
                                     verticalArrangement = Arrangement.spacedBy(10.dp),
                                     modifier = Modifier.fillMaxWidth()
                                 ) {
-                                    orderedPlaylists.forEach { p ->
-                                        val entryMap = allEntries.associateBy { it.key }
-                                        val thumbs = p.uris.mapNotNull { entryMap[it]?.uri }.take(4)
-                                        val isDragged = dragPlaylistId == p.id
-                                        val isTarget = dragOverPlaylistId == p.id && dragPlaylistId != null && dragPlaylistId != p.id
-                                        PlaylistFolderCard(
-                                            playlist = p,
-                                            videoCount = p.uris.count { it in entryMap },
-                                            fallbackThumbs = thumbs,
-                                            modifier = Modifier
-                                                .width(cell)
-                                                .graphicsLayer {
-                                                    scaleX = if (isDragged) 1.04f else 1f
-                                                    scaleY = if (isDragged) 1.04f else 1f
-                                                    alpha = if (isDragged) 0.92f else 1f
-                                                }
-                                                .then(
-                                                    if (isTarget) Modifier.border(2.dp, themeColor, RoundedCornerShape(22.dp))
-                                                    else Modifier
-                                                ),
-                                            onClick = {
-                                                if (dragPlaylistId != null) {
-                                                    movePlaylist(dragPlaylistId!!, p.id)
-                                                    dragPlaylistId = null
-                                                    dragOverPlaylistId = null
-                                                } else {
-                                                    activePlaylistId = p.id
-                                                    selected = emptySet()
-                                                }
-                                            },
-                                            onLongClick = {
-                                                hapticPl.performHapticFeedback(HapticFeedbackType.LongPress)
-                                                if (dragPlaylistId == null && orderedPlaylists.size > 1) {
-                                                    dragPlaylistId = p.id
-                                                    Toast.makeText(context, R.string.watch_ok, Toast.LENGTH_SHORT).show()
-                                                } else {
-                                                    dragPlaylistId = null
-                                                    playlistToDelete = p
-                                                }
+                                    orderedPlaylists.chunked(2).forEach { rowItems ->
+                                        Row(horizontalArrangement = Arrangement.spacedBy(10.dp), modifier = Modifier.fillMaxWidth()) {
+                                            rowItems.forEach { p ->
+                                                val entryMap = allEntries.associateBy { it.key }
+                                                val thumbs = p.uris.mapNotNull { entryMap[it]?.uri }.take(4)
+                                                val isDragged = dragPlaylistId == p.id
+                                                val isTarget = dragOverPlaylistId == p.id && dragPlaylistId != null && dragPlaylistId != p.id
+                                                PlaylistFolderCard(
+                                                    playlist = p,
+                                                    videoCount = p.uris.count { it in entryMap },
+                                                    fallbackThumbs = thumbs,
+                                                    modifier = Modifier
+                                                        .weight(1f)
+                                                        .graphicsLayer {
+                                                            scaleX = if (isDragged) 1.04f else 1f
+                                                            scaleY = if (isDragged) 1.04f else 1f
+                                                            alpha = if (isDragged) 0.92f else 1f
+                                                        }
+                                                        .then(
+                                                            if (isTarget) Modifier.border(2.dp, themeColor, RoundedCornerShape(22.dp))
+                                                            else Modifier
+                                                        ),
+                                                    onClick = {
+                                                        if (dragPlaylistId != null) {
+                                                            movePlaylist(dragPlaylistId!!, p.id)
+                                                            dragPlaylistId = null
+                                                            dragOverPlaylistId = null
+                                                        } else {
+                                                            activePlaylistId = p.id
+                                                            selected = emptySet()
+                                                        }
+                                                    },
+                                                    onLongClick = {
+                                                        hapticPl.performHapticFeedback(HapticFeedbackType.LongPress)
+                                                        if (dragPlaylistId == null && orderedPlaylists.size > 1) {
+                                                            dragPlaylistId = p.id
+                                                            Toast.makeText(context, R.string.watch_ok, Toast.LENGTH_SHORT).show()
+                                                        } else {
+                                                            dragPlaylistId = null
+                                                            playlistToDelete = p
+                                                        }
+                                                    }
+                                                )
                                             }
-                                        )
+                                            if (rowItems.size == 1) Spacer(Modifier.weight(1f))
+                                        }
                                     }
                                 }
                                 Column(verticalArrangement = Arrangement.spacedBy(10.dp), modifier = Modifier.fillMaxWidth()) {
@@ -985,19 +989,23 @@ fun VideoPlayerScreen(
                                 modifier = Modifier.fillMaxWidth().verticalScroll(rememberScrollState()),
                                 verticalArrangement = Arrangement.spacedBy(10.dp)
                             ) {
-                                FlowRow(
-                                    horizontalArrangement = Arrangement.spacedBy(10.dp),
+                                Column(
                                     verticalArrangement = Arrangement.spacedBy(10.dp),
                                     modifier = Modifier.fillMaxWidth()
                                 ) {
-                                    rootFolders.forEach { (name, list) ->
-                                        FolderBox(
-                                            title = name,
-                                            count = list.size,
-                                            thumbnails = list.sortedByDescending { it.dateAdded }.take(4).map { it.uri },
-                                            modifier = Modifier.width(cell),
-                                            onClick = { folderPath = listOf(name); selected = emptySet() }
-                                        )
+                                    rootFolders.chunked(2).forEach { rowItems ->
+                                        Row(horizontalArrangement = Arrangement.spacedBy(10.dp), modifier = Modifier.fillMaxWidth()) {
+                                            rowItems.forEach { (name, list) ->
+                                                FolderBox(
+                                                    title = name,
+                                                    count = list.size,
+                                                    thumbnails = list.sortedByDescending { it.dateAdded }.take(4).map { it.uri },
+                                                    modifier = Modifier.weight(1f),
+                                                    onClick = { folderPath = listOf(name); selected = emptySet() }
+                                                )
+                                            }
+                                            if (rowItems.size == 1) Spacer(Modifier.weight(1f))
+                                        }
                                     }
                                 }
                                 if (loading) {
@@ -1025,22 +1033,26 @@ fun VideoPlayerScreen(
                                 item {
                                     BoxWithConstraints(Modifier.fillMaxWidth()) {
                                         val cell = (maxWidth - 10.dp) / 2
-                                        FlowRow(
-                                            horizontalArrangement = Arrangement.spacedBy(10.dp),
+                                        Column(
                                             verticalArrangement = Arrangement.spacedBy(10.dp),
                                             modifier = Modifier.fillMaxWidth()
                                         ) {
-                                            subFolders.forEach { sub ->
-                                                val subList = folderEntries.filter {
-                                                    segmentsOf(it).getOrNull(folderPath.size) == sub && segmentsOf(it).size > folderPath.size
+                                            subFolders.chunked(2).forEach { rowItems ->
+                                                Row(horizontalArrangement = Arrangement.spacedBy(10.dp), modifier = Modifier.fillMaxWidth()) {
+                                                    rowItems.forEach { sub ->
+                                                        val subList = folderEntries.filter {
+                                                            segmentsOf(it).getOrNull(folderPath.size) == sub && segmentsOf(it).size > folderPath.size
+                                                        }
+                                                        FolderBox(
+                                                            title = sub,
+                                                            count = subList.size,
+                                                            thumbnails = subList.sortedByDescending { it.dateAdded }.take(4).map { it.uri },
+                                                            modifier = Modifier.weight(1f),
+                                                            onClick = { folderPath = folderPath + sub; selected = emptySet() }
+                                                        )
+                                                    }
+                                                    if (rowItems.size == 1) Spacer(Modifier.weight(1f))
                                                 }
-                                                FolderBox(
-                                                    title = sub,
-                                                    count = subList.size,
-                                                    thumbnails = subList.sortedByDescending { it.dateAdded }.take(4).map { it.uri },
-                                                    modifier = Modifier.width(cell),
-                                                    onClick = { folderPath = folderPath + sub; selected = emptySet() }
-                                                )
                                             }
                                         }
                                     }

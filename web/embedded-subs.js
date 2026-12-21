@@ -127,36 +127,71 @@
     };
   }
 
-  async function makeUrlReader(url) {
+  async function downloadFullBlob(url, opts) {
+    try {
+      const r = await fetch(url, { method: 'GET', signal: opts && opts.signal });
+      if (!r.ok) return null;
+      const len = Number(r.headers.get('content-length') || 0);
+      // Guard against huge files; Blob may still be disk-backed by the browser.
+      if (len > 700 * 1024 * 1024) return null;
+      const blob = await r.blob();
+      return blob && blob.size >= 16 ? blob : null;
+    } catch (_) {
+      return null;
+    }
+  }
+
+  async function makeUrlReader(url, opts) {
     let size = 0;
     let rangeOk = false;
+    let fullBlob = null;
     try {
-      const r = await fetch(url, { method: 'GET', headers: { Range: 'bytes=0-1' } });
+      const r = await fetch(url, { method: 'GET', headers: { Range: 'bytes=0-1', Accept: '*/*' }, signal: opts && opts.signal });
       if (r.status === 206) {
         rangeOk = true;
         const cr = r.headers.get('content-range') || '';
         const m = cr.match(/\/(\d+)\s*$/);
         if (m) size = Number(m[1]) || 0;
+        try { await r.body?.cancel?.(); } catch (_) {}
       } else if (r.ok) {
+        // Server ignored Range and sent the whole file: use this response instead of fetching it again.
         const cl = Number(r.headers.get('content-length') || 0);
-        size = cl;
+        if (cl > 700 * 1024 * 1024) {
+          try { await r.body?.cancel?.(); } catch (_) {}
+          return null;
+        }
+        fullBlob = await r.blob();
+      } else {
+        try { await r.body?.cancel?.(); } catch (_) {}
       }
-      try { await r.body?.cancel?.(); } catch (_) {}
     } catch (_) {
-      return null;
+      rangeOk = false;
     }
-    if (!rangeOk || !size) return null;
-    return {
-      size,
-      kind: 'url',
-      async read(start, length) {
-        if (start >= size || length <= 0) return new Uint8Array(0);
-        const end = Math.min(size - 1, start + length - 1);
-        const r = await fetch(url, { headers: { Range: 'bytes=' + start + '-' + end } });
-        if (!r.ok) throw new Error('HTTP ' + r.status);
-        return new Uint8Array(await r.arrayBuffer());
-      }
-    };
+    if (rangeOk && size) {
+      return {
+        size,
+        kind: 'url',
+        async read(start, length) {
+          if (start >= size || length <= 0) return new Uint8Array(0);
+          const end = Math.min(size - 1, start + length - 1);
+          const r = await fetch(url, { headers: { Range: 'bytes=' + start + '-' + end }, signal: opts && opts.signal });
+          if (!r.ok) throw new Error('HTTP ' + r.status);
+          return new Uint8Array(await r.arrayBuffer());
+        }
+      };
+    }
+    if (fullBlob) {
+      if (fullBlob.size < 16) return null;
+      const reader = makeFileReader(fullBlob);
+      reader.kind = 'download';
+      return reader;
+    }
+    // Range/CORS blocked: try a plain GET without Range (avoids CORS preflight), then read locally.
+    const blob = await downloadFullBlob(url, opts);
+    if (!blob) return null;
+    const reader = makeFileReader(blob);
+    reader.kind = 'download';
+    return reader;
   }
 
   // ---- Small buffered cursor over a reader (fast sequential scanning + skip) ----
@@ -952,9 +987,20 @@
 
   async function extractFromUrl(url, opts) {
     if (!url || !/^(https?:\/\/|\/)/i.test(url)) return null;
-    const reader = await makeUrlReader(url);
-    if (!reader) return null;
-    return await extractFromReader(reader, opts);
+    const reader = await makeUrlReader(url, opts);
+    if (reader) {
+      try {
+        const res = await extractFromReader(reader, opts);
+        if (res && res.format) return res;
+      } catch (_) {
+        if (reader.kind === 'download') return null;
+      }
+      if (reader.kind === 'download') return null;
+    }
+    // Last resort when range reader failed or returned unrecognized data: plain GET without Range.
+    const blob = await downloadFullBlob(url, opts);
+    if (!blob) return null;
+    return await extractFromReader(makeFileReader(blob), opts);
   }
 
   root.WMEmbeddedSubs = {
