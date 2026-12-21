@@ -1,5 +1,9 @@
 # Changelog
 
+## [Unreleased] - 2026-12-21 (Navy theme and web film chrome fix)
+- Added the very dark navy theme to Android, Web and Windows options: background `#0A192F`, surface `#0B1628`, surface variant `#12233D`, primary `#1D3557`, accent/border `#3A6A99`, and lifeless-white text `#E6E6E6` (variant `#D6DEE8`); WCAG AA contrast verified.
+- Hidden the remaining top room bar (`.room-top`) and status row in Web/Windows film UI-hidden mode so one click hides every colored top strip and the next click restores them.
+
 ## [Unreleased] - 2026-12-21 (Room names, transfer flow, gallery grids and subtitle safety)
 - Android local video resume fixed: the saved position is now passed as the player's start position before prepare (instead of a late seek after READY), and final progress writes use synchronous commit for Back/dispose/ended so reopening continues from the last stop point.
 - Web/Windows film room fullscreen focus mode: pressing the enlarge/fullscreen button hides controls, rails, messages, typing and panels so only the film remains (subtitles stay visible) and forces landscape orientation (native orientation lock with rotated-screen fallback).

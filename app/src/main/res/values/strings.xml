@@ -396,6 +396,7 @@
     <string name="theme_pink">Pink</string>
     <string name="theme_blue">Blue</string>
     <string name="theme_yellow">Yellow</string>
+    <string name="theme_navy">Navy</string>
     <string name="music_added_source">Added from device</string>
     <string name="music_notif_channel_name">Music playback</string>
     <string name="music_notif_channel_desc">Playback controls and current music queue</string>

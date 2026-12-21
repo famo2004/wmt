@@ -25,6 +25,7 @@ val ThemeOrange = Color(0xFFD97706)
 val ThemePink = Color(0xFFD6598F)
 val ThemeBlue = Color(0xFF356BCE)
 val ThemeYellow = Color(0xFFFFC933)
+val ThemeNavy = Color(0xFF1D3557)
 
 fun brandGradient(start: Color = ThemePurple, end: Color = ThemeBlue): Brush =
     Brush.linearGradient(listOf(start, end))
@@ -89,7 +90,10 @@ private fun glassScheme(
     surface: Color,
     surfaceVariant: Color,
     onPrimary: Color = Color.White,
-    onSecondary: Color = Color.White
+    onSecondary: Color = Color.White,
+    onBackground: Color = Color.White,
+    onSurface: Color = Color.White,
+    onSurfaceVariant: Color = Color(0xFFECEAF5)
 ): ColorScheme = darkColorScheme(
     primary = primary,
     onPrimary = onPrimary,
@@ -104,11 +108,11 @@ private fun glassScheme(
     tertiaryContainer = surfaceVariant,
     onTertiaryContainer = Color.White,
     background = background,
-    onBackground = Color.White,
+    onBackground = onBackground,
     surface = surface,
-    onSurface = Color.White,
+    onSurface = onSurface,
     surfaceVariant = surfaceVariant,
-    onSurfaceVariant = Color(0xFFECEAF5),
+    onSurfaceVariant = onSurfaceVariant,
     outline = primary,
     outlineVariant = primary.copy(alpha = 0.55f),
     error = Color(0xFFFF6B81),
@@ -188,10 +192,26 @@ val WmtThemes: List<WmtTheme> = listOf(
             onPrimary = Color(0xFF171202),
             onSecondary = Color(0xFF171202)
         )
+    ),
+    WmtTheme(
+        id = 6, nameRes = R.string.theme_navy, name = "Navy", swatch = ThemeNavy, dark = true,
+        colors = glassScheme(
+            primary = ThemeNavy,
+            secondary = Color(0xFF355D8A),
+            tertiary = Color(0xFF12233D),
+            background = Color(0xFF0A192F),
+            surface = Color(0xFF0B1628),
+            surfaceVariant = Color(0xFF12233D),
+            onPrimary = Color(0xFFE6E6E6),
+            onSecondary = Color(0xFFE6E6E6),
+            onBackground = Color(0xFFE6E6E6),
+            onSurface = Color(0xFFE6E6E6),
+            onSurfaceVariant = Color(0xFFD6DEE8)
+        )
     )
 )
 
-fun normalizeThemeId(raw: Int): Int = if (raw in 0..5) raw else 0
+fun normalizeThemeId(raw: Int): Int = if (raw in 0..6) raw else 0
 
 /** Returns ARGB int for the currently saved theme primary color (for RemoteViews/notifications). */
 fun themePrimaryArgb(themeId: Int): Int = when (normalizeThemeId(themeId)) {
@@ -200,6 +220,7 @@ fun themePrimaryArgb(themeId: Int): Int = when (normalizeThemeId(themeId)) {
     3 -> 0xFFD6598F.toInt()
     4 -> 0xFF356BCE.toInt()
     5 -> 0xFFFFC933.toInt()
+    6 -> 0xFF1D3557.toInt()
     else -> 0xFF5A3B8C.toInt()
 }
 

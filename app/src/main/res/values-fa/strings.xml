@@ -396,6 +396,7 @@
     <string name="theme_pink">صورتی</string>
     <string name="theme_blue">آبی</string>
     <string name="theme_yellow">زرد</string>
+    <string name="theme_navy">سرمه‌ای</string>
     <string name="music_added_source">افزوده‌شده از گوشی</string>
     <string name="music_notif_channel_name">پخش موسیقی</string>
     <string name="music_notif_channel_desc">کنترل‌های پخش و صف موسیقی فعلی</string>

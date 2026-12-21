@@ -386,6 +386,7 @@
     <string name="theme_pink">Pink</string>
     <string name="theme_blue">Blue</string>
     <string name="theme_yellow">Yellow</string>
+    <string name="theme_navy">Navy</string>
     <string name="music_added_source">ডিভাইস থেকে যোগ করা হয়েছে</string>
     <string name="music_notif_channel_name">মিউজিক প্লেব্যাক</string>
     <string name="music_notif_channel_desc">প্লেব্যাক নিয়ন্ত্রণ এবং বর্তমান সঙ্গীত সারি</string>

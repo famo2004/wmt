@@ -392,6 +392,7 @@ html[data-theme="orange"] { --bg:#3D2206; --bg-end:#6E3D08; --surface:#522E08; -
 html[data-theme="pink"] { --bg:#3E192B; --bg-end:#6B2A49; --surface:#522139; --card:rgba(255,255,255,.28); --on-surface:#FFFFFF; --on-variant:#000000; --primary:#D6598F; --on-primary:#FFFFFF; --secondary:#F08DB8; --accent:#D6598F; --border:#D6598F; --orb1:rgba(240,141,184,.58); --orb2:rgba(255,255,255,.22); --orb3:rgba(214,89,143,.62); --orb4:rgba(252,205,225,.26); }
 html[data-theme="blue"] { --bg:#162A52; --bg-end:#234484; --surface:#1B3568; --card:rgba(255,255,255,.28); --on-surface:#FFFFFF; --on-variant:#000000; --primary:#356BCE; --on-primary:#FFFFFF; --secondary:#74A1F2; --accent:#356BCE; --border:#356BCE; --orb1:rgba(116,161,242,.60); --orb2:rgba(255,255,255,.24); --orb3:rgba(53,107,206,.62); --orb4:rgba(186,214,255,.26); }
 html[data-theme="yellow"] { --bg:#3E3208; --bg-end:#6B5610; --surface:#52420B; --card:rgba(255,255,255,.28); --on-surface:#FFFFFF; --on-variant:#000000; --primary:#FFC933; --on-primary:#171202; --secondary:#FFE07A; --accent:#FFC933; --border:#FFC933; --orb1:rgba(255,224,122,.50); --orb2:rgba(255,255,255,.22); --orb3:rgba(255,201,51,.54); --orb4:rgba(255,243,191,.24); }
+html[data-theme="navy"] { --bg:#0A192F; --bg-end:#12233D; --surface:#0B1628; --card:rgba(255,255,255,.16); --on-surface:#E6E6E6; --on-variant:#E6E6E6; --primary:#1D3557; --on-primary:#E6E6E6; --secondary:#355D8A; --accent:#3A6A99; --border:#3A6A99; --orb1:rgba(58,106,153,.55); --orb2:rgba(230,230,230,.20); --orb3:rgba(29,53,87,.62); --orb4:rgba(214,222,232,.22); }
 body { background: var(--bg) !important; color: var(--on-surface) !important; }
 #screen-home, #screen-room #empty-room, #screen-room #stage { background: linear-gradient(180deg, var(--bg), var(--bg-end)) !important; }
 .logo h1, .brand-wordmark { font-family: "Yellowtail", cursive !important; font-size: 30px !important; line-height: 1.1 !important; margin: 0 !important; letter-spacing: 0.6px !important; font-weight: 400 !important; }
@@ -1279,6 +1280,7 @@ body { background: var(--bg) !important; color: var(--on-surface) !important; }
 
 /* Fullscreen film focus mode: hide all UI chrome and keep only the picture (subtitles stay visible). */
 #screen-room.film-ui-hidden .controls-layer,
+#screen-room.film-ui-hidden .room-top,
 #screen-room.film-ui-hidden .status-row,
 #screen-room.film-ui-hidden .reaction-rail,
 #screen-room.film-ui-hidden .live-feed,

@@ -48,7 +48,7 @@ WMT ships three clients (Android, Web PWA, Windows Electron). Shared rules live 
 | Subtitle delay / offset | Local video and room video offset controls (`sub_offset_ms` / subtitle delay dialog) | Offset controls + `subOffset` | Offset controls + `subOffset` |
 | Room mini-player popup | Minimize room to floating/PiP player | `#web-mini-player` floating popup | `#web-mini-player` + Windows mini mode |
 | Dedicated music-room retained topic | `sendRetainedMusic` publishes to `<topic>/m` | `sendMusicState` publishes to `<topic>/m` | `sendMusicState` publishes to `<topic>/m` |
-| Themes | 6 color themes (Purple, Green, Orange, Pink, Blue, Yellow) | 6 color themes | 6 color themes + Dark/Light + Auto |
+| Themes | 7 color themes (Purple, Green, Orange, Pink, Blue, Yellow, Navy) | 7 color themes | 7 color themes + Dark/Light + Auto |
 | Connection-lost status in flow | Existing status pills | In-flow banner below header | In-flow banner below header |
 | Local music live notification | Foreground service + expandable custom notification | N/A | N/A |
 

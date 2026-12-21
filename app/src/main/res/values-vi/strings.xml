@@ -386,6 +386,7 @@
     <string name="theme_pink">Pink</string>
     <string name="theme_blue">Blue</string>
     <string name="theme_yellow">Yellow</string>
+    <string name="theme_navy">Navy</string>
     <string name="music_added_source">Đã thêm từ thiết bị</string>
     <string name="music_notif_channel_name">Phát nhạc</string>
     <string name="music_notif_channel_desc">Điều khiển phát lại và hàng đợi nhạc hiện tại</string>

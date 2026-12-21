@@ -10,6 +10,7 @@
     { id: 'pink', name: 'صورتی' },
     { id: 'blue', name: 'آبی' },
     { id: 'yellow', name: 'زرد' },
+    { id: 'navy', name: 'سرمه‌ای' },
     { id: 'dark', name: 'تیره' },
     { id: 'light', name: 'روشن' },
     { id: 'auto', name: 'خودکار (هماهنگ با سیستم)' }

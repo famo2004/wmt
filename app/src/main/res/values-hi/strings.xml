@@ -386,6 +386,7 @@
     <string name="theme_pink">Pink</string>
     <string name="theme_blue">Blue</string>
     <string name="theme_yellow">Yellow</string>
+    <string name="theme_navy">Navy</string>
     <string name="music_added_source">डिवाइस से जोड़ा गया</string>
     <string name="music_notif_channel_name">संगीत प्लेबैक</string>
     <string name="music_notif_channel_desc">प्लेबैक नियंत्रण और वर्तमान संगीत कतार</string>

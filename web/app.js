@@ -9,12 +9,13 @@
     { id: 'orange', name: 'نارنجی' },
     { id: 'pink', name: 'صورتی' },
     { id: 'blue', name: 'آبی' },
-    { id: 'yellow', name: 'زرد' }
+    { id: 'yellow', name: 'زرد' },
+    { id: 'navy', name: 'سرمه‌ای' }
   ];
   const WEB_THEME_IDS = WMT_THEMES.map(t => t.id);
   const WEB_THEME_COLORS = {
     purple: '#140C22', green: '#0C160D', orange: '#1A0F04', pink: '#1A0B14',
-    blue: '#0A1224', yellow: '#1A1604'
+    blue: '#0A1224', yellow: '#1A1604', navy: '#0A192F'
   };
   function migrateThemeId(id) {
     return WEB_THEME_IDS.indexOf(id) >= 0 ? id : 'purple';

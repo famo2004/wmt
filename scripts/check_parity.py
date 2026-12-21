@@ -46,6 +46,10 @@ must('app/src/main/java/com/famo2004/hampardeh/ui/watch/WatchScreen.kt', r'Music
 # Theme sets: 6 color themes on web & Android, 6 color themes + dark/light on desktop.
 must('web/style.css', r'data-theme="purple"', 'Purple web theme')
 must('web/style.css', r'data-theme="yellow"', 'Yellow web theme')
+must('web/style.css', r'data-theme="navy"', 'Navy web theme')
+must('desktop/renderer/style.css', r'data-theme="navy"', 'Navy desktop theme')
+must('app/src/main/java/com/famo2004/hampardeh/ui/theme/Theme.kt', r'ThemeNavy', 'Android Navy theme')
+must('design/tokens.json', r'"id": "navy"', 'Navy design tokens')
 must('web/app.js', r"id:\s*'purple'", 'Purple default web theme')
 must('desktop/renderer/style.css', r'data-theme="purple"', 'Purple desktop theme')
 must('desktop/renderer/style.css', r'data-theme="yellow"', 'Yellow desktop theme')

@@ -386,6 +386,7 @@
     <string name="theme_pink">Pink</string>
     <string name="theme_blue">Blue</string>
     <string name="theme_yellow">Yellow</string>
+    <string name="theme_navy">سرمه‌ای</string>
     <string name="music_added_source">تمت الإضافة من الجهاز</string>
     <string name="music_notif_channel_name">تشغيل الموسيقى</string>
     <string name="music_notif_channel_desc">عناصر التحكم في التشغيل وقائمة انتظار الموسيقى الحالية</string>
