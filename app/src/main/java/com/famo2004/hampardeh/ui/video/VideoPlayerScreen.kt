@@ -92,6 +92,7 @@ import androidx.compose.material.icons.rounded.SkipPrevious
 import androidx.compose.material.icons.rounded.Sort
 import androidx.compose.material.icons.rounded.Speed
 import androidx.compose.material.icons.rounded.Subtitles
+import androidx.compose.material.icons.rounded.Timer
 import androidx.compose.material.icons.rounded.Tv
 import androidx.compose.material.icons.rounded.Upload
 import androidx.compose.material.icons.rounded.VideoLibrary
@@ -1720,7 +1721,9 @@ private fun LocalVideoPlayer(
     val player = remember { ExoPlayer.Builder(context.applicationContext).build() }
     val currentKeyState = rememberUpdatedState(item.key)
     var playing by remember { mutableStateOf(true) }
-    KeepScreenOnWhile(playing)
+    var sleepEndMs by remember { mutableLongStateOf(0L) }
+    var showSleepMenu by remember { mutableStateOf(false) }
+    KeepScreenOnWhile(playing || (player.playWhenReady && player.playbackState != Player.STATE_ENDED))
     var position by remember { mutableLongStateOf(0L) }
     var duration by remember { mutableLongStateOf(0L) }
     var cueText by remember { mutableStateOf("") }
@@ -1975,6 +1978,11 @@ private fun LocalVideoPlayer(
             tvCastServer.durMs = duration
             tvCastServer.isPlaying = playing
             val now = System.currentTimeMillis()
+            if (sleepEndMs > 0L && now >= sleepEndMs) {
+                sleepEndMs = 0L
+                runCatching { player.pause() }
+                Toast.makeText(context, R.string.sleep_timer, Toast.LENGTH_SHORT).show()
+            }
             if (duration > 0L && now - lastSave > 1000L) {
                 val savePos = position.coerceIn(0L, duration)
                 if (!(savePos <= 1000L && lastSave > 0L)) {
@@ -2291,6 +2299,36 @@ private fun LocalVideoPlayer(
                     overflow = TextOverflow.Ellipsis,
                     modifier = Modifier.weight(1f)
                 )
+                Box {
+                    IconButton(onClick = { showSleepMenu = true }, modifier = Modifier.size(40.dp)) {
+                        Icon(
+                            Icons.Rounded.Timer,
+                            contentDescription = stringResource(R.string.sleep_timer),
+                            tint = if (sleepEndMs > 0L) themeColor else Color.White
+                        )
+                    }
+                    GlassDropdownMenu(expanded = showSleepMenu, onDismissRequest = { showSleepMenu = false }) {
+                        listOf(15, 30, 45, 60).forEach { mins ->
+                            DropdownMenuItem(
+                                text = { Text(stringResource(R.string.sleep_minutes, mins), color = Color.White) },
+                                leadingIcon = { Icon(Icons.Rounded.Timer, contentDescription = null, tint = Color.White) },
+                                onClick = {
+                                    sleepEndMs = System.currentTimeMillis() + mins * 60_000L
+                                    showSleepMenu = false
+                                }
+                            )
+                        }
+                        GlassDropdownDivider()
+                        DropdownMenuItem(
+                            text = { Text(stringResource(R.string.sleep_off), color = Color.White) },
+                            leadingIcon = { Icon(Icons.Rounded.Close, contentDescription = null, tint = Color.White) },
+                            onClick = {
+                                sleepEndMs = 0L
+                                showSleepMenu = false
+                            }
+                        )
+                    }
+                }
                 IconButton(onClick = { showSubtitleDialog = true }, modifier = Modifier.size(40.dp)) {
                     Icon(Icons.Rounded.Subtitles, contentDescription = stringResource(R.string.subtitle_title), tint = Color.White)
                 }

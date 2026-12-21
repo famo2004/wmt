@@ -23,13 +23,11 @@
         android:paddingEnd="14dp"
         android:paddingBottom="11dp">
 
-        <ImageView
-            android:id="@+id/notif_glass_logo"
-            android:layout_width="28dp"
-            android:layout_height="28dp"
-            android:contentDescription="@null"
-            android:scaleType="fitCenter"
-            android:src="@drawable/wmt_logo" />
+        <View
+            android:id="@+id/notif_glass_bar"
+            android:layout_width="3dp"
+            android:layout_height="24dp"
+            android:background="@android:color/transparent" />
 
         <LinearLayout
             android:layout_width="0dp"

@@ -1165,24 +1165,164 @@ html.force-landscape #screen-room {
   border-radius: 0 !important;
 }
 
-
 #screen-room.film-ui-hidden .room-top,
 #screen-room.film-ui-hidden .status-row { display: none !important; }
+
+/* ===== Responsive room geometry (all sizes, orientations, safe areas) ===== */
+html, body { max-width: 100%; overscroll-behavior: none; }
+@supports (height: 100dvh) { html, body { height: 100dvh; } }
+.screen { max-width: 100vw; max-height: 100dvh; }
+.room-wrap, .film-area { min-width: 0; min-height: 0; }
+.room-wrap { width: 100%; height: 100%; }
+.film-area { width: 100%; height: 100%; }
+.stage { min-width: 0; min-height: 0; }
+
+#screen-room .room-top {
+  flex-wrap: wrap !important;
+  overflow: visible !important;
+  row-gap: 4px;
+  min-width: 0;
+  padding-top: max(6px, env(safe-area-inset-top, 0px));
+  padding-left: max(10px, env(safe-area-inset-left, 0px));
+  padding-right: max(10px, env(safe-area-inset-right, 0px));
+}
+#screen-room .room-top .flex1 { flex: 1 1 0; min-width: 0; }
+#screen-room .room-top .btn,
+#screen-room .room-top .glass-chip { max-width: 100%; white-space: nowrap; }
+#screen-room .status-row { min-width: 0; padding-inline: max(12px, env(safe-area-inset-left, 0px)) max(12px, env(safe-area-inset-right, 0px)); }
+#screen-room .room-share-row { max-width: calc(100% - 20px); min-width: 0; }
+#screen-room .controls-layer { min-width: 0; }
+#screen-room .room-bottom {
+  padding: 8px max(10px, env(safe-area-inset-right, 0px)) calc(10px + env(safe-area-inset-bottom, 0px)) max(10px, env(safe-area-inset-left, 0px));
+  max-width: 100vw;
+}
+#screen-room .progress-row { min-width: 0; }
+#screen-room .time { min-width: 38px; flex: 0 0 auto; }
+#screen-room .transport-row { grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr) !important; min-width: 0; }
+#screen-room .transport-center { min-width: 0; gap: clamp(6px, 2vw, 14px); }
+#screen-room .transport-side { min-width: 0; }
+#screen-room .transport-icon-btn { width: clamp(32px, 9vw, 40px); height: clamp(32px, 9vw, 40px); }
+#screen-room .transport-icon-btn.small-icon { width: clamp(30px, 8vw, 34px); height: clamp(30px, 8vw, 34px); }
+#screen-room .play-btn { width: clamp(42px, 11vw, 48px) !important; height: clamp(42px, 11vw, 48px) !important; min-width: clamp(42px, 11vw, 48px) !important; }
+
+#screen-room .subtitle-overlay {
+  max-width: min(88%, 980px);
+  max-height: 38%;
+  overflow: hidden;
+  bottom: clamp(52px, 8vh, 84px);
+}
+#screen-room:not(.film-ui-hidden) .subtitle-overlay { bottom: clamp(102px, 15vh, 148px); }
+#screen-room.film-ui-hidden .subtitle-overlay { bottom: clamp(44px, 9vh, 96px) !important; }
+#screen-room.music-room-active .subtitle-overlay { display: none !important; }
+
+#screen-room .panel { max-width: calc(100vw - 16px); max-height: min(55dvh, 420px); }
+#screen-room .panel.open { width: min(300px, calc(100vw - 24px)); }
+#screen-room .panel .composer { min-width: 0; }
+#screen-room .panel .composer .input { min-width: 0; }
+
+#screen-room .live-feed { max-width: calc(100% - 24px); top: clamp(44px, 8vh, 60px); }
+#screen-room .typing-banner { max-width: calc(100% - 24px); }
+#screen-room .hud { max-width: calc(100vw - 32px); }
+
+/* Filters/rails stay inside the stage in both portrait and landscape. */
+.emoji-rail { max-height: 46vh; }
+.word-rail { max-height: 46vh; }
+.emoji-rail .reaction-btn { width: clamp(29px, 8vw, 34px); height: clamp(29px, 8vw, 34px); }
+.word-chip { padding: 4px clamp(6px, 2vw, 9px); }
+.rail-chat { width: clamp(38px, 10vw, 44px); height: clamp(38px, 10vw, 44px); }
+
+@media (max-width: 440px) {
+  #screen-room .transport-row { display: flex !important; align-items: center; justify-content: space-between; gap: 4px; }
+  #screen-room .transport-side { flex: 1 1 0; gap: 3px; }
+  #screen-room .transport-start { justify-content: flex-start; }
+  #screen-room .transport-end { justify-content: flex-end; }
+  #screen-room .transport-center { flex: 0 0 auto; gap: 4px; }
+  #screen-room .transport-icon-btn { width: 31px; height: 31px; flex: 0 0 31px; }
+  #screen-room .transport-icon-btn.small-icon { width: 30px; height: 30px; flex: 0 0 30px; }
+  #screen-room .play-btn { width: 42px !important; height: 42px !important; min-width: 42px !important; }
+  #screen-room .room-top { gap: 4px; padding: 6px; }
+  #screen-room .room-top .btn.small { min-height: 30px; padding: 3px 8px !important; font-size: 11.5px !important; }
+  #screen-room .room-top .glass-chip { height: 30px; font-size: 11.5px; padding: 0 8px; }
+  #screen-room .panel.open { width: calc(100vw - 16px); max-height: 54dvh; }
+}
+
+@media (orientation: portrait) {
+  #screen-room .panel { right: 8px; left: 8px; bottom: max(8px, env(safe-area-inset-bottom, 0px)); width: auto; max-height: min(52dvh, 420px); }
+  #screen-room .panel.open { width: auto; }
+  #screen-room .room-share-row { position: absolute; left: max(8px, env(safe-area-inset-left, 0px)); top: 6px; padding: 0; z-index: 2; }
+  #screen-room .emoji-rail { bottom: calc(74px + env(safe-area-inset-bottom, 0px)); }
+  #screen-room .word-rail { bottom: calc(74px + env(safe-area-inset-bottom, 0px)); }
+}
+
+@media (max-height: 430px) {
+  #screen-room .emoji-rail .reaction-btn { width: 28px; height: 28px; font-size: 15px; }
+  #screen-room .word-rail { gap: 4px; }
+  .word-chip { padding: 3px 7px; font-size: 10px; }
+  #screen-room .room-top { padding-top: 4px; padding-bottom: 4px; }
+  #screen-room .status-row { padding-top: 3px; padding-bottom: 3px; }
+  #screen-room .room-bottom { padding-top: 4px; padding-bottom: calc(5px + env(safe-area-inset-bottom, 0px)); }
+}
+
+/* Music room scales to every viewport instead of using fixed card heights. */
+#screen-room.music-room-active #music-panel.music-panel {
+  padding: clamp(50px, 8vh, 68px) clamp(10px, 3vw, 18px) clamp(12px, 3vh, 26px) !important;
+}
+#screen-room.music-room-active .music-stage-inner { max-width: min(980px, 100%); padding-inline: 2px; gap: clamp(10px, 2.4vh, 20px); }
+#screen-room.music-room-active .music-coverflow { height: clamp(150px, 36vh, 320px); max-width: 100%; }
+#screen-room.music-room-active .cf-card {
+  width: clamp(118px, 22vw, 240px);
+  height: clamp(146px, 28vh, 294px);
+}
+#screen-room.music-room-active .music-pill-bar {
+  width: min(720px, 100%);
+  max-width: 100%;
+  min-height: 56px;
+}
+#screen-room.music-room-active .music-seek-wrap { width: min(560px, 100%); }
+#screen-room.music-room-active .music-sheet {
+  max-width: calc(100vw - 16px);
+  max-height: min(62dvh, 58vh);
+  bottom: max(12px, env(safe-area-inset-bottom, 0px));
+  right: max(12px, env(safe-area-inset-right, 0px));
+}
+@media (max-height: 560px) {
+  #screen-room.music-room-active .music-brand-mark { display: none; }
+  #screen-room.music-room-active .music-coverflow { height: clamp(132px, 38vh, 210px); }
+  #screen-room.music-room-active .cf-card { height: clamp(128px, 36vh, 200px); width: clamp(106px, 20vw, 170px); }
+}
+@media (max-width: 520px) {
+  #screen-room.music-room-active .music-brand-mark { display: none; }
+  #screen-room.music-room-active .music-pill-bar { border-radius: 22px; padding: 7px 8px; gap: 5px; }
+  #screen-room.music-room-active .music-pill-icon { width: 34px; height: 34px; }
+  #screen-room.music-room-active .music-sheet { left: 8px; right: 8px; width: auto; }
+}
+
+/* Recent-room rename pencil button keeps a compact square hit area. */
+.room-rename-btn { min-width: 34px; width: 34px; padding: 0 !important; display: inline-flex; align-items: center; justify-content: center; }
+.room-rename-btn svg { display: block; }
+
+/* Clean fullscreen fills the whole viewport without fixed vw/vh distortion in rotated fallback. */
 #screen-room.film-ui-hidden .room-wrap,
-#screen-room.film-ui-hidden .film-area { width: 100vw !important; height: 100vh !important; }
+#screen-room.film-ui-hidden .film-area { width: 100% !important; height: 100% !important; }
 #screen-room.film-ui-hidden .stage {
-  position: fixed !important;
+  position: absolute !important;
   inset: 0 !important;
-  width: 100vw !important;
-  height: 100vh !important;
+  width: 100% !important;
+  height: 100% !important;
   z-index: 1 !important;
   background: #000 !important;
 }
 #screen-room.film-ui-hidden #video {
-  width: 100vw !important;
-  height: 100vh !important;
-  aspect-ratio: 16 / 9 !important;
+  width: 100% !important;
+  height: 100% !important;
+  aspect-ratio: auto !important;
   object-fit: contain !important;
   background: #000 !important;
 }
-#screen-room.film-ui-hidden .subtitle-overlay { z-index: 5 !important; }
+#screen-room.film-ui-hidden .subtitle-overlay { z-index: 20 !important; }
+
+/* Sleep timer icon button and options */
+#screen-room .room-top .btn.icon-only { min-width: 34px; width: 34px; padding: 0 !important; display: inline-flex; align-items: center; justify-content: center; flex: 0 0 auto; }
+#screen-room .room-top .btn.ghost.on { background: var(--primary) !important; color: var(--on-primary, #fff) !important; border-color: rgba(255,255,255,.32) !important; }
+.sleep-options { display: grid !important; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px !important; }
+.sleep-options .btn { width: 100%; }

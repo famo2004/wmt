@@ -48,8 +48,8 @@ object ChatNotifier {
         c.restore()
         c.drawRoundRect(rect, radius, radius, Paint(Paint.ANTI_ALIAS_FLAG).apply {
             style = Paint.Style.STROKE
-            strokeWidth = 4f
-            this.color = Color.argb(255, r, g, b)
+            strokeWidth = 2.5f
+            this.color = Color.argb(145, r, g, b)
         })
         return out
     }
@@ -71,8 +71,7 @@ object ChatNotifier {
         val views = RemoteViews(context.packageName, R.layout.notification_glass)
         val bg = runCatching { glassBackground(720, 200, 40f, color) }.getOrNull()
         if (bg != null) views.setImageViewBitmap(R.id.notif_glass_bg, bg)
-        views.setImageViewResource(R.id.notif_glass_logo, R.drawable.wmt_logo)
-        views.setInt(R.id.notif_glass_logo, "setColorFilter", color)
+        views.setInt(R.id.notif_glass_bar, "setBackgroundColor", Color.argb(78, Color.red(color), Color.green(color), Color.blue(color)))
         views.setTextViewText(R.id.notif_glass_title, title)
         views.setTextViewText(R.id.notif_glass_text, text)
         views.setOnClickPendingIntent(R.id.notif_glass_root, textPi)

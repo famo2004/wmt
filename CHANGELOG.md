@@ -1,5 +1,13 @@
 # Changelog
 
+## [Unreleased] - 2026-12-22 (Sleep timer, wake lock, responsive rooms and subtitle proxy)
+- Added a sleep-timer icon at the top of every video player/room with 15/30/45/60-minute options and Off: Android local player + room, Web and Windows room. Timer pauses playback locally (room master also broadcasts pause), and a local sleep-hold prevents remote ticks from resuming a device after the timer ends.
+- Screen stays awake while video is playing or buffering on Android (`FLAG_KEEP_SCREEN_ON`) and in Web/Windows via Screen Wake Lock API with re-acquire on visibility change.
+- Web subtitle extraction now routes through a CORS+Range Cloudflare media proxy (`proxy/worker.mjs`, deployed as `wmt-media-proxy`) with direct/local fallback; automatic full download is capped at 64 MB to avoid starving playback, with an explicit 700 MB full-scan button for large download-only links. HTTP-to-HTTPS video fallback and HLS errors also use the same proxy.
+- Fixed Android↔Web sync stalls: Android now sends hello immediately on every link type, both clients only use timestamped master ticks after clock sync (fallback to simple latency target otherwise), Web keeps clock-sync state, Web avoids reloading the same source on duplicate source/state messages and avoids unnecessary seeks on join/state.
+- Notifications no longer show the app logo; replaced with a thin very faint theme-colored bar and softer thinner theme border. Settings and theme dialogs use white text on all themes except Yellow/Orange (black).
+- Responsive room polish across Web/Windows CSS and Android: wrapping top bar, safe-area bottom controls, compact transport row on narrow screens, adaptive chat/music panels, scaled coverflow/cover art, and no overlapping controls in portrait/landscape. Web/Windows recent-room rename now uses a pencil icon.
+
 ## [Unreleased] - 2026-12-21 (Glass notifications, no subtitle bot, Android room split and 2-column grids)
 - Removed every subtitle-to-Telegram-bot redirect panel and its JS/CSS handlers from Web (the only client that had it); attached subtitles are now extracted directly, including a full-download fallback for download-only links or servers without Range/CORS support, and shown/played in the web overlay.
 - Web/Windows clean fullscreen mode now expands the stage and video to the full viewport (`100vw × 100vh`, 16:9 contain) after a single click, with subtitles kept above the video and all top/status bars removed.

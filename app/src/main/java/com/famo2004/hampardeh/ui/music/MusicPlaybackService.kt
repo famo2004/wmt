@@ -448,8 +448,8 @@ class MusicPlaybackService : Service() {
         // Crisp theme-colored border stroke.
         val strokePaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
             style = Paint.Style.STROKE
-            strokeWidth = 4f
-            color = Color.argb(255, Color.red(themeColor), Color.green(themeColor), Color.blue(themeColor))
+            strokeWidth = 2.5f
+            color = Color.argb(145, Color.red(themeColor), Color.green(themeColor), Color.blue(themeColor))
         }
         canvas.drawRoundRect(rect, radiusPx, radiusPx, strokePaint)
         return out
@@ -733,8 +733,9 @@ class MusicPlaybackService : Service() {
         if (smallBg != null) small.setImageViewBitmap(R.id.notif_small_bg, smallBg)
         if (bigBg != null) big.setImageViewBitmap(R.id.notif_big_bg, bigBg)
         if (waveBmp != null) big.setImageViewBitmap(R.id.notif_wave_progress, waveBmp)
-        small.setInt(R.id.notif_small_icon, "setColorFilter", themeColor)
-        big.setInt(R.id.notif_big_logo, "setColorFilter", themeColor)
+        val barColor = Color.argb(78, Color.red(themeColor), Color.green(themeColor), Color.blue(themeColor))
+        small.setInt(R.id.notif_small_bar, "setBackgroundColor", barColor)
+        big.setInt(R.id.notif_big_bar, "setBackgroundColor", barColor)
 
         small.setTextViewText(R.id.notif_small_title, title)
         small.setTextViewText(R.id.notif_small_artist, artist)

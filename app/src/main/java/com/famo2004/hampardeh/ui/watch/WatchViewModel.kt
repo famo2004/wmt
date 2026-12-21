@@ -178,6 +178,7 @@ data class WatchUiState(
     val hostIps: List<String> = emptyList(),
     val participants: List<ParticipantUi> = emptyList(),
     val unreadCount: Int = 0,
+    val sleepTimerEndMs: Long = 0L,
     val typingNames: List<String> = emptyList(),
     val iAmSharingScreen: Boolean = false,
     val screenShare: ScreenShareUi? = null,
@@ -280,6 +281,9 @@ class WatchViewModel(private val app: Application, val config: WatchConfig) {
     private val musicLocalUris = HashMap<String, String>()
     private val helloSentTs = LinkedHashSet<Long>()
     private var clockOffsetMs = 0L // remote master clock - local clock
+    @Volatile private var hasClockSync = false
+    private var sleepTimerJob: kotlinx.coroutines.Job? = null
+    @Volatile private var sleepHold = false
 
     // Source selection
     private var currentKind: String? = null // "url" or "lan"
@@ -535,9 +539,7 @@ class WatchViewModel(private val app: Application, val config: WatchConfig) {
                 _ui.update {
                     it.copy(conn = if (peers.isNotEmpty()) ConnState.CONNECTED else ConnState.WAITING_PEER)
                 }
-                if (isLan()) {
-                    send(buildHello())
-                }
+                send(buildHello())
                 if (!isHost) send(JSONObject().put("t", "state_req"))
                 if (pendingInitialVideoBroadcast && currentSourceJson != null) {
                     pendingInitialVideoBroadcast = false
@@ -555,7 +557,7 @@ class WatchViewModel(private val app: Application, val config: WatchConfig) {
             LinkPhase.PEER_ONLINE -> {
                 transportReady = true
                 _ui.update { it.copy(conn = ConnState.CONNECTED) }
-                if (isLan()) send(buildHello())
+                send(buildHello())
                 if (!isHost) send(JSONObject().put("t", "state_req"))
             }
             LinkPhase.PEER_OFFLINE -> {
@@ -706,6 +708,7 @@ class WatchViewModel(private val app: Application, val config: WatchConfig) {
                 val known = synchronized(helloSentTs) { helloSentTs.remove(echo) }
                 if (known && echo > 0L && remoteTs > 0L) {
                     clockOffsetMs = SyncPolicy.estimateClockOffset(echo, remoteTs, echo, System.currentTimeMillis())
+                    hasClockSync = true
                 }
             }
             "music_req" -> handleMusicRequest(from, json)
@@ -807,7 +810,7 @@ class WatchViewModel(private val app: Application, val config: WatchConfig) {
                     if (tid.isNotEmpty() && config.mediaKind == MediaKind.MUSIC) _ui.update { it.copy(currentTrackId = tid) }
                     applySourceInternal(src)
                 }
-                if (hasLoaded) {
+                if (hasLoaded && !sleepHold) {
                     val playing = json.optBoolean("playing", false)
                     val pos = json.optLong("pos", 0L).coerceAtLeast(0L)
                     player.seekTo(pos)
@@ -1864,8 +1867,38 @@ class WatchViewModel(private val app: Application, val config: WatchConfig) {
         )
     }
 
+    fun setSleepTimer(minutes: Int) {
+        sleepTimerJob?.cancel()
+        sleepTimerJob = null
+        if (minutes <= 0) {
+            _ui.update { it.copy(sleepTimerEndMs = 0L) }
+            return
+        }
+        val end = System.currentTimeMillis() + minutes * 60_000L
+        _ui.update { it.copy(sleepTimerEndMs = end) }
+        sleepTimerJob = scope.launch {
+            val waitMs = (end - System.currentTimeMillis()).coerceAtLeast(0L)
+            delay(waitMs)
+            sleepPauseAtTimer()
+        }
+    }
+
+    private fun sleepPauseAtTimer() {
+        sleepTimerJob?.cancel()
+        sleepTimerJob = null
+        sleepHold = true
+        _ui.update { it.copy(sleepTimerEndMs = 0L) }
+        if (hasLoaded) {
+            val pos = player.currentPosition.coerceAtLeast(0L)
+            if (isMasterNow() && peers.isNotEmpty()) broadcastSync(pos, false, false)
+            runCatching { player.pause() }
+            updateSnapshot()
+        }
+    }
+
     fun togglePlay() {
         if (!hasLoaded) return
+        sleepHold = false
         val now = SystemClock.elapsedRealtime()
         setSpeed(1f)
         if (player.playbackState == Player.STATE_ENDED) {
@@ -1889,6 +1922,7 @@ class WatchViewModel(private val app: Application, val config: WatchConfig) {
 
     fun seekToPosition(ms: Long) {
         if (!hasLoaded) return
+        sleepHold = false
         val duration = player.duration.let { if (it == C.TIME_UNSET || it < 0) 0L else it }
         var target = ms.coerceAtLeast(0L)
         if (duration > 0) target = target.coerceAtMost(duration)
@@ -1912,7 +1946,7 @@ class WatchViewModel(private val app: Application, val config: WatchConfig) {
     }
 
     private fun applyRemoteSync(pos: Long, playing: Boolean, seek: Boolean) {
-        if (!hasLoaded) return
+        if (!hasLoaded || sleepHold) return
         setSpeed(1f)
         val safePos = pos.coerceAtLeast(0L)
         val diff = kotlin.math.abs(player.currentPosition - safePos)
@@ -1925,12 +1959,12 @@ class WatchViewModel(private val app: Application, val config: WatchConfig) {
     }
 
     private fun applyTick(pos: Long, playing: Boolean, at: Long = 0L) {
-        if (!hasLoaded) return
+        if (!hasLoaded || sleepHold) return
         val now = SystemClock.elapsedRealtime()
         if (now - lastLocalActionAt < 900) return
         val safePos = pos.coerceAtLeast(0L)
         val lan = isLan()
-        val target = if (at > 0L) {
+        val target = if (at > 0L && hasClockSync) {
             SyncPolicy.tickTargetAt(safePos, playing, at, System.currentTimeMillis(), clockOffsetMs, 0L)
         } else {
             SyncPolicy.tickTarget(safePos, playing, if (lan) 25L else 120L)

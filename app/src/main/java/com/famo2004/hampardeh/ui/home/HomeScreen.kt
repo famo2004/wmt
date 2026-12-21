@@ -50,6 +50,7 @@ import androidx.compose.material.icons.rounded.SystemUpdate
 import androidx.compose.material.icons.rounded.Videocam
 import androidx.compose.material.icons.rounded.Wifi
 import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
@@ -536,6 +537,7 @@ fun HomeScreen(
     }
     if (showSettings) {
         SettingsDialog(
+            themeId = themeId,
             lang = lang,
             currentVersion = currentVersion,
             updateAvailable = updateAvailable,
@@ -650,6 +652,7 @@ private fun ModeTab(text: String, icon: androidx.compose.ui.graphics.vector.Imag
 
 @Composable
 private fun SettingsDialog(
+    themeId: Int,
     lang: String,
     currentVersion: String,
     updateAvailable: Boolean,
@@ -665,35 +668,38 @@ private fun SettingsDialog(
     onOpenWeb: () -> Unit,
     onDismiss: () -> Unit
 ) {
+    val ink = if (normalizeThemeIdForInk(themeId)) Color.Black else Color.White
     GlassAlertDialog(
         onDismissRequest = onDismiss,
         shape = MaterialTheme.shapes.large,
-        title = { Text(stringResource(R.string.settings_title)) },
+        title = { Text(stringResource(R.string.settings_title), color = ink) },
         text = {
+            val btnColors = ButtonDefaults.outlinedButtonColors(contentColor = ink)
             Column(verticalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.verticalScroll(rememberScrollState())) {
-                OutlinedButton(onClick = onOpenLanguage, shape = RoundedCornerShape(14.dp), modifier = Modifier.fillMaxWidth().testTag(TestTags.SETTINGS_LANG)) {
-                    Icon(Icons.Rounded.Language, contentDescription = null, modifier = Modifier.size(18.dp))
+                OutlinedButton(onClick = onOpenLanguage, colors = btnColors, shape = RoundedCornerShape(14.dp), modifier = Modifier.fillMaxWidth().testTag(TestTags.SETTINGS_LANG)) {
+                    Icon(Icons.Rounded.Language, contentDescription = null, tint = ink, modifier = Modifier.size(18.dp))
                     Spacer(Modifier.width(8.dp))
-                    Text(stringResource(R.string.language_title) + " · " + AppLanguages.byCode(lang).nativeName, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    Text(stringResource(R.string.language_title) + " · " + AppLanguages.byCode(lang).nativeName, color = ink, maxLines = 1, overflow = TextOverflow.Ellipsis)
                 }
-                OutlinedButton(onClick = onOpenTheme, shape = RoundedCornerShape(14.dp), modifier = Modifier.fillMaxWidth()) {
-                    Icon(Icons.Rounded.Palette, contentDescription = null, modifier = Modifier.size(18.dp))
+                OutlinedButton(onClick = onOpenTheme, colors = btnColors, shape = RoundedCornerShape(14.dp), modifier = Modifier.fillMaxWidth()) {
+                    Icon(Icons.Rounded.Palette, contentDescription = null, tint = ink, modifier = Modifier.size(18.dp))
                     Spacer(Modifier.width(8.dp))
-                    Text(stringResource(R.string.theme_title), maxLines = 1)
+                    Text(stringResource(R.string.theme_title), color = ink, maxLines = 1)
                 }
                 OutlinedButton(
                     onClick = onCheckUpdate,
                     enabled = !checkingUpdate,
+                    colors = btnColors,
                     shape = RoundedCornerShape(14.dp),
                     modifier = Modifier.fillMaxWidth().testTag(TestTags.SETTINGS_UPDATE)
                 ) {
-                    if (checkingUpdate) CircularProgressIndicator(Modifier.size(16.dp), strokeWidth = 2.dp)
-                    else Icon(Icons.Rounded.SystemUpdate, contentDescription = null, modifier = Modifier.size(18.dp))
+                    if (checkingUpdate) CircularProgressIndicator(Modifier.size(16.dp), strokeWidth = 2.dp, color = ink)
+                    else Icon(Icons.Rounded.SystemUpdate, contentDescription = null, tint = ink, modifier = Modifier.size(18.dp))
                     Spacer(Modifier.width(8.dp))
-                    Text(stringResource(R.string.update_check), maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    Text(stringResource(R.string.update_check), color = ink, maxLines = 1, overflow = TextOverflow.Ellipsis)
                 }
                 if (updateMessage != null) {
-                    Text(updateMessage, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    Text(updateMessage, style = MaterialTheme.typography.bodySmall, color = ink)
                 }
                 if (updateAvailable && updateInfo != null) {
                     val info = updateInfo
@@ -701,43 +707,44 @@ private fun SettingsDialog(
                         text = stringResource(R.string.update_available_text, info.androidVersion) +
                             if (!info.publishedAt.isNullOrBlank()) "  ·  📅 " + info.publishedAt else "",
                         style = MaterialTheme.typography.bodyMedium,
-                        fontWeight = FontWeight.Bold
+                        fontWeight = FontWeight.Bold,
+                        color = ink
                     )
                     GradientButton(text = stringResource(R.string.update_download_apk), onClick = onDownloadApk, icon = Icons.Rounded.SystemUpdate, modifier = Modifier.fillMaxWidth(), height = 44.dp)
                     Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
                         if (!info.windowsUrl.isNullOrBlank()) {
-                            OutlinedButton(onClick = onOpenWin, shape = RoundedCornerShape(14.dp), modifier = Modifier.weight(1f)) {
-                                Text(stringResource(R.string.update_download_windows), style = MaterialTheme.typography.labelSmall, maxLines = 2, textAlign = TextAlign.Center)
+                            OutlinedButton(onClick = onOpenWin, colors = btnColors, shape = RoundedCornerShape(14.dp), modifier = Modifier.weight(1f)) {
+                                Text(stringResource(R.string.update_download_windows), color = ink, style = MaterialTheme.typography.labelSmall, maxLines = 2, textAlign = TextAlign.Center)
                             }
                         }
-                        OutlinedButton(onClick = onOpenWeb, shape = RoundedCornerShape(14.dp), modifier = Modifier.weight(1f)) {
-                            Text(stringResource(R.string.update_download_web), style = MaterialTheme.typography.labelSmall, maxLines = 2, textAlign = TextAlign.Center)
+                        OutlinedButton(onClick = onOpenWeb, colors = btnColors, shape = RoundedCornerShape(14.dp), modifier = Modifier.weight(1f)) {
+                            Text(stringResource(R.string.update_download_web), color = ink, style = MaterialTheme.typography.labelSmall, maxLines = 2, textAlign = TextAlign.Center)
                         }
                     }
                 }
-                OutlinedButton(onClick = onOpenSupport, shape = RoundedCornerShape(14.dp), modifier = Modifier.fillMaxWidth().testTag(TestTags.SETTINGS_SUPPORT)) {
-                    Icon(Icons.Rounded.SupportAgent, contentDescription = null, modifier = Modifier.size(18.dp))
+                OutlinedButton(onClick = onOpenSupport, colors = btnColors, shape = RoundedCornerShape(14.dp), modifier = Modifier.fillMaxWidth().testTag(TestTags.SETTINGS_SUPPORT)) {
+                    Icon(Icons.Rounded.SupportAgent, contentDescription = null, tint = ink, modifier = Modifier.size(18.dp))
                     Spacer(Modifier.width(8.dp))
-                    Text(stringResource(R.string.home_support_title), maxLines = 1)
+                    Text(stringResource(R.string.home_support_title), color = ink, maxLines = 1)
                 }
-                HorizontalDivider()
+                HorizontalDivider(color = ink.copy(alpha = 0.22f))
                 Text(
                     text = stringResource(R.string.app_name) + " · " + currentVersion + " — " + stringResource(R.string.home_watch_together),
                     style = MaterialTheme.typography.labelSmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    color = ink.copy(alpha = 0.9f),
                     maxLines = 2,
                     overflow = TextOverflow.Ellipsis
                 )
                 Text(
                     text = stringResource(R.string.settings_same_version_hint),
                     style = MaterialTheme.typography.labelSmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    color = ink.copy(alpha = 0.9f),
                     maxLines = 3,
                     overflow = TextOverflow.Ellipsis
                 )
             }
         },
-        confirmButton = { TextButton(onClick = onDismiss) { Text(stringResource(R.string.watch_ok)) } }
+        confirmButton = { TextButton(onClick = onDismiss) { Text(stringResource(R.string.watch_ok), color = ink) } }
     )
 }
 
@@ -1080,13 +1087,16 @@ private fun JoinLanDialog(onDismiss: () -> Unit, onJoin: (WatchConfig) -> Unit) 
 
 }
 
+private fun normalizeThemeIdForInk(themeId: Int): Boolean = themeId == 2 || themeId == 5
+
 @Composable
 private fun ThemeDialog(current: Int, onPick: (Int) -> Unit, onDismiss: () -> Unit) {
+    val ink = if (normalizeThemeIdForInk(current)) Color.Black else Color.White
     GlassAlertDialog(
         onDismissRequest = onDismiss,
         containerColor = MaterialTheme.colorScheme.surface,
         shape = RoundedCornerShape(26.dp),
-        title = { Text(stringResource(R.string.theme_title), color = Color.White, fontWeight = FontWeight.Bold) },
+        title = { Text(stringResource(R.string.theme_title), color = ink, fontWeight = FontWeight.Bold) },
         text = {
             Column(verticalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.verticalScroll(rememberScrollState())) {
                 com.famo2004.hampardeh.ui.theme.WmtThemes.forEach { t ->
@@ -1104,13 +1114,13 @@ private fun ThemeDialog(current: Int, onPick: (Int) -> Unit, onDismiss: () -> Un
                         ) {
                             Box(Modifier.size(22.dp).clip(RoundedCornerShape(8.dp)).background(t.swatch))
                             Spacer(Modifier.width(10.dp))
-                            Text(stringResource(t.nameRes), color = Color.White, fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium, modifier = Modifier.weight(1f))
-                            if (selected) Icon(Icons.Rounded.Check, contentDescription = null, tint = Color.White)
+                            Text(stringResource(t.nameRes), color = ink, fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium, modifier = Modifier.weight(1f))
+                            if (selected) Icon(Icons.Rounded.Check, contentDescription = null, tint = ink)
                         }
                     }
                 }
             }
         },
-        confirmButton = { TextButton(onClick = onDismiss) { Text(stringResource(R.string.watch_ok), color = Color.White) } }
+        confirmButton = { TextButton(onClick = onDismiss) { Text(stringResource(R.string.watch_ok), color = ink) } }
     )
 }

@@ -71,6 +71,7 @@
     pendingMusic: false,
     playUri: '',
     loaded: false,
+    sleepHold: false,
     loadedKey: '',
     messages: [],
     unread: 0,
@@ -196,6 +197,52 @@
   function wantsPlaying() { return state.loaded && !video.paused && !video.ended; }
   function playVideo() { const p = video.play(); if (p && p.catch) p.catch(() => {}); }
   function pauseVideo() { video.pause(); }
+  let wakeLock = null;
+  function syncWakeLock(active) {
+    try {
+      if (!('wakeLock' in navigator)) return;
+      if (active && !wakeLock) {
+        navigator.wakeLock.request('screen').then((lock) => {
+          wakeLock = lock;
+          try { lock.addEventListener('release', () => { wakeLock = null; if (wantsPlaying()) setTimeout(() => syncWakeLock(true), 200); }); } catch (_) {}
+        }).catch(() => {});
+      } else if (!active && wakeLock) {
+        const lock = wakeLock; wakeLock = null;
+        try { lock.release().catch(() => {}); } catch (_) {}
+      }
+    } catch (_) {}
+  }
+  let sleepTimerId = null;
+  let sleepTimerEnd = 0;
+  function updateSleepUi() {
+    const btn = $('btn-sleep');
+    if (!btn) return;
+    btn.classList.toggle('on', !!sleepTimerId);
+    btn.title = sleepTimerId ? ('تایمر خواب تا ' + new Date(sleepTimerEnd).toLocaleTimeString('fa-IR', { hour: '2-digit', minute: '2-digit' })) : 'تایمر خواب';
+  }
+  function setSleepTimer(minutes) {
+    clearTimeout(sleepTimerId);
+    sleepTimerId = null;
+    sleepTimerEnd = 0;
+    if (minutes > 0) {
+      const ms = minutes * 60_000;
+      sleepTimerEnd = Date.now() + ms;
+      sleepTimerId = setTimeout(() => {
+        sleepTimerId = null;
+        sleepTimerEnd = 0;
+        state.sleepHold = true;
+        const pos = currentPosMs();
+        pauseVideo();
+        try { if (typeof isMaster === 'function' && isMaster() && typeof broadcastSync === 'function') broadcastSync(pos, false, false); } catch (_) {}
+        updateSleepUi();
+        toast('تایمر خواب تمام شد');
+      }, ms);
+    } else {
+      state.sleepHold = false;
+    }
+    updateSleepUi();
+    if (typeof showModal === 'function') showModal('dialog-sleep', false);
+  }
   function seekVideo(ms) {
     if (!state.loaded) return;
     const dur = durationMs();
@@ -277,7 +324,7 @@
     return safe + (fallbackDelay || 0);
   }
   function applyRemoteSync(pos, playing, seek, at) {
-    if (!state.loaded) return;
+    if (!state.loaded || state.sleepHold) return;
     try { video.playbackRate = 1; } catch (_) {}
     const target = syncTargetAt(pos, playing, at, 120);
     const diff = Math.abs(currentPosMs() - target);
@@ -288,7 +335,7 @@
     if (playing) playVideo(); else pauseVideo();
   }
   function applyTick(pos, playing, at) {
-    if (!state.loaded) return;
+    if (!state.loaded || state.sleepHold) return;
     const now = Date.now();
     if (now - state.lastLocalAction < 900) return;
     const target = syncTargetAt(pos, playing, at, 120);
@@ -1643,8 +1690,10 @@
       });
       row.appendChild(join);
       const rename = document.createElement('button');
-      rename.className = 'btn ghost small';
-      rename.textContent = 'نام';
+      rename.className = 'btn ghost small room-rename-btn';
+      rename.title = 'تغییر نام اتاق';
+      rename.setAttribute('aria-label', 'تغییر نام اتاق');
+      rename.innerHTML = '<svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 20h9"/><path d="M16.5 3.5a2.1 2.1 0 0 1 3 3L7 19l-4 1 1-4Z"/></svg>';
       rename.addEventListener('click', (ev) => { ev.stopPropagation(); openRoomRename(r); });
       row.appendChild(rename);
       const del = document.createElement('button');
@@ -1714,6 +1763,7 @@
 
   // ---------------------------------------------------------------- local controls
   function localSync(pos, playing, seek) {
+    state.sleepHold = false;
     try { video.playbackRate = 1; } catch (_) {}
     state.lastLocalAction = Date.now();
     broadcastSync(pos, playing, seek);
@@ -1802,6 +1852,7 @@
     updateTimes();
     if (state.minimized) syncRoomMiniUi();
     if (wantsPlaying()) resetControlsTimer();
+    syncWakeLock(wantsPlaying());
   }
   let sliderDragging = false;
   let musicSeekDragging = false;

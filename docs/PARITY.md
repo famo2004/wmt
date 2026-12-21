@@ -33,15 +33,18 @@ WMT ships three clients (Android, Web PWA, Windows Electron). Shared rules live 
 | Interaction animations | Tab color/scale, crossfade, cover drag/tilt, play/shuffle/repeat motion | Tab/button/glass transitions and coverflow motion | Same as Web |
 | Film fullscreen focus mode | N/A | Fullscreen button hides all UI chrome and forces landscape; single click toggles all options; double-click seek removed; room scroll enabled | Same as Web |
 | Glass dialogs + theme stroke | `GlassAlertDialog` wrapper for every Android dialog | `.modal-box`, `.panel`, `#music-sheet` frosted theme border | Same as Web |
-| Glass notifications + logo | Music/chat/member/update/screen-share notifications use translucent glass, theme stroke, and tinted in-app logo | N/A (browser notifications) | N/A (OS notifications) |
+| Glass notifications | Translucent glass, very thin faint theme bar (no logo), softer theme stroke | N/A (browser notifications) | N/A (OS notifications) |
+| Sleep timer + screen awake | Timer icon (15/30/45/60 min + off) in local video and room; keep screen on while playing/buffering | Timer icon in room top bar; Screen Wake Lock while playing; local sleep-hold | Same as Web |
 | Clean fullscreen stage | PiP/fullscreen room behavior preserved | Single click toggles chrome and fills 100vw×100vh at 16:9; subtitles stay visible | Same as Web |
-| Web embedded subtitles | Android extracts embedded tracks natively | Direct URL/file extraction plus full-download fallback for download-only/Range/CORS links; no bot redirect | External SRT/VTT only |
+| Web embedded subtitles | Android extracts embedded tracks natively | Direct URL/file extraction plus CORS+Range media proxy and capped full-download fallback; manual full scan for large files; no bot redirect | External SRT/VTT only |
 | Typing indicator | Transparent glass pill with theme-colored stroke | Transparent glass pill with `--primary` stroke | Same as Web |
 | Rejoin / late-join music sync | `state_req` asks host for queue + source + position; host restores current playing track | Same (`state_req` + `applyRoomPlayback`) | Same |
 | Local music transfer to room | Android uploads selected local audio to server as a shared URL track (previous queue preserved) | Upload dialog adds shared server URLs | Same with desktop upload |
 | Music-room layout | Portrait rails raised; live feed visible; chat aligned with emoji row; rotation lock + PiP outside app | Portrait rails above controls, landscape scroll, visible live feed/reactions | Mirrored Web layout |
 | Room names + recent picker | Recent rooms split into Video/Music sections, custom `roomName` editable; transfer dialog lists recent rooms by media type | Recent rooms split into Video/Music sections with editable name | Recent rooms split into Video/Music sections with editable name |
 | Local gallery grids | Music albums/artists, video playlists, root folders and subfolders exactly 2 per row using chunked rows | N/A (no local gallery) | N/A |
+| Responsive rooms | Adaptive music coverflow/player pill, compact bottom controls, wrapping top overlay | Wrapping top bar, safe-area controls, narrow transport row, adaptive panels/music room | Same as Web |
+| Settings text contrast | White on all themes except Yellow/Orange (black); recent-room rename pencil on Web/Windows | N/A | N/A |
 | Upload behavior | New uploaded tracks are added without interrupting current playback; transfer button uses same upload path for the preselected file | Same (`hasCurrent` guard) | Same (`hasCurrent` guard) |
 | Room music card delete | Delete button on every coverflow card | Queue row delete buttons | Queue row delete buttons |
 | Attached-subtitle extraction | Android extracts embedded subtitle tracks from local/room files | Web/Windows: web extracts embedded text tracks, with full-file download fallback for download-only links/Range/CORS limits; no Telegram bot redirect | N/A |

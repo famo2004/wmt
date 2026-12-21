@@ -2137,10 +2137,11 @@ private fun FullScreenMusicPlayer(
                         }
                     }
                     else -> {
+                        BoxWithConstraints(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+                        val coverSide = minOf(maxWidth * 0.92f, maxHeight * 0.98f).coerceAtLeast(96.dp)
                         Box(
                             modifier = Modifier
-                                .fillMaxWidth(0.92f)
-                                .aspectRatio(1f)
+                                .size(coverSide)
                                 .graphicsLayer {
                                     translationX = coverVisual
                                     rotationZ = (coverVisual / 55f).coerceIn(-9f, 9f)
@@ -2183,6 +2184,7 @@ private fun FullScreenMusicPlayer(
                             } else {
                                 Icon(Icons.Rounded.MusicNote, contentDescription = null, tint = Color.White, modifier = Modifier.size(84.dp))
                             }
+                        }
                         }
                     }
                 }

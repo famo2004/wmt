@@ -127,15 +127,60 @@
     };
   }
 
+  const AUTO_FULL_LIMIT = 64 * 1024 * 1024;
+  const MANUAL_FULL_LIMIT = 700 * 1024 * 1024;
+
+  function fullLimitFor(opts) {
+    if (opts && opts.allowFullDownload === false) return 0;
+    const explicit = Number(opts && opts.fullDownloadLimit);
+    if (Number.isFinite(explicit) && explicit > 0) return Math.min(explicit, MANUAL_FULL_LIMIT);
+    if (opts && opts.fullScan) return MANUAL_FULL_LIMIT;
+    return AUTO_FULL_LIMIT;
+  }
+
+  async function responseBlobLimited(response, maxBytes, signal) {
+    if (!response || !response.ok) return null;
+    const len = Number(response.headers.get('content-length') || 0);
+    if (len > maxBytes) {
+      try { await response.body?.cancel?.(); } catch (_) {}
+      return null;
+    }
+    if (!response.body || typeof response.body.getReader !== 'function') {
+      const blob = await response.blob();
+      return blob && blob.size <= maxBytes ? blob : null;
+    }
+    const reader = response.body.getReader();
+    const chunks = [];
+    let total = 0;
+    try {
+      while (true) {
+        if (signal && signal.aborted) { try { await reader.cancel(); } catch (_) {} return null; }
+        const { value, done } = await reader.read();
+        if (done) break;
+        if (!value || !value.length) continue;
+        total += value.length;
+        if (total > maxBytes) { try { await reader.cancel(); } catch (_) {} return null; }
+        chunks.push(value);
+      }
+      const out = new Uint8Array(total);
+      let off = 0;
+      for (const c of chunks) { out.set(c, off); off += c.length; }
+      const blob = new Blob([out], { type: response.headers.get('content-type') || 'application/octet-stream' });
+      return blob.size >= 16 ? blob : null;
+    } catch (_) {
+      try { await reader.cancel(); } catch (_) {}
+      return null;
+    }
+  }
+
   async function downloadFullBlob(url, opts) {
+    const limit = fullLimitFor(opts);
+    if (limit <= 0) return null;
     try {
       const r = await fetch(url, { method: 'GET', signal: opts && opts.signal });
       if (!r.ok) return null;
-      const len = Number(r.headers.get('content-length') || 0);
-      // Guard against huge files; Blob may still be disk-backed by the browser.
-      if (len > 700 * 1024 * 1024) return null;
-      const blob = await r.blob();
-      return blob && blob.size >= 16 ? blob : null;
+      const blob = await responseBlobLimited(r, limit, opts && opts.signal);
+      return blob;
     } catch (_) {
       return null;
     }
@@ -154,13 +199,15 @@
         if (m) size = Number(m[1]) || 0;
         try { await r.body?.cancel?.(); } catch (_) {}
       } else if (r.ok) {
-        // Server ignored Range and sent the whole file: use this response instead of fetching it again.
-        const cl = Number(r.headers.get('content-length') || 0);
-        if (cl > 700 * 1024 * 1024) {
+        // Server ignored Range and sent the whole file. Only keep it when an explicit small/manual limit allows it;
+        // never download a multi-GB movie in the background while it is playing.
+        const limit = fullLimitFor(opts);
+        if (limit <= 0) {
           try { await r.body?.cancel?.(); } catch (_) {}
           return null;
         }
-        fullBlob = await r.blob();
+        fullBlob = await responseBlobLimited(r, limit, opts && opts.signal);
+        if (!fullBlob) return null;
       } else {
         try { await r.body?.cancel?.(); } catch (_) {}
       }
