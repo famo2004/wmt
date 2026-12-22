@@ -72,6 +72,8 @@
     playUri: '',
     loaded: false,
     sleepHold: false,
+    remoteSubText: '',
+    remoteSubUntil: 0,
     loadedKey: '',
     messages: [],
     unread: 0,
@@ -1386,6 +1388,13 @@
       case 'music_nack': if (msg.to === state.clientId) toast(musicReasonText(msg.reason)); break;
       case 'music_ready': break;
       case 'music_list': applyLegacyMusicList(msg.tracks); break;
+      case 'sub_live': {
+        const text = String(msg.text || '').trim().slice(0, 2000);
+        state.remoteSubText = text;
+        state.remoteSubUntil = text ? (Date.now() + 6000) : 0;
+        updateSubtitleOverlay();
+        break;
+      }
       case 'chat': {
         const text = String(msg.text || '').trim().slice(0, 2000);
         if (text) {
@@ -1769,6 +1778,16 @@
     try { video.playbackRate = 1; } catch (_) {}
     state.lastLocalAction = Date.now();
     broadcastSync(pos, playing, seek);
+    clearTimeout(localSync._r1);
+    clearTimeout(localSync._r2);
+    if (playing) {
+      localSync._r1 = setTimeout(() => {
+        if (state.loaded && !video.paused) broadcastSync(currentPosMs(), true, false);
+      }, 500);
+      localSync._r2 = setTimeout(() => {
+        if (state.loaded && !video.paused) broadcastSync(currentPosMs(), true, false);
+      }, 1200);
+    }
   }
   function togglePlay() {
     if (!state.loaded) return;
@@ -1910,6 +1929,9 @@
         }
       } catch (_) {}
       merged = Array.from(new Set(texts)).join('\n').trim();
+    }
+    if (!merged && !state.externalSub && state.remoteSubText && Date.now() < (state.remoteSubUntil || 0)) {
+      merged = state.remoteSubText;
     }
     if (merged) { el.textContent = merged; el.classList.remove('hidden'); }
     else { el.classList.add('hidden'); el.textContent = ''; }

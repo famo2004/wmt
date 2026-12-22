@@ -181,6 +181,12 @@ for rel in ['web/style.css','desktop/renderer/style.css']:
 must('proxy/worker.mjs', r'FALLBACK_PROXIES', 'worker proxy fallback chain')
 must('web/app.js', r'Simple latency compensation is immune to device clock skew', 'web sync ignores clock skew')
 
+must('app/src/main/java/com/famo2004/hampardeh/ui/watch/WatchViewModel.kt', r'shareCueIfChanged', 'Android shares live cue text')
+must('web/app.js', r"case 'sub_live'", 'web shows shared live cue text')
+must('web/app.js', r"obj.role = state.isHost \? 'host' : 'guest'", 'web role in every message')
+must('app/src/main/java/com/famo2004/hampardeh/ui/watch/WatchViewModel.kt', r'json\.put\("role", if \(isHost\) "host" else "guest"\)', 'Android role in every message')
+must('app/src/main/java/com/famo2004/hampardeh/ui/components/SubtitleDelayDialog.kt', r'no Slider|TextButton', 'Android delay dialog button-only')
+
 # Latest room/transfer/subtitle/PiP and gallery-layout guards.
 must_not('app/src/main/java/com/famo2004/hampardeh/ui/video/VideoPlayerScreen.kt', r'SubtitleDelayControl\(', 'crash-prone delay control in local subtitle dialog')
 must_not('app/src/main/java/com/famo2004/hampardeh/ui/watch/WatchScreen.kt', r'SubtitleDelayControl\(', 'crash-prone delay control in room subtitle dialog')

@@ -86,6 +86,8 @@
     clockOffsetMs: 0,
     clockSynced: false,
     extractSourceUrl: '',
+    remoteSubText: '',
+    remoteSubUntil: 0,
     helloSentTs: new Set(),
     lyricsText: '',
     lyricsTitle: '',
@@ -572,7 +574,8 @@
       const extracted = state.extractedSubs && Array.isArray(state.extractedSubs.tracks)
         ? state.extractedSubs.tracks.filter(t => t && t.isText) : [];
       const useExtracted = extracted.length > 0 && !state.externalSub && !state.subtitlesOff;
-      const target = (!state.externalSub && !state.subtitlesOff && !useExtracted)
+      const useRemote = !!state.remoteSubText && Date.now() < (state.remoteSubUntil || 0) && !state.externalSub && !state.subtitlesOff;
+      const target = (!state.externalSub && !state.subtitlesOff && !useExtracted && !useRemote)
         ? pickPreferredEmbeddedTrack(list) : -1;
       for (const item of list) {
         item.track.mode = (item.index === target) ? 'showing' : 'disabled';
@@ -672,6 +675,8 @@
     state.videoResumeDone = true;
     state.selectedEmbeddedTrack = -1;
     state.selectedExtractedTrack = -1;
+    state.remoteSubText = '';
+    state.remoteSubUntil = 0;
     state.subtitlesOff = false;
     state.triedProxy = false;
     stopEmbeddedSubExtraction();
@@ -1249,6 +1254,7 @@
     if (!state.conn || !state.transportReady) return null;
     if (!obj.from) obj.from = state.clientId;
     if (!obj.name) obj.name = state.name || 'کاربر';
+    if (!obj.role) obj.role = state.isHost ? 'host' : 'guest';
     return state.conn.send(obj, !!retain);
   }
   function buildHello() {
@@ -1490,6 +1496,14 @@
       case 'music_nack': if (msg.to === state.clientId) toast(musicReasonText(msg.reason)); break;
       case 'music_ready': break;
       case 'music_list': applyLegacyMusicList(msg.tracks); break;
+      case 'sub_live': {
+        const text = String(msg.text || '').trim().slice(0, 2000);
+        state.remoteSubText = text;
+        state.remoteSubUntil = text ? (Date.now() + 6000) : 0;
+        applyActiveSubtitle();
+        updateSubtitleOverlay();
+        break;
+      }
       case 'chat': {
         const text = String(msg.text || '').trim().slice(0, 2000);
         if (text) {
@@ -1887,6 +1901,17 @@
     try { video.playbackRate = 1; } catch (_) {}
     state.lastLocalAction = Date.now();
     broadcastSync(pos, playing, seek);
+    clearTimeout(localSync._r1);
+    clearTimeout(localSync._r2);
+    if (playing) {
+      // MQTT QoS 0 can drop a single message; repeat play/seek intent briefly so a paused peer starts too.
+      localSync._r1 = setTimeout(() => {
+        if (state.loaded && !video.paused) broadcastSync(currentPosMs(), true, false);
+      }, 500);
+      localSync._r2 = setTimeout(() => {
+        if (state.loaded && !video.paused) broadcastSync(currentPosMs(), true, false);
+      }, 1200);
+    }
   }
   function togglePlay() {
     if (!state.loaded) return;
@@ -2008,6 +2033,9 @@
         const cue = window.WMSubtitles.findCue(cues, t);
         if (cue) merged = cue.text;
       }
+    }
+    if (!merged && !state.externalSub && state.remoteSubText && Date.now() < (state.remoteSubUntil || 0)) {
+      merged = state.remoteSubText;
     }
     if (merged) { el.textContent = merged; el.classList.remove('hidden'); }
     else { el.classList.add('hidden'); el.textContent = ''; }

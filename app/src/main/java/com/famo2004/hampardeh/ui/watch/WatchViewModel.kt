@@ -284,6 +284,7 @@ class WatchViewModel(private val app: Application, val config: WatchConfig) {
     @Volatile private var hasClockSync = false
     private var sleepTimerJob: kotlinx.coroutines.Job? = null
     @Volatile private var sleepHold = false
+    @Volatile private var lastSharedCueText = ""
 
     // Source selection
     private var currentKind: String? = null // "url" or "lan"
@@ -395,9 +396,12 @@ class WatchViewModel(private val app: Application, val config: WatchConfig) {
             }
             val off = _ui.value.subtitleOffsetMs
             if (off == 0) {
-                if (text != _ui.value.cueText) _ui.update { it.copy(cueText = text) }
+                if (text != _ui.value.cueText) {
+                    _ui.update { it.copy(cueText = text) }
+                    shareCueIfChanged(text)
+                }
             } else {
-                refreshCueText(pos)
+                runCatching { refreshCueText(pos) }
             }
         }
     }
@@ -488,6 +492,7 @@ class WatchViewModel(private val app: Application, val config: WatchConfig) {
         if (closed) return
         if (!json.has("from")) json.put("from", clientId)
         if (!json.has("name")) json.put("name", myName)
+        if (!json.has("role")) json.put("role", if (isHost) "host" else "guest")
         val l = link ?: return
         if (Looper.myLooper() == Looper.getMainLooper()) {
             l.send(json)
@@ -1027,6 +1032,7 @@ class WatchViewModel(private val app: Application, val config: WatchConfig) {
             resumeApplied = true
         }
         bufferedEmbeddedCues.clear()
+        lastSharedCueText = ""
         currentPlayUri = uri
         autoSelectedSubKey = null
         player.setMediaItem(buildMediaItem(uri))
@@ -1081,6 +1087,7 @@ class WatchViewModel(private val app: Application, val config: WatchConfig) {
             .setTrackTypeDisabled(C.TRACK_TYPE_TEXT, true)
             .build()
         _ui.update { it.copy(subtitlesOff = true, cueText = "") }
+        shareCueIfChanged("")
     }
 
     fun selectSubtitleTrack(groupIndex: Int) {
@@ -1920,6 +1927,10 @@ class WatchViewModel(private val app: Application, val config: WatchConfig) {
             player.play()
             lastLocalActionAt = now
             broadcastSync(pos, true)
+            scope.launch {
+                delay(500)
+                if (!closed && player.playWhenReady) broadcastSync(player.currentPosition.coerceAtLeast(0L), true, false)
+            }
         }
         updateSnapshot()
     }
@@ -1933,7 +1944,14 @@ class WatchViewModel(private val app: Application, val config: WatchConfig) {
         setSpeed(1f)
         player.seekTo(target)
         lastLocalActionAt = SystemClock.elapsedRealtime()
-        broadcastSync(target, wantsToPlay(), true)
+        val playingNow = wantsToPlay()
+        broadcastSync(target, playingNow, true)
+        if (playingNow) {
+            scope.launch {
+                delay(500)
+                if (!closed && player.playWhenReady) broadcastSync(player.currentPosition.coerceAtLeast(0L), true, false)
+            }
+        }
         updateSnapshot()
     }
 
@@ -1989,6 +2007,14 @@ class WatchViewModel(private val app: Application, val config: WatchConfig) {
         }
     }
 
+    private fun shareCueIfChanged(text: String) {
+        if (isMusicRoom() || !hasLoaded || !transportReady || peers.isEmpty()) return
+        val clean = text.trim().take(2000)
+        if (clean == lastSharedCueText) return
+        lastSharedCueText = clean
+        runCatching { send(JSONObject().put("t", "sub_live").put("text", clean)) }
+    }
+
     private fun refreshCueText(posMs: Long) {
         if (closed || !hasLoaded) return
         val cur = _ui.value
@@ -1998,12 +2024,19 @@ class WatchViewModel(private val app: Application, val config: WatchConfig) {
         }
         val cues = externalCues
         val off = cur.subtitleOffsetMs.toLong()
-        val next = when {
-            cues.isNotEmpty() -> SubtitleParser.findTextAt(cues, posMs + off)
-            off != 0L && bufferedEmbeddedCues.isNotEmpty() -> SubtitleParser.findTextAt(bufferedEmbeddedCues, posMs + off)
-            else -> return
+        val next = runCatching {
+            when {
+                cues.isNotEmpty() -> SubtitleParser.findTextAt(cues, posMs + off)
+                off != 0L && bufferedEmbeddedCues.isNotEmpty() -> SubtitleParser.findTextAt(bufferedEmbeddedCues, posMs + off)
+                else -> return
+            }
+        }.getOrNull() ?: ""
+        if (next.isNotEmpty() || (cues.isNotEmpty() || (off != 0L && bufferedEmbeddedCues.isNotEmpty()))) {
+            if (next != cur.cueText) {
+                runCatching { _ui.update { it.copy(cueText = next) } }
+                shareCueIfChanged(next)
+            }
         }
-        if (next != cur.cueText) _ui.update { it.copy(cueText = next) }
     }
 
     private fun updateSnapshot() {
@@ -2500,7 +2533,7 @@ class WatchViewModel(private val app: Application, val config: WatchConfig) {
         val clamped = offsetMs.coerceIn(-300_000, 300_000)
         prefs.edit().putInt("sub_offset_ms", clamped).apply()
         _ui.update { it.copy(subtitleOffsetMs = clamped) }
-        refreshCueText(player.currentPosition.coerceAtLeast(0L))
+        runCatching { refreshCueText(player.currentPosition.coerceAtLeast(0L)) }
     }
 
     fun close() {

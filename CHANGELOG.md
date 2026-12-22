@@ -1,5 +1,10 @@
 # Changelog
 
+## [Unreleased] - 2026-12-22 (Hardening subtitle delay, web/Android sync and shared web subtitles)
+- Subtitle delay dialog now uses only simple +/- buttons (no text field, no slider, guarded formatting and callbacks) to avoid device crashes; cue parsing and room offset refresh are wrapped safely.
+- Fixed root cause of web/Android playback stopping: every room message now carries host/guest role so master identity is known before sync/tick arrives; Web and Android masters accept guest control from the first packet, play/seek intent is repeated briefly against QoS-0 loss, and keep-screen-on is hoisted to the room root (no longer removed when controls auto-hide).
+- When Android is playing embedded/external subtitles in a room, it now shares the active cue text live with peers; Web and Desktop show that cue overlay when they cannot extract subtitles from the link, so subtitles appear in web even on CORS/host-blocked links.
+
 ## [Unreleased] - 2026-12-22 (Subtitle delay icon, music room cleanup, music PiP and sync/subtitle fixes)
 - Added a dedicated subtitle-delay button with a distinct shift icon: Android local video player top bar and Android video room corner; Web/Desktop video room corner. Opens a safe no-keyboard dialog with ±0.5/±1s buttons, reset and slider (no text input path that previously crashed devices); offset persists in `sub_offset_ms`.
 - Music room cleanup (Android + Web/Desktop): removed the redundant bottom mini-track box and bottom equalizer icon; the equalizer animation remains on the active coverflow card. Remaining controls are arranged symmetrically around the central play button from center to both sides; Web/Desktop queue sheet removed from the bottom.

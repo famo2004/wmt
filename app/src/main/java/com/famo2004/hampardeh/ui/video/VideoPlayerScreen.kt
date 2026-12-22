@@ -1768,12 +1768,14 @@ private fun LocalVideoPlayer(
     var showCastDialog by remember { mutableStateOf(false) }
 
     fun evalCueAt(posMs: Long) {
-        val next = when {
-            externalCues.isNotEmpty() -> SubtitleParser.findTextAt(externalCues, posMs + subOffsetMs.toLong())
-            subOffsetMs != 0 && bufferedEmbeddedCues.isNotEmpty() -> SubtitleParser.findTextAt(bufferedEmbeddedCues, posMs + subOffsetMs.toLong())
-            else -> return
+        runCatching {
+            val next = when {
+                externalCues.isNotEmpty() -> SubtitleParser.findTextAt(externalCues, posMs + subOffsetMs.toLong())
+                subOffsetMs != 0 && bufferedEmbeddedCues.isNotEmpty() -> SubtitleParser.findTextAt(bufferedEmbeddedCues, posMs + subOffsetMs.toLong())
+                else -> return
+            }
+            if (next != cueText) cueText = next
         }
-        if (next != cueText) cueText = next
     }
 
     fun buildItem(): MediaItem {
@@ -2561,10 +2563,12 @@ private fun LocalVideoPlayer(
         SubtitleDelayDialog(
             offsetMs = subOffsetMs,
             onSetOffsetMs = { ms ->
-                val clamped = ms.coerceIn(-60_000, 60_000)
-                subOffsetMs = clamped
-                prefs.edit().putInt("sub_offset_ms", clamped).apply()
-                evalCueAt(player.currentPosition.coerceAtLeast(0L))
+                runCatching {
+                    val clamped = ms.coerceIn(-60_000, 60_000)
+                    subOffsetMs = clamped
+                    prefs.edit().putInt("sub_offset_ms", clamped).apply()
+                    evalCueAt(player.currentPosition.coerceAtLeast(0L))
+                }
             },
             onDismiss = { showDelayDialog = false }
         )

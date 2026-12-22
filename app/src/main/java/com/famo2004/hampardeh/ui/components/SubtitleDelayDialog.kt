@@ -3,18 +3,13 @@ package com.famo2004.hampardeh.ui.components
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.SyncAlt
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedButton
-import androidx.compose.material3.Slider
-import androidx.compose.material3.SliderDefaults
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -41,13 +36,15 @@ fun SubtitleDelayDialog(
 ) {
     val themeColor = MaterialTheme.colorScheme.primary
     val clamped = offsetMs.coerceIn(-60_000, 60_000)
-    val seconds = String.format(Locale.US, "%+.1f", clamped / 1000f)
+    val seconds = runCatching { String.format(Locale.US, "%+.1f", clamped / 1000f) }.getOrDefault("0.0")
     val direction = when {
         clamped > 0 -> stringResource(R.string.subtitle_delay_earlier)
         clamped < 0 -> stringResource(R.string.subtitle_delay_later)
         else -> ""
     }
-    fun setMs(v: Int) = onSetOffsetMs(((v / 100.0).roundToInt() * 100).coerceIn(-60_000, 60_000))
+    fun setMs(v: Int) {
+        runCatching { onSetOffsetMs(((v / 100.0).roundToInt() * 100).coerceIn(-60_000, 60_000)) }
+    }
 
     GlassAlertDialog(
         onDismissRequest = onDismiss,
@@ -71,34 +68,40 @@ fun SubtitleDelayDialog(
                 )
                 Row(
                     modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.spacedBy(5.dp),
+                    horizontalArrangement = Arrangement.SpaceEvenly,
                     verticalAlignment = Alignment.CenterVertically
                 ) {
-                    listOf(-1000 to "-1", -500 to "-0.5", 0 to "0", 500 to "+0.5", 1000 to "+1").forEach { (delta, label) ->
-                        OutlinedButton(
-                            onClick = { setMs(if (delta == 0) 0 else clamped + delta) },
-                            modifier = Modifier.weight(1f),
-                            contentPadding = androidx.compose.foundation.layout.PaddingValues(0.dp)
-                        ) {
-                            Text(label, color = Color.White, maxLines = 1, style = MaterialTheme.typography.labelMedium)
+                    TextButton(onClick = { setMs(clamped - 100) }) {
+                        Text("−۰٫۱", color = Color.White, style = MaterialTheme.typography.labelMedium)
+                    }
+                    TextButton(onClick = { setMs(clamped + 100) }) {
+                        Text("+۰٫۱", color = Color.White, style = MaterialTheme.typography.labelMedium)
+                    }
+                }
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(4.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    listOf(-5000 to "−۵ ثانیه", -1000 to "−۱ ثانیه", -500 to "−۰٫۵ ثانیه").forEach { (delta, label) ->
+                        TextButton(onClick = { setMs(clamped + delta) }, modifier = Modifier.weight(1f)) {
+                            Text(label, color = Color.White, maxLines = 1, style = MaterialTheme.typography.labelSmall)
                         }
                     }
                 }
-                Slider(
-                    value = clamped.toFloat(),
-                    onValueChange = { setMs(it.toInt()) },
-                    valueRange = -60_000f..60_000f,
-                    colors = SliderDefaults.colors(
-                        thumbColor = Color.White,
-                        activeTrackColor = themeColor,
-                        inactiveTrackColor = Color.White.copy(alpha = 0.24f)
-                    ),
-                    modifier = Modifier.fillMaxWidth().height(30.dp)
-                )
-                Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-                    Text(stringResource(R.string.subtitle_delay_later) + "  -60", color = Color.White.copy(alpha = 0.72f), style = MaterialTheme.typography.labelSmall)
-                    Spacer(Modifier.width(6.dp))
-                    Text("+60  " + stringResource(R.string.subtitle_delay_earlier), color = Color.White.copy(alpha = 0.72f), style = MaterialTheme.typography.labelSmall)
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(4.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    listOf(500 to "+۰٫۵ ثانیه", 1000 to "+۱ ثانیه", 5000 to "+۵ ثانیه").forEach { (delta, label) ->
+                        TextButton(onClick = { setMs(clamped + delta) }, modifier = Modifier.weight(1f)) {
+                            Text(label, color = Color.White, maxLines = 1, style = MaterialTheme.typography.labelSmall)
+                        }
+                    }
+                }
+                TextButton(onClick = { setMs(0) }, modifier = Modifier.fillMaxWidth()) {
+                    Text("صفر کردن", color = Color.White, style = MaterialTheme.typography.labelMedium)
                 }
                 Text(
                     text = stringResource(R.string.subtitle_delay_hint),

@@ -297,6 +297,7 @@ fun WatchScreen(vm: WatchViewModel, onMinimize: () -> Unit = {}, onLeave: () -> 
     val view = LocalView.current
     val activity = remember(view) { view.context.findActivity() }
     val ui by vm.ui.collectAsStateWithLifecycle()
+    KeepScreenOnWhile(ui.isPlaying || ui.isBuffering)
     var inPip by remember { mutableStateOf(false) }
     val playingForPip = androidx.compose.runtime.rememberUpdatedState(ui.isPlaying)
     val enterPipNow: () -> Boolean = {
@@ -2544,7 +2545,6 @@ private fun TopOverlay(
     val mode = vm.config.mode
     val online = mode == WatchMode.ONLINE_HOST || mode == WatchMode.ONLINE_GUEST
     var sleepMenuOpen by remember { mutableStateOf(false) }
-    KeepScreenOnWhile(ui.isPlaying || (ui.hasSource && ui.isBuffering))
     Column(
         modifier = Modifier
             .fillMaxWidth()
@@ -3742,7 +3742,6 @@ private fun MusicPipCard(ui: WatchUiState, vm: WatchViewModel, modifier: Modifie
                 .getOrNull()?.let { bytes -> android.graphics.BitmapFactory.decodeByteArray(bytes, 0, bytes.size) }
         }
     }
-    KeepScreenOnWhile(ui.isPlaying || (ui.hasSource && ui.isBuffering))
     Box(
         modifier = modifier
             .background(
