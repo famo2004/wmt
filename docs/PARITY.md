@@ -49,9 +49,9 @@ WMT ships three clients (Android, Web PWA, Windows Electron). Shared rules live 
 | Room music card delete | Delete button on every coverflow card | Queue row delete buttons | Queue row delete buttons |
 | Attached-subtitle extraction | Android extracts embedded subtitle tracks from local/room files | Web/Windows: web extracts embedded text tracks, with full-file download fallback for download-only links/Range/CORS limits; no Telegram bot redirect | N/A |
 | Auto-login without approval screens | Yes | Host auto-admits via `join_ok` | Host auto-admits via `join_ok` |
-| Screen sharing | Preserved (`ScreenShareService.kt`) | Player share flow preserved | Player share flow preserved |
+| Screen sharing | Removed completely | Removed completely | Removed completely |
 | Smart View / TV cast | `SmartViewCast.kt` (Presentation display + TV browser link with subtitles) | N/A | N/A |
-| Subtitle delay / offset | Local video and room video offset controls (`sub_offset_ms` / subtitle delay dialog) | Offset controls + `subOffset` | Offset controls + `subOffset` |
+| Subtitle delay / offset | Removed completely (crashed/broken) | Removed completely | Removed completely |
 | Room mini-player popup | Minimize room to floating/PiP player | `#web-mini-player` floating popup | `#web-mini-player` + Windows mini mode |
 | Dedicated music-room retained topic | `sendRetainedMusic` publishes to `<topic>/m` | `sendMusicState` publishes to `<topic>/m` | `sendMusicState` publishes to `<topic>/m` |
 | Themes | 7 color themes (Purple, Green, Orange, Pink, Blue, Yellow, Navy) | 7 color themes | 7 color themes + Dark/Light + Auto |

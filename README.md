@@ -26,10 +26,10 @@
 - **زیرنویس چسبیده‌ی لینک در وب**: زیرنویس‌های داخلی و چسبیده‌ی ویدیو با واسطه‌ی امن و پشتیبان Range از هر لینکی استخراج، نمایش داده و پخش می‌شوند؛ برای لینک‌های دانلودی کوچک دانلود کامل خودکار و برای فایل‌های بزرگ دکمه‌ی «دریافت کامل و استخراج» در پنجره‌ی زیرنویس هست. پنل هدایت به ربات تلگرام کاملاً حذف شد.
 - **ویدیو و پخش‌کننده**: اشتراک‌گذاری ویدیوی تکی و چندتایی با کپی ایمن فایل، آیکون سرعت کنار کنترل‌های پایین، جلوگیری از پخش هم‌زمان موزیک و ویدیو، کشیدن افقی برای عوض‌کردن تب و کاور، منوهای شیشه‌ای هماهنگ با تم و زیرنویس بولد اصلاح‌شده.
 - **چت و واکنش سریع** روی فیلم و اتاق موزیک: پیام، ایموجی و کلمات سریع با اسم فرستنده، کادر شفاف و حاشیه‌ی هم‌رنگ تم؛ در حالت عمودی اتاق ویدیو سه کلمه‌ی سریع و آیکون پیام در یک ردیف هم‌راستا با ایموجی‌ها قرار می‌گیرند. پیام‌ها در اتاق موزیک هم نمایش داده و محو می‌شوند.
-- **زیرنویس** داخلی و SRT/VTT با اندازه، رنگ، پس‌زمینه، شفافیت، بولد، فاصله‌ی خطِ متناسب و دکمه‌ی مستقل جابجایی زمان زیرنویس با آیکون متمایز در پخش‌کننده‌ی محلی اندروید (بالا کنار بقیه‌ی دکمه‌ها) و گوشه‌ی اتاق‌های ویدیوی اندروید، وب و ویندوز؛ پنجره‌ی جابجایی فقط دکمه و اسلایدر دارد تا هیچ‌وقت کرش نکند. زیرنویس چسبیده یا جداگانه روی فایل‌های محلی و لینک‌ها در وب نمایش داده می‌شود.
+- **زیرنویس** داخلی و SRT/VTT با اندازه، رنگ، پس‌زمینه، شفافیت، بولد و فاصله‌ی خطِ متناسب در همه‌ی نسخه‌ها؛ زیرنویس چسبیده یا جداگانه روی فایل‌های محلی و لینک‌ها در وب نمایش داده می‌شود. گزینه‌ی جابجایی زمان زیرنویس به‌دلیل خرابی و کرش کاملاً حذف شد.
 - **تم سرمه‌ای خیلی تیره**: رنگ اصلی پس‌زمینه #0A192F، سطح #0B1628، رنگ تاکید #3A6A99 و متن سفید بی‌روح #E6E6E6؛ در گزینه‌های هر سه نسخه فعال است.
 - **رابط کاربری تیره و خوانا**، همه‌ی پنجره‌ها و دیالوگ‌ها شیشه‌ای با حاشیه‌ی هم‌رنگ تم؛ چت جمع‌وجور و شفاف روی فیلم، بدون پنل بزرگ و بدون پنجره‌ی کوچک اضافی.
-- **اعلان‌های شیشه‌ای هم‌رنگ تم (اندروید)**: نوتیف پخش موسیقی، پیام‌ها، ورود/خروج اعضا، به‌روزرسانی و اشتراک صفحه شفاف با حاشیه‌ی بسیار نازک و کم‌رنگ هم‌رنگ تم هستند؛ لوگو حذف شده و جای آن یک نوار نازک کم‌رنگ دیده می‌شود.
+- **اعلان‌های شیشه‌ای هم‌رنگ تم (اندروید)**: نوتیف پخش موسیقی، پیام‌ها، ورود/خروج اعضا و به‌روزرسانی شفاف با حاشیه‌ی بسیار نازک و کم‌رنگ هم‌رنگ تم هستند؛ لوگو حذف شده و جای آن یک نوار نازک کم‌رنگ دیده می‌شود.
 - **تماشای تمام‌صفحه‌ی تمیز (وب/ویندوز)**: با یک کلیک روی تصویر همه‌ی نوارها مخفی می‌شوند و ویدیو کل صفحه را با نسبت ۱۶:۹ پر می‌کند؛ زیرنویس‌ها روی تصویر باقی می‌مانند.
 - **تایمر خواب در همه‌ی پخش‌کننده‌های ویدیو و اتاق‌ها**: آیکون تایمر در بالای ویدیوی محلی و اتاق ویدیو/موزیک (اندروید، وب و ویندوز) با گزینه‌های ۱۵، ۳۰، ۴۵ و ۶۰ دقیقه و خاموش‌کردن. هنگام پخش، صفحه‌ی گوشی خاموش نمی‌شود و در وب قفل بیداری صفحه فعال می‌شود.
 - **متن کادر تنظیمات اندروید**: در همه‌ی تم‌ها سفید است و فقط در تم‌های زرد و نارنجی مشکی می‌شود تا خوانا بماند.
@@ -38,7 +38,6 @@
 - **پنجره‌ی شناور (Pop-up Player)** برای ادامه‌ی پخش بیرون از برنامه: تصویر در تصویر اندروید، پنجره‌ی شناور وب و پنجره‌ی کوچک همیشه‌روی‌تصویر ویندوز؛ در همه‌ی نسخه‌ها می‌شود اتاق را کوچک کرد و پخش را ادامه داد.
 - **پخش روی تلویزیون (اندروید)**: Smart View / TV Cast با نمایش تصویر و زیرنویس روی نمایشگر متصل یا لینک مرورگر تلویزیون در همان وای‌فای.
 - **بستن دائمی اتاق توسط میزبان**: کد اتاق بسته‌شده از همه‌جا باطل می‌شود و دیگر نمی‌شود با آن اتاق باز کرد.
-- **اشتراک صفحه** در اندروید، وب و ویندوز (سازگار با هم).
 - **کتابخانه‌ی فیلم، اتاق‌های اخیر، انتخاب فیلم با پوستر، ۳۲ زبان و پشتیبانی تلگرام**.
 - **بدون گفتگوی صوتی**، بدون تبلیغات، بدون حساب کاربری.
 
@@ -65,7 +64,7 @@
 - **Encrypted rooms** (AES-GCM key derived from the room code), direct MP4/HLS links, both-have-the-film mode.
 - **Synced playback**, typing pause, compact translucent chat overlay.
 - **Live top-centre feed** opposite the subtitles: chat messages, emoji reactions and quick texts with sender names and a very transparent background.
-- **Subtitles**: embedded tracks + SRT/VTT, size/colour/background/opacity/bold, proportional line spacing, delay/offset controls on all clients, local-file subtitle display in Web and a lower standard position.
+- **Subtitles**: embedded tracks + SRT/VTT, size/colour/background/opacity/bold, proportional line spacing, local-file subtitle display in Web and a lower standard position.
 - **Quick reactions**: Wow!, Wtf, Oh, shit + emojis, all shared across Android, Windows and Web.
 - **Live music notification (Android)**: local music keeps playing in a foreground service and the notification survives closing the app; the expandable notification shows nearby queue tracks and offers track jump, ±10 s seek, shuffle, repeat off/all/one, play/pause and stop. Reopening restores the last track and position.
 - **Playlists and library**: multi-select music/video, add songs inside a playlist, remove only from a playlist without deleting the file, wrapped previous/next at both queue edges, single/multi video sharing, video resume from the last position and a bottom speed control.
@@ -73,7 +72,7 @@
 - **Music-room layout**: raised emoji/message rail in portrait, scrollable layout in landscape, and the same live fading messages/reactions as the video room on Web and Windows.
 - **Auto-rotate + rotation lock** on Android.
 - **Pop-up player**: Android Picture-in-Picture with media actions, Web Picture-in-Picture, Windows always-on-top mini window; rooms can also be minimized into a mini-player on every client.
-- **Android Smart View / TV Cast**: presentation display output plus a TV browser link on the same Wi-Fi with subtitles and delay sync.
+- **Android Smart View / TV Cast**: presentation display output plus a TV browser link on the same Wi-Fi with subtitles.
 - **Permanent room closing**: the host can close a room; its code becomes invalid everywhere.
 - **Screen sharing** (Android/Web/Windows), film library, recent rooms, poster film picker, 32 languages.
 - No voice chat, no ads, no analytics, no accounts.

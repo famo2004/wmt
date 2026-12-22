@@ -1,5 +1,11 @@
 # Changelog
 
+## [Unreleased] - 2026-12-22 (Remove broken delay and screen share, stabilize playback sync)
+- Removed subtitle delay completely from Android, Web and Desktop (icons, dialogs, offset controls, persisted offset ignored and old pref cleared) after device crashes and broken subtitle rendering in Android rooms.
+- Removed screen share completely from Android, Web and Desktop (menu/button entry points, remote-share viewer, capture plumbing, manifest service/permission) after it failed to work.
+- Restored stable room sync: ticks only correct drift and never toggle play/pause; players no longer stamp roles into every packet or send live subtitle packets from playback callbacks; kept keep-screen-on at room root.
+- Updated parity checks and docs.
+
 ## [Unreleased] - 2026-12-22 (Hardening subtitle delay, web/Android sync and shared web subtitles)
 - Subtitle delay dialog now uses only simple +/- buttons (no text field, no slider, guarded formatting and callbacks) to avoid device crashes; cue parsing and room offset refresh are wrapped safely.
 - Fixed root cause of web/Android playback stopping: every room message now carries host/guest role so master identity is known before sync/tick arrives; Web and Android masters accept guest control from the first packet, play/seek intent is repeated briefly against QoS-0 loss, and keep-screen-on is hoisted to the room root (no longer removed when controls auto-hide).
