@@ -953,8 +953,10 @@ fun WatchScreen(vm: WatchViewModel, onMinimize: () -> Unit = {}, onLeave: () -> 
                 )
             } else {
                 if (!isMusic) {
+                    val compactRails = maxWidth < 420.dp
                     WordChatRail(
                         vertical = false,
+                        compact = compactRails,
                         unread = ui.unreadCount,
                         onOpenChat = openComposer,
                         onWord = { text -> vm.sendTextReaction(text) },
@@ -962,6 +964,7 @@ fun WatchScreen(vm: WatchViewModel, onMinimize: () -> Unit = {}, onLeave: () -> 
                     )
                     EmojiRail(
                         vertical = false,
+                        compact = compactRails,
                         onEmoji = { key -> vm.sendReaction(key) },
                         modifier = Modifier.align(Alignment.BottomStart).padding(start = 10.dp, bottom = portraitRailBottom)
                     )
@@ -2067,6 +2070,7 @@ private fun FadeVisibility(
 @Composable
 private fun WordChatRail(
     vertical: Boolean,
+    compact: Boolean = false,
     unread: Int,
     onOpenChat: () -> Unit,
     onWord: (String) -> Unit,
@@ -2076,19 +2080,19 @@ private fun WordChatRail(
         WMT_QUICK_TEXTS.forEach { word ->
             Box(
                 modifier = Modifier
-                    .clip(RoundedCornerShape(12.dp))
+                    .clip(RoundedCornerShape(if (compact) 9.dp else 12.dp))
                     .background(Color.Black.copy(alpha = 0.42f))
-                    .border(1.dp, glassBorderColor(0.45f), RoundedCornerShape(12.dp))
+                    .border(1.dp, glassBorderColor(0.45f), RoundedCornerShape(if (compact) 9.dp else 12.dp))
                     .clickable(role = Role.Button) { onWord(word) }
                     .testTag("reaction_word_${word.hashCode()}")
-                    .padding(horizontal = 8.dp, vertical = 4.dp)
+                    .padding(horizontal = if (compact) 4.dp else 8.dp, vertical = if (compact) 3.dp else 4.dp)
                     .alpha(0.88f),
                 contentAlignment = Alignment.Center
             ) {
                 Text(
                     text = word,
                     color = Color.White,
-                    fontSize = 11.sp,
+                    fontSize = if (compact) 9.sp else 11.sp,
                     fontWeight = FontWeight.SemiBold,
                     maxLines = 1
                 )
@@ -2098,7 +2102,7 @@ private fun WordChatRail(
     val chatButton: @Composable () -> Unit = {
         Box(
             modifier = Modifier
-                .size(44.dp)
+                .size(if (compact) 32.dp else 44.dp)
                 .clip(CircleShape)
                 .background(Color.Black.copy(alpha = 0.52f))
                 .border(1.dp, glassBorderColor(0.65f), CircleShape)
@@ -2110,13 +2114,13 @@ private fun WordChatRail(
                 imageVector = Icons.Rounded.ChatBubbleOutline,
                 contentDescription = stringResource(R.string.watch_chat_title),
                 tint = Color.White.copy(alpha = 0.95f),
-                modifier = Modifier.size(23.dp)
+                modifier = Modifier.size(if (compact) 19.dp else 23.dp)
             )
             if (unread > 0) {
                 Box(
                     modifier = Modifier
                         .align(Alignment.TopEnd)
-                        .size(17.dp)
+                        .size(if (compact) 14.dp else 17.dp)
                         .clip(CircleShape)
                         .background(Color(0xFFEF4444)),
                     contentAlignment = Alignment.Center
@@ -2124,7 +2128,7 @@ private fun WordChatRail(
                     Text(
                         text = if (unread > 9) "9+" else unread.toString(),
                         color = Color.White,
-                        fontSize = 9.sp,
+                        fontSize = if (compact) 7.sp else 9.sp,
                         fontWeight = FontWeight.Bold
                     )
                 }
@@ -2141,14 +2145,12 @@ private fun WordChatRail(
             chatButton()
         }
     } else {
-        Column(
+        Row(
             modifier = modifier,
-            horizontalAlignment = Alignment.End,
-            verticalArrangement = Arrangement.spacedBy(6.dp)
+            horizontalArrangement = Arrangement.spacedBy(if (compact) 3.dp else 5.dp),
+            verticalAlignment = Alignment.CenterVertically
         ) {
-            Row(horizontalArrangement = Arrangement.spacedBy(4.dp), verticalAlignment = Alignment.CenterVertically) {
-                wordButtons()
-            }
+            wordButtons()
             chatButton()
         }
     }
@@ -2157,6 +2159,7 @@ private fun WordChatRail(
 @Composable
 private fun EmojiRail(
     vertical: Boolean,
+    compact: Boolean = false,
     onEmoji: (String) -> Unit,
     modifier: Modifier = Modifier
 ) {
@@ -2164,7 +2167,7 @@ private fun EmojiRail(
         WMT_REACTIONS.forEach { (key, emoji) ->
             Box(
                 modifier = Modifier
-                    .size(34.dp)
+                    .size(if (compact) 26.dp else 34.dp)
                     .clip(CircleShape)
                     .background(Color.Black.copy(alpha = 0.30f))
                     .clickable(role = Role.Button) { onEmoji(key) }
@@ -2172,7 +2175,7 @@ private fun EmojiRail(
                     .alpha(0.92f),
                 contentAlignment = Alignment.Center
             ) {
-                Text(text = emoji, fontSize = 19.sp, color = Color.White)
+                Text(text = emoji, fontSize = if (compact) 14.sp else 19.sp, color = Color.White)
             }
         }
     }
@@ -2188,7 +2191,7 @@ private fun EmojiRail(
         Row(
             modifier = modifier,
             verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(0.dp)
+            horizontalArrangement = Arrangement.spacedBy(if (compact) 1.dp else 0.dp)
         ) {
             buttons()
         }

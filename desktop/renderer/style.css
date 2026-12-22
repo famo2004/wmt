@@ -1326,3 +1326,25 @@ html, body { max-width: 100%; overscroll-behavior: none; }
 #screen-room .room-top .btn.ghost.on { background: var(--primary) !important; color: var(--on-primary, #fff) !important; border-color: rgba(255,255,255,.32) !important; }
 .sleep-options { display: grid !important; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px !important; }
 .sleep-options .btn { width: 100%; }
+
+/* Portrait video room: three quick words + chat icon sit in one row aligned with emoji rail. */
+@media (orientation: portrait) {
+  #screen-room:not(.music-room-active) .word-rail {
+    flex-direction: row !important;
+    align-items: center !important;
+    gap: 4px !important;
+  }
+  #screen-room:not(.music-room-active) .word-chips {
+    flex-direction: row !important;
+    align-items: center !important;
+    gap: 3px !important;
+  }
+  #screen-room:not(.music-room-active) .word-rail .word-chip {
+    padding: 3px 6px !important;
+    font-size: 10px !important;
+    line-height: 1.2 !important;
+  }
+  #screen-room:not(.music-room-active) .word-rail .rail-chat { width: 34px; height: 34px; flex: 0 0 34px; }
+  #screen-room:not(.music-room-active) .emoji-rail { gap: 2px !important; }
+  #screen-room:not(.music-room-active) .emoji-rail .reaction-btn { width: 28px; height: 28px; font-size: 16px; }
+}

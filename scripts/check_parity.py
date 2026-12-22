@@ -160,6 +160,10 @@ for rel in ['web/app.js','desktop/renderer/app.js']:
 must('web/index.html', r'id="btn-sleep"', 'web sleep timer icon')
 must('desktop/renderer/index.html', r'id="btn-sleep"', 'desktop sleep timer icon')
 
+must('app/src/main/java/com/famo2004/hampardeh/ui/watch/WatchScreen.kt', r'val compactRails = maxWidth < 420\.dp', 'Android portrait rails compact')
+for rel in ['web/style.css','desktop/renderer/style.css']:
+    must(rel, r'Portrait video room: three quick words', 'portrait video rails one row')
+
 # Latest room/transfer/subtitle/PiP and gallery-layout guards.
 must_not('app/src/main/java/com/famo2004/hampardeh/ui/video/VideoPlayerScreen.kt', r'SubtitleDelayControl\(', 'crash-prone delay control in local subtitle dialog')
 must_not('app/src/main/java/com/famo2004/hampardeh/ui/watch/WatchScreen.kt', r'SubtitleDelayControl\(', 'crash-prone delay control in room subtitle dialog')
