@@ -28,7 +28,7 @@ The encrypted JSON room transport is unchanged: AES-256-GCM with a key derived f
 ## Local playback state (outside the room protocol)
 
 - Android persists the last local-music queue, current index, position, shuffle, repeat and `wasPlaying` in `hampardeh_prefs` under `music_last_playback_v1` via `MusicPlaybackStore`. A normal app reopen restores paused; only a null-intent sticky service restart with `wasPlaying=true` auto-resumes.
-- Android room/local video progress is stored in `VideoProgressStore`; the room host restores the saved position and broadcasts a seek so guests follow. Web/Windows use `PROGRESS_STORE_KEY` in `localStorage` with the same host-only resume rule.
+- Room video playback starts from the beginning on all clients; saved device progress is not read or broadcast in rooms. Only the Android standalone local video player keeps `VideoProgressStore` progress. Choosing a URL, local copy, or uploading music leaves playback paused until the user presses Play.
 - Subtitle delay/offset (`sub_offset_ms` / `subOffset`) is a client-side preview preference and is not sent as a room message; it can be adjusted independently per client during local or room playback.
 - Android starts local video or room video/music after stopping the local music foreground service (`MusicPlaybackService.stopForOtherMedia`).
 

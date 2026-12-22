@@ -93,10 +93,6 @@
     supportMessages: loadSupport(),
     pendingSeek: null,
     pendingRoomPlay: null,
-    videoProgressKey: '',
-    videoResumeMs: 0,
-    videoResumeDone: true,
-    lastProgressSave: 0,
     bothLocal: false,
     localCopyUrl: '',
     localCopyName: '',
@@ -249,61 +245,8 @@
     if (dur > 0) t = Math.min(t, dur);
     try { video.currentTime = t / 1000; } catch (_) {}
   }
-  const PROGRESS_STORE_KEY = 'wmt_video_progress_v1';
-  function readProgressMap() {
-    try {
-      const m = JSON.parse(localStorage.getItem(PROGRESS_STORE_KEY) || '{}');
-      return m && typeof m === 'object' ? m : {};
-    } catch (_) { return {}; }
-  }
-  function progressKeyForSource(src, url) {
-    if (!src || state.mediaKind === 'music') return '';
-    const kind = String(src.kind || 'url');
-    if (kind === 'both' || kind === 'lan') {
-      const localName = state.localCopyName || src.title || '';
-      const fpSize = src.fp && src.fp.size ? src.fp.size : 0;
-      return localName ? ('local:' + localName + ':' + fpSize) : '';
-    }
-    const raw = String(src.url || url || '').slice(0, 900);
-    return raw ? ('url:' + raw) : '';
-  }
-  function getResumeMs(key) {
-    if (!key) return 0;
-    const p = readProgressMap()[key];
-    if (!p) return 0;
-    const pos = Number(p.p) || 0;
-    const dur = Number(p.d) || 0;
-    if (pos < 1500 || dur <= 0 || pos >= dur - 3000 || (pos / dur) >= 0.95) return 0;
-    return Math.round(pos);
-  }
-  function saveVideoProgressNow(completed) {
-    if (state.mediaKind === 'music' || !state.loaded || !state.videoProgressKey) return;
-    const dur = durationMs();
-    if (!(dur > 0)) return;
-    const pos = (completed || video.ended) ? dur : currentPosMs();
-    if (pos <= 0 && !completed) return;
-    const map = readProgressMap();
-    map[state.videoProgressKey] = { p: Math.max(0, Math.min(dur, Math.round(pos))), d: dur, t: Date.now() };
-    const keys = Object.keys(map);
-    if (keys.length > 60) {
-      keys.sort((a, b) => (Number(map[a].t) || 0) - (Number(map[b].t) || 0))
-        .slice(0, keys.length - 60).forEach(k => { delete map[k]; });
-    }
-    try { localStorage.setItem(PROGRESS_STORE_KEY, JSON.stringify(map)); } catch (_) {}
-    state.lastProgressSave = Date.now();
-  }
-  function applyPendingVideoResume() {
-    if (state.videoResumeDone || !state.loaded || state.mediaKind === 'music') return;
-    if (!isMaster()) { state.videoResumeDone = true; return; }
-    state.videoResumeDone = true;
-    const ms = Number(state.videoResumeMs) || 0;
-    state.videoResumeMs = 0;
-    if (ms > 0) {
-      seekVideo(ms);
-      state.lastLocalAction = Date.now();
-      if (wantsPlaying()) broadcastSync(ms, true, true);
-    }
-  }
+  // Room playback starts from the beginning; old device-saved resume positions were removed.
+  try { localStorage.removeItem('wmt_video_progress_v1'); } catch (_) {}
   function applyRoomPlayback(pos, playing) {
     if (!state.loaded) return;
     const target = Math.max(0, Number(pos) || 0);
@@ -367,11 +310,11 @@
     }
   }
   video.addEventListener('play', () => updateControls());
-  video.addEventListener('pause', () => { updateControls(); saveVideoProgressNow(false); });
+  video.addEventListener('pause', () => { updateControls(); });
   video.addEventListener('timeupdate', () => updateTimes());
   video.addEventListener('durationchange', () => updateTimes());
   video.addEventListener('loadedmetadata', () => {
-    applyActiveSubtitle(); updateTimes(); applyPendingVideoResume();
+    applyActiveSubtitle(); updateTimes();
     if (state.pendingRoomPlay) {
       const p = state.pendingRoomPlay;
       state.pendingRoomPlay = null;
@@ -382,7 +325,7 @@
   });
   video.addEventListener('error', () => { if (state.loaded) toast(state.mediaKind === 'music' ? 'این موزیک پخش نشد؛ لینک یا فایل را بررسی کن.' : 'فیلم پخش نشد. لینک یا فایل را بررسی کن.'); });
   video.addEventListener('ended', () => {
-    if (state.mediaKind !== 'music') { saveVideoProgressNow(true); return; }
+    if (state.mediaKind !== 'music') return;
     if (!isMaster()) { renderMusicPanel(); return; }
     const tracks = state.musicTracks;
     const idx = tracks.findIndex(t => t.id === state.currentTrackId);
@@ -416,9 +359,19 @@
     } catch (_) {}
     updateSubtitleOverlay();
   }
+  function sourceIdentity(src, fallbackUrl, fallbackTitle) {
+    if (!src) return '';
+    const kind = String(src.kind || 'url');
+    if (kind === 'both') {
+      if (isMusicRoom()) return 'both|music|' + String(src.trackId || '');
+      const fp = src.fp || {};
+      const name = String(fp.name || src.title || fallbackTitle || '').trim().toLowerCase();
+      return 'both|video|' + name + '|' + String(Number(fp.size) || 0);
+    }
+    return kind + '|' + String(src.url || fallbackUrl || '') + '|' + String(src.trackId || '');
+  }
   function applySource(src, localUrl) {
     if (!src) return;
-    saveVideoProgressNow(false);
     let url = localUrl || src.url || '';
     let dispTitle = src.title || url;
     const CC = window.WMTCore;
@@ -460,41 +413,35 @@
     }
     if (!url) return;
     const srcKind = src.kind || 'url';
-    const storedUrl = (srcKind === 'both' && isMusicRoom()) ? (src.url || '') : (src.url || url);
-    if (state.loaded && state.source && state.source.kind === srcKind &&
-        String(state.source.url || '') === String(storedUrl || '') &&
-        String(state.source.trackId || '') === String(src.trackId || '')) {
+    const storedUrl = srcKind === 'both' ? String(src.url || '') : String(src.url || url || '');
+    const incomingKey = sourceIdentity({ ...src, kind: srcKind }, storedUrl, dispTitle);
+    const currentKey = state.source ? sourceIdentity(state.source, state.source.url || '', state.source.title || '') : '';
+    if (!localUrl && state.loaded && state.source && currentKey === incomingKey) {
       state.source.title = dispTitle;
       updateSourceUi();
-      if (src._autoPlay && video.paused) playVideo();
       return;
     }
-    const nextProgressKey = progressKeyForSource(src, url);
-    const nextResumeMs = (isMaster() && state.mediaKind !== 'music' && nextProgressKey) ? getResumeMs(nextProgressKey) : 0;
+    if (!localUrl && srcKind === 'both' && !isMusicRoom() && state.loaded && state.source && state.source.kind === 'both' && state.localCopyUrl) {
+      updateSourceUi();
+      return;
+    }
     state.source = { kind: srcKind, url: storedUrl, title: dispTitle, trackId: src.trackId || '', fp: src.fp || null };
     state.playUri = url;
     state.loaded = true;
     state.loadedKey = url;
     state.pendingRoomPlay = null;
-    state.videoProgressKey = '';
-    state.videoResumeMs = 0;
-    state.videoResumeDone = true;
     destroyHls();
     pauseVideo();
     if (/\.m3u8(\?|$)/i.test(url) && window.Hls && window.Hls.isSupported()) {
       hls = new window.Hls();
-      hls.on(window.Hls.Events.MANIFEST_PARSED, () => { applyActiveSubtitle(); if (src._autoPlay) playVideo(); });
+      hls.on(window.Hls.Events.MANIFEST_PARSED, () => { applyActiveSubtitle(); });
       hls.loadSource(url);
       hls.attachMedia(video);
     } else {
       video.src = url;
       video.load();
-      if (src._autoPlay) playVideo();
     }
     seekVideo(0);
-    state.videoProgressKey = nextProgressKey;
-    state.videoResumeMs = nextResumeMs;
-    state.videoResumeDone = false;
     applyActiveSubtitle();
     $('empty-room').classList.add('hidden');
     updateSourceUi();
@@ -508,7 +455,6 @@
     }
   }
   function destroyVideo() {
-    saveVideoProgressNow(false);
     destroyHls();
     pauseVideo();
     try { video.removeAttribute('src'); video.load(); } catch (_) {}
@@ -517,10 +463,6 @@
     state.playUri = '';
     state.loadedKey = '';
     state.pendingRoomPlay = null;
-    state.videoProgressKey = '';
-    state.videoResumeMs = 0;
-    state.videoResumeDone = true;
-    state.lastProgressSave = 0;
     state.messages = [];
     state.brightness = 1;
     video.style.filter = 'none';
@@ -1036,19 +978,9 @@
         musicRequest('add', (!hasCurrent && i === 0) ? { tracks: [track], cur: track.id } : { tracks: [track] });
         if (status) status.textContent = 'در حال افزودن (' + (i + 1) + '/' + picked.length + '): ' + track.title;
       }
-      if (!hasCurrent) {
-        const first = added[0];
-        state.currentTrackId = first.id;
-        const src = { kind: 'url', trackId: first.id, url: first.url, title: first.title };
-        send({ t: 'source', source: src });
-        applySource(src);
-        try { video.currentTime = 0; } catch (_) {}
-        playVideo();
-        broadcastSync(0, true, true);
-      }
       updateControls();
       renderMusicPanel();
-      if (status) status.textContent = added.length + (hasCurrent ? ' آهنگ آپلود و به صف اضافه شد؛ پخش فعلی ادامه دارد.' : ' آهنگ آپلود شد و برای همه پخش شد!');
+      if (status) status.textContent = added.length + ' آهنگ آپلود شد و به صف اضافه شد؛ برای پخش دکمه‌ی پخش را بزن.';
       toast(added.length + ' آهنگ برای همه اضافه شد');
       showModal('dialog-music', false);
     } catch (e) {
@@ -1079,15 +1011,7 @@
       };
       musicRequest('remove', { ids: [oldId] });
       musicRequest('add', wasCurrent ? { tracks: [track], cur: track.id } : { tracks: [track] });
-      if (wasCurrent) {
-        state.currentTrackId = track.id;
-        const src = { kind: 'url', trackId: track.id, url: track.url, title: track.title };
-        send({ t: 'source', source: src });
-        applySource(src);
-        try { video.currentTime = 0; } catch (_) {}
-        playVideo();
-        broadcastSync(0, true, true);
-      }
+      if (wasCurrent) stopMusicPlayback();
       updateControls();
       renderMusicPanel();
       if (status) status.textContent = 'موزیک جایگزین شد: ' + track.title;
@@ -1463,9 +1387,6 @@
       state.lastTickAt = now;
       send({ t: 'tick', pos: currentPosMs(), playing: wantsPlaying(), at: Date.now() });
     }
-    if (state.mediaKind !== 'music' && state.loaded && state.videoProgressKey && now - state.lastProgressSave >= 1000) {
-      saveVideoProgressNow(false);
-    }
     updateStatusUi();
   }
 
@@ -1577,7 +1498,6 @@
       return;
     }
     if (state.minimized) restoreRoom();
-    saveVideoProgressNow(false);
     state.roomCode = code;
     state.isHost = isHost;
     state.mediaKind = music ? 'music' : 'video';
@@ -1803,10 +1723,10 @@
     if (!/^https?:\/\//i.test(url)) return false;
     const title = url.split('?')[0].replace(/\/+$/, '').split('/').pop() || url;
     const src = { kind: 'url', url, title };
-    applySource({ ...src, _autoPlay: true });
+    applySource(src);
     state.lastLocalAction = Date.now();
     send({ t: 'source', source: src });
-    broadcastSync(0, true, true);
+    broadcastSync(0, false, true);
     return true;
   }
   async function useLibraryFilm(film) {
@@ -2816,7 +2736,7 @@
   if ($('room-name-input')) $('room-name-input').addEventListener('keydown', (e) => { if (e.key === 'Enter') $('room-name-ok').click(); });
   refreshLibrary();
   renderSupport();
-  window.addEventListener('beforeunload', () => { saveVideoProgressNow(false); });
+  window.addEventListener('beforeunload', () => {});
   updateControls();
   updateUnread();
   initThemes();

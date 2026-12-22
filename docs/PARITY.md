@@ -24,7 +24,7 @@ WMT ships three clients (Android, Web PWA, Windows Electron). Shared rules live 
 | Music-room lyrics removed | Hidden in music room; video-room lyrics and local manual lyrics stay | Hidden in music room; video-room lyrics stay | Hidden in music room; video-room lyrics stay |
 | Typing never pauses music | Yes | Yes | Yes |
 | Timestamped sync + echo/time clock | Yes | Yes | Yes |
-| Video resume from last position | `VideoProgressStore` for local player and room host; host resumes and broadcasts the saved seek | `PROGRESS_STORE_KEY` in `localStorage`; host resumes and broadcasts | Same as Web (`PROGRESS_STORE_KEY`) |
+| Video resume from last position | Local standalone video player keeps `VideoProgressStore`; room video starts from the beginning | Room playback starts from the beginning; no saved-position resume | Room playback starts from the beginning; no saved-position resume |
 | Single/multi video share | `FileProvider` content URI + `ACTION_SEND` / `ACTION_SEND_MULTIPLE`; rows + selection toolbar | N/A (no local video library) | N/A (no local video library) |
 | Playback conflict prevention | Starting local video or room video/music calls `MusicPlaybackService.stopForOtherMedia` | One shared `<video>` pauses/replaces the previous source | One shared `<video>` pauses/replaces the previous source |
 | Glass sort/dropdown menus | `GlassDropdownMenu` with theme border/divider | Theme-aware glass controls | Theme-aware glass controls |
@@ -60,14 +60,14 @@ WMT ships three clients (Android, Web PWA, Windows Electron). Shared rules live 
 
 ## Static checks
 
-`scripts/check_parity.py` checks shared copies, subtitle parser exports (`parseSRT`, `normalizeLyrics`), absence of decorative emoji in Web/Windows HTML, music-dialog presence, theme names, Android playback persistence/notification markers, `FileProvider`, video resume markers (`VideoProgressStore` / `PROGRESS_STORE_KEY`), swipe markers (`bindTabSwipe` / `detectHorizontalDragGestures`), subtitle delay markers, Smart View cast markers, mini-player markers, dedicated music-room topic markers, subtitle bold font wiring, removal of legacy mirroring/approval files, and video-room-only lyrics guards. CI runs it alongside `check_shared.py`, `check_contrast.py` and `check_translations.py`.
+`scripts/check_parity.py` checks shared copies, subtitle parser exports (`parseSRT`, `normalizeLyrics`), absence of decorative emoji in Web/Windows HTML, music-dialog presence, theme names, Android playback persistence/notification markers, `FileProvider`, removal of room resume/auto-play markers (`VideoProgressStore` only for the standalone video player; no `PROGRESS_STORE_KEY` / `_autoPlay` in rooms), swipe markers (`bindTabSwipe` / `detectHorizontalDragGestures`), subtitle delay markers, Smart View cast markers, mini-player markers, dedicated music-room topic markers, subtitle bold font wiring, removal of legacy mirroring/approval files, and video-room-only lyrics guards. CI runs it alongside `check_shared.py`, `check_contrast.py` and `check_translations.py`.
 
 ## Known differences
 
 - Web/Windows cannot scan a device's audio library automatically; matching requires picking the local file. Android additionally auto-matches MediaStore metadata.
 - Because the Web PWA is HTTPS, HTTP audio URLs are rejected there; native clients permit them.
 - Android local Music tab playback is backed by a foreground service with a custom expandable notification (queue rows, ±10 s seek, shuffle, repeat off/all/one, play/pause, stop). It is not a `MediaStyle`/`MediaSession` notification (no lock-screen/system media card or Bluetooth media buttons). Web/Windows room playback requires the app to stay open and has no OS notification.
-- Android keeps local music state in `MusicPlaybackStore`; a normal reopen restores the queue paused and only a system sticky restart (null intent) auto-resumes when the saved state says it was playing. Web/Windows room resume stores only the latest position per source in browser storage and never overrides a host sync seek on guests.
+- Android keeps local music state in `MusicPlaybackStore`; a normal reopen restores the queue paused and only a system sticky restart (null intent) auto-resumes when the saved state says it was playing. Room film playback on Web, Windows, and Android starts from the beginning and never resumes from a saved device position.
 - Voice/typing indicators stay transparent with a theme-colored border on Web/Windows/Android so messages and controls never obscure the movie.
 - Web/Windows have no local video library or OS-level video sharing UI; sharing controls are Android-only. Android also exposes an optional TV browser cast link on the same Wi-Fi; it is not available on Web/Windows.
 - The old `TvMirror.kt` mirror helper is removed; Android now exposes the separate Smart View / TV Cast flow (`SmartViewCast.kt`) while screen sharing remains through the preserved screen-share service. Web/Windows do not have Android Smart View UI.

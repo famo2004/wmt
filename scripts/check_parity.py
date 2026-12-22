@@ -91,12 +91,10 @@ must(video, r'MusicPlaybackService\.stopForOtherMedia', 'Android video stops loc
 must(video, r'fontFamily = VazirFamily', 'Android bold subtitle font')
 must(video, r'VideoProgressStore', 'Android video resume progress')
 
-# Android room video resume and playback conflict handling.
+# Android room playback conflict handling; room resume was removed by user request.
 watchvm = 'app/src/main/java/com/famo2004/hampardeh/ui/watch/WatchViewModel.kt'
-must(watchvm, r'VideoProgressStore', 'Android room video resume store')
 must(watchvm, r'stopForOtherMedia', 'Android room playback stops local music')
-must(watchvm, r'saveVideoProgress', 'Android room video progress saving')
-must(watchvm, r'resumeTargetMs', 'Android room video resume seek')
+must_not(watchvm, r'VideoProgressStore|saveVideoProgress|resumeTargetMs|progressKey', 'Android room video resume/progress (removed)')
 must(watchvm, r'if \(json\.has\("lyricsText"\) && !isMusicRoom\(\)\)', 'Android room lyrics stay video-only')
 must(watchvm, r'if \(!isMusicRoom\(\) && _ui\.value\.lyricsText\.isNotEmpty\(\)\)', 'Android music room never sends lyrics')
 must(watchvm, r'fun setLyrics[\s\S]*?if \(closed \|\| isMusicRoom\(\)\) return', 'Android lyrics only for video rooms')
@@ -234,11 +232,9 @@ if os.path.exists(os.path.join(ROOT, 'app/src/main/java/com/famo2004/hampardeh/u
 if os.path.exists(os.path.join(ROOT, 'app/src/main/java/com/famo2004/hampardeh/ui/watch/WaitingApprovalScreen.kt')):
     errors.append('WaitingApprovalScreen.kt should be removed')
 
-# Web / Windows parity: resume, swipe tabs, music-room lyrics hidden, subtitle font, swipe cover.
+# Web / Windows parity: no room resume, swipe tabs, music-room lyrics hidden, subtitle font, swipe cover.
 for rel, web_flag in [('web/app.js', 'web: true'), ('desktop/renderer/app.js', 'web: false')]:
-    must(rel, r'PROGRESS_STORE_KEY', 'video resume progress key')
-    must(rel, r'applyPendingVideoResume', 'video resume seek')
-    must(rel, r'saveVideoProgressNow', 'video progress saving')
+    must_not(rel, r'PROGRESS_STORE_KEY|applyPendingVideoResume|saveVideoProgressNow|_autoPlay', 'video resume/auto-play (removed in rooms)')
     must(rel, r'bindTabSwipe', 'horizontal tab swipe')
     must(rel, r'applyLyrics\(', 'video-room lyrics support')
     must(rel, r"if \(isMusicRoom\(\)\) \{ state\.lyricsText = '';", 'music room hides lyrics')
@@ -256,7 +252,7 @@ for rel, font_path in [('web/style.css', 'assets/fonts/vazirmatn_bold.ttf'), ('d
 
 # Docs must describe the new parity behavior.
 parity_doc = read('docs/PARITY.md')
-for marker in ['MusicPlaybackStore', 'skipTrackWrapped', 'PROGRESS_STORE_KEY', 'bindTabSwipe', 'FileProvider', 'vazirmatn_bold.ttf']:
+for marker in ['MusicPlaybackStore', 'skipTrackWrapped', 'bindTabSwipe', 'FileProvider', 'vazirmatn_bold.ttf']:
     if marker not in parity_doc:
         errors.append(f'docs/PARITY.md: missing {marker}')
 

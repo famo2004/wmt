@@ -34,7 +34,6 @@ import com.famo2004.hampardeh.data.DeviceMediaStore
 import com.famo2004.hampardeh.data.FilmLibrary
 import com.famo2004.hampardeh.data.LibraryFilm
 import com.famo2004.hampardeh.data.RoomHistory
-import com.famo2004.hampardeh.data.VideoProgressStore
 import com.famo2004.hampardeh.net.FileUploader
 import com.famo2004.hampardeh.net.LanGuestLink
 import com.famo2004.hampardeh.net.LanHostLink
@@ -327,10 +326,6 @@ class WatchViewModel(private val app: Application, val config: WatchConfig) {
     private var hasLoaded = false
     private var currentPlayUri: String? = null
     private var triedProxyForUri: String? = null
-    private var progressKey: String? = null
-    private var resumeTargetMs: Long = 0L
-    private var resumeApplied: Boolean = true
-    private var lastProgressSaveAt = 0L
     private var externalSubtitle: ExternalSub? = null
     @Volatile private var externalCues: List<SubtitleCue> = emptyList()
     private val bufferedEmbeddedCues = ArrayList<SubtitleCue>(512)
@@ -352,15 +347,6 @@ class WatchViewModel(private val app: Application, val config: WatchConfig) {
 
     private val playerListener = object : Player.Listener {
         override fun onPlaybackStateChanged(playbackState: Int) {
-            if (playbackState == Player.STATE_READY && !isMusicRoom() && !resumeApplied) {
-                resumeApplied = true
-                if (resumeTargetMs > 0L) {
-                    runCatching { player.seekTo(resumeTargetMs) }
-                    lastLocalActionAt = SystemClock.elapsedRealtime()
-                    if (isMasterNow() && peers.isNotEmpty() && wantsToPlay()) broadcastSync(resumeTargetMs, true, true)
-                }
-            }
-            if (playbackState == Player.STATE_ENDED && !isMusicRoom()) saveVideoProgress(completed = true)
             updateSnapshot()
             if (playbackState == Player.STATE_ENDED && config.mediaKind == MediaKind.MUSIC && isMasterNow() && !closed) {
                 val (action, tid) = MusicQueue.onTrackEnded(musicQueueState)
@@ -950,28 +936,8 @@ class WatchViewModel(private val app: Application, val config: WatchConfig) {
                     .put("at", System.currentTimeMillis())
             )
         }
-        if (!isMusicRoom() && hasLoaded && now - lastProgressSaveAt >= 1000L) {
-            saveVideoProgress()
-        }
         val typingNow = peers.values.filter { it.typing && it.typingUntil > now }.map { it.name }
         if (typingNow != _ui.value.typingNames) _ui.update { it.copy(typingNames = typingNow) }
-    }
-
-    private fun saveVideoProgress(completed: Boolean = false) {
-        if (isMusicRoom()) return
-        val key = progressKey ?: return
-        if (!hasLoaded) return
-        val rawDur = player.duration
-        val dur = if (rawDur == C.TIME_UNSET || rawDur <= 0L) _ui.value.durationMs else rawDur
-        if (dur <= 0L) return
-        val pos = if (completed || player.playbackState == Player.STATE_ENDED) {
-            dur
-        } else {
-            player.currentPosition.coerceAtLeast(0L)
-        }
-        if (pos <= 0L && !completed) return
-        VideoProgressStore.save(app, key, pos, dur)
-        lastProgressSaveAt = SystemClock.elapsedRealtime()
     }
 
     // ------------------------------------------------------------------ source selection
@@ -1017,20 +983,6 @@ class WatchViewModel(private val app: Application, val config: WatchConfig) {
     private fun setMedia(uri: String) {
         // Any room video or room music starts here: stop local background music so they never overlap.
         MusicPlaybackService.stopForOtherMedia(app)
-        if (!isMusicRoom()) {
-            if (progressKey != null && progressKey != uri) saveVideoProgress()
-            progressKey = uri
-            val canResume = isMasterNow()
-            val saved = if (canResume) VideoProgressStore.get(app, uri) else null
-            resumeTargetMs = saved?.let { p ->
-                if (!p.completed && p.durMs > 0L && p.posMs in 1500L until p.durMs) p.posMs else 0L
-            } ?: 0L
-            resumeApplied = !canResume
-        } else {
-            progressKey = null
-            resumeTargetMs = 0L
-            resumeApplied = true
-        }
         bufferedEmbeddedCues.clear()
         currentPlayUri = uri
         autoSelectedSubKey = null
@@ -1750,8 +1702,8 @@ class WatchViewModel(private val app: Application, val config: WatchConfig) {
         loadedKey = sourceKey("url", url, "", url)
         triedProxyForUri = null
         hasLoaded = true
+        player.pause()
         setMedia(url)
-        player.play()
         lastLocalActionAt = SystemClock.elapsedRealtime()
         _ui.update {
             it.copy(
@@ -1765,7 +1717,7 @@ class WatchViewModel(private val app: Application, val config: WatchConfig) {
             )
         }
         send(JSONObject().put("t", "source").put("source", src))
-        broadcastSync(0L, true, true)
+        broadcastSync(0L, false, true)
         updateSnapshot()
     }
 
@@ -1933,7 +1885,14 @@ class WatchViewModel(private val app: Application, val config: WatchConfig) {
     }
 
     fun togglePlay() {
-        if (!hasLoaded) return
+        if (!hasLoaded) {
+            if (isMusicRoom()) {
+                val track = _ui.value.musicTracks.firstOrNull { it.id == _ui.value.currentTrackId }
+                    ?: _ui.value.musicTracks.firstOrNull()
+                if (track != null) playMusicTrack(track)
+            }
+            return
+        }
         sleepHold = false
         val now = SystemClock.elapsedRealtime()
         setSpeed(1f)
@@ -2486,11 +2445,12 @@ class WatchViewModel(private val app: Application, val config: WatchConfig) {
                 }
                 _ui.update { it.copy(uploadBusy = false, uploadProgress = 100, uploadUrl = uploaded.last().first.url, uploadError = false) }
                 if (replaceId != null) {
+                    val wasCurrent = musicQueueState.cur == replaceId
                     val (newTrack, uri) = uploaded.first()
                     musicLocalUris[newTrack.id] = uri.toString()
                     val replaced = musicQueueState.tracks.map { if (it.id == replaceId) trackToModel(newTrack) else it }
                     requestMusic("replace_all", tracks = replaced, cur = newTrack.id)
-                    playMusicTrack(newTrack)
+                    if (wasCurrent) stopMusicSourceForQueue()
                 } else {
                     val tracksOnly = uploaded.map { it.first }
                     uploaded.forEach { (t, u) -> musicLocalUris[t.id] = u.toString() }
@@ -2500,7 +2460,6 @@ class WatchViewModel(private val app: Application, val config: WatchConfig) {
                         addMusicTracks(tracksOnly, cur = "")
                     } else {
                         addMusicTracks(tracksOnly, cur = first.id)
-                        if (!hasLoaded) playMusicTrack(first)
                     }
                 }
                 Toast.makeText(app, R.string.upload_done, Toast.LENGTH_SHORT).show()
@@ -2554,7 +2513,6 @@ class WatchViewModel(private val app: Application, val config: WatchConfig) {
         link = null
         runCatching { videoServer?.stop() }
         videoServer = null
-        runCatching { saveVideoProgress() }
         runCatching { player.removeListener(playerListener) }
         runCatching { player.release() }
         scope.cancel()
