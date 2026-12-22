@@ -209,11 +209,12 @@
     }
   }
 
-  async function makeUrlReader(url, opts) {
+  async function makeUrlReader(url, opts, diag) {
     let size = 0;
     let rangeOk = false;
     let fullBlob = null;
     const outerSignal = opts && opts.signal;
+    const record = (reason) => { if (diag && !diag.reason) diag.reason = reason; };
     try {
       const r = await fetchWithTimeout(url, { method: 'GET', headers: { Range: 'bytes=0-1', Accept: '*/*' } }, 9000, outerSignal);
       if (r.status === 206) {
@@ -227,16 +228,20 @@
         // never download a multi-GB movie in the background while it is playing.
         const limit = fullLimitFor(opts);
         if (limit <= 0) {
+          record('no_range');
           try { await r.body?.cancel?.(); } catch (_) {}
           return null;
         }
+        if (diag) diag.triedFullDownload = true;
         fullBlob = await responseBlobLimited(r, limit, outerSignal);
-        if (!fullBlob) return null;
+        if (!fullBlob) { record('size_limit'); return null; }
       } else {
+        record('http_' + r.status);
         try { await r.body?.cancel?.(); } catch (_) {}
       }
-    } catch (_) {
+    } catch (err) {
       rangeOk = false;
+      record(err && err.name === 'AbortError' ? 'timeout' : 'cors_or_network');
     }
     if (rangeOk && size) {
       return {
@@ -257,7 +262,9 @@
       reader.kind = 'download';
       return reader;
     }
-    // Range/CORS blocked: try a plain GET without Range (avoids CORS preflight), then read locally.
+    // Range/CORS blocked: try a plain GET without Range (avoids CORS preflight) once, then read locally.
+    if (diag && diag.triedFullDownload) return null;
+    if (diag) diag.triedFullDownload = true;
     const blob = await downloadFullBlob(url, opts);
     if (!blob) return null;
     const reader = makeFileReader(blob);
@@ -1107,20 +1114,28 @@
 
   async function extractFromUrl(url, opts) {
     if (!url || !/^(https?:\/\/|\/)/i.test(url)) return null;
-    const reader = await makeUrlReader(url, opts);
+    const diag = { reason: '', triedFullDownload: false };
+    const reader = await makeUrlReader(url, opts, diag);
     if (reader) {
       try {
         const res = await extractFromReader(reader, opts);
         if (res && res.format) return res;
-      } catch (_) {
-        if (reader.kind === 'download') return null;
+      } catch (err) {
+        if (!diag.reason) diag.reason = err && err.name === 'AbortError' ? 'timeout' : 'read_failed';
+        if (reader.kind === 'download') return { format: '', tracks: [], cuesByTrack: {}, done: true, count: 0, error: diag.reason };
       }
-      if (reader.kind === 'download') return null;
+      if (reader.kind === 'download') return diag.reason ? { format: '', tracks: [], cuesByTrack: {}, done: true, count: 0, error: diag.reason } : null;
     }
-    // Last resort when range reader failed or returned unrecognized data: plain GET without Range.
-    const blob = await downloadFullBlob(url, opts);
-    if (!blob) return null;
-    return await extractFromReader(makeFileReader(blob), opts);
+    // Last resort when range reader failed or returned unrecognized data: plain GET without Range (only if not already attempted).
+    if (!diag.triedFullDownload) {
+      diag.triedFullDownload = true;
+      const blob = await downloadFullBlob(url, opts);
+      if (blob) {
+        const res = await extractFromReader(makeFileReader(blob), opts);
+        if (res && res.format) return res;
+      }
+    }
+    return diag.reason ? { format: '', tracks: [], cuesByTrack: {}, done: true, count: 0, error: diag.reason } : null;
   }
 
   root.WMEmbeddedSubs = {

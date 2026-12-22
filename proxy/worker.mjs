@@ -68,13 +68,16 @@ async function fetchWithTimeout(url, init, timeoutMs = 12000) {
   }
 }
 
-async function fetchUpstream(target, method, range, redirects = 0) {
+async function fetchUpstream(target, method, range, redirects = 0, useBrowserHeaders = false) {
   if (redirects > MAX_REDIRECTS) throw new Error('too_many_redirects');
-  const headers = {
+  const headers = useBrowserHeaders ? {
     'User-Agent': 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36',
     'Accept': '*/*',
     'Accept-Language': 'en-US,en;q=0.9,fa;q=0.8',
     'Referer': target.origin + '/'
+  } : {
+    'User-Agent': 'Mozilla/5.0 (compatible; WMT-MediaProxy/1.0)',
+    'Accept': '*/*'
   };
   if (range) headers['Range'] = range;
   const res = await fetchWithTimeout(target.toString(), { method, headers, redirect: 'manual' });
@@ -84,25 +87,24 @@ async function fetchUpstream(target, method, range, redirects = 0) {
     try { res.body?.cancel?.(); } catch (_) {}
     const next = validateTarget(new URL(loc, target).toString());
     if (!next) throw new Error('bad_redirect');
-    return fetchUpstream(next, method, range, redirects + 1);
+    return fetchUpstream(next, method, range, redirects + 1, useBrowserHeaders);
   }
   return res;
 }
 
 const FALLBACK_PROXIES = [
-  (u) => 'https://proxy.cors.dev/' + u,
-  (u) => 'https://api.allorigins.win/raw?url=' + encodeURIComponent(u),
-  (u) => 'https://api.codetabs.com/v1/proxy?quest=' + encodeURIComponent(u),
-  (u) => 'https://cors.isomorphic-git.org/' + u
+  { build: (u) => 'https://proxy.cors.dev/' + u, sendOrigin: true },
+  { build: (u) => 'https://cors.isomorphic-git.org/' + u, sendOrigin: false }
 ];
 
-async function fetchViaFallback(target, method, range) {
-  for (const build of FALLBACK_PROXIES) {
+async function fetchViaFallback(target, method, range, requestOrigin) {
+  for (const proxy of FALLBACK_PROXIES) {
     let resp = null;
     try {
       const headers = { 'Accept': '*/*' };
+      if (proxy.sendOrigin) headers['Origin'] = requestOrigin || 'https://famo2004.github.io';
       if (range) headers['Range'] = range;
-      resp = await fetchWithTimeout(build(target.toString()), { method, headers, redirect: 'follow' }, 5000);
+      resp = await fetchWithTimeout(proxy.build(target.toString()), { method, headers, redirect: 'follow' }, 8000);
       const ct = String(resp.headers.get('content-type') || '').toLowerCase();
       const okStatus = resp.status === 200 || resp.status === 206;
       const looksErrorPage = /text\/html|application\/json/.test(ct) && !/\.m3u8/i.test(target.pathname);
@@ -134,14 +136,28 @@ export default {
     }
     try {
       const range = request.headers.get('range') || '';
+      const requestOrigin = request.headers.get('origin') || '';
       let up = null;
       try {
-        up = await fetchUpstream(target, request.method, range);
+        up = await fetchUpstream(target, request.method, range, 0, false);
       } catch (_) { up = null; }
+      if (up && (up.status === 401 || up.status === 403)) {
+        const firstUp = up;
+        let retry = null;
+        try {
+          retry = await fetchUpstream(target, request.method, range, 0, true);
+        } catch (_) { retry = null; }
+        if (retry && retry.status !== 401 && retry.status !== 403) {
+          try { firstUp.body?.cancel?.(); } catch (_) {}
+          up = retry;
+        } else {
+          try { retry?.body?.cancel?.(); } catch (_) {}
+        }
+      }
       const badUpstream = !up || up.status === 403 || up.status === 429 || up.status >= 500;
       if (badUpstream) {
         if (up) { try { up.body?.cancel?.(); } catch (_) {} }
-        const alt = await fetchViaFallback(target, request.method, range);
+        const alt = await fetchViaFallback(target, request.method, range, requestOrigin);
         if (alt) up = alt;
         else return new Response('Upstream unavailable', { status: 502, headers: corsHeaders({ 'Content-Type': 'text/plain; charset=utf-8' }) });
       }

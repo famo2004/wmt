@@ -241,6 +241,7 @@ class WatchViewModel(private val app: Application, val config: WatchConfig) {
                     .setPrioritizeTimeOverSizeThresholds(true)
                     .build()
             )
+            .setWakeMode(C.WAKE_MODE_NETWORK)
             .build()
     }
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
@@ -292,6 +293,7 @@ class WatchViewModel(private val app: Application, val config: WatchConfig) {
     private var lastHelloAt = 0L
     private var lastTickAt = 0L
     private var lastTypingPresenceAt = 0L
+    private var typingTimeoutJob: kotlinx.coroutines.Job? = null
 
     // Music room sequencer (single writer = masterId) + per-track lyrics + clock sync
     private var musicQueueState = MusicQueueState()
@@ -446,7 +448,11 @@ class WatchViewModel(private val app: Application, val config: WatchConfig) {
         android.util.Log.i("WMT", "VM init start mode=${config.mode}")
         runCatching { prefs.edit().remove("sub_offset_ms").apply() }
         player.addListener(playerListener)
-        runCatching { player.setAudioAttributes(AudioAttributes.DEFAULT, true) }
+        val audioAttrs = AudioAttributes.Builder()
+            .setUsage(C.USAGE_MEDIA)
+            .setContentType(if (isMusicRoom()) C.AUDIO_CONTENT_TYPE_MUSIC else C.AUDIO_CONTENT_TYPE_MOVIE)
+            .build()
+        runCatching { player.setAudioAttributes(audioAttrs, true) }
         player.setHandleAudioBecomingNoisy(true)
         runCatching { player.setSeekParameters(SeekParameters.CLOSEST_SYNC) }
         runCatching {
@@ -719,10 +725,11 @@ class WatchViewModel(private val app: Application, val config: WatchConfig) {
         val p = peer
         var dirty = false
         if (json.has("typing")) {
+            val wasTyping = p.typing
             val newTyping = json.optBoolean("typing", false)
             p.typing = newTyping
             p.typingUntil = if (newTyping) now + 4500L else 0L
-            if (newTyping) onSomeoneStartedTalking()
+            if (newTyping && !wasTyping) onSomeoneStartedTalking()
             dirty = true
         }
         when (type) {
@@ -833,6 +840,7 @@ class WatchViewModel(private val app: Application, val config: WatchConfig) {
                     val parsed = MusicQueueState(rev = 1, tracks = models, cur = models.firstOrNull()?.id ?: "", repeat = 0)
                     applyMusicQueueState(parsed, pause = false, reason = "state")
                 }
+                val prevLoadedKey = loadedKey
                 val src = json.optJSONObject("source")
                 if (src != null) {
                     currentSourceJson = src
@@ -840,12 +848,18 @@ class WatchViewModel(private val app: Application, val config: WatchConfig) {
                     if (tid.isNotEmpty() && config.mediaKind == MediaKind.MUSIC) _ui.update { it.copy(currentTrackId = tid) }
                     applySourceInternal(src)
                 }
-                if (hasLoaded && !sleepHold) {
+                val sameSource = prevLoadedKey != null && prevLoadedKey == loadedKey
+                val recentLocal = sameSource && (SystemClock.elapsedRealtime() - lastLocalActionAt < 2500L)
+                if (hasLoaded && !sleepHold && !recentLocal) {
                     val playing = json.optBoolean("playing", false)
                     val pos = json.optLong("pos", 0L).coerceAtLeast(0L)
-                    player.seekTo(pos)
+                    val samePlayState = (player.playWhenReady && player.playbackState != Player.STATE_ENDED) == playing
+                    val drift = kotlin.math.abs(player.currentPosition.coerceAtLeast(0L) - pos)
+                    if (!samePlayState || drift > 1400L || pos == 0L) {
+                        player.seekTo(pos)
+                        lastRemoteSeekAt = SystemClock.elapsedRealtime()
+                    }
                     if (playing) player.play() else player.pause()
-                    lastRemoteSeekAt = SystemClock.elapsedRealtime()
                     updateSnapshot()
                 }
             }
@@ -865,7 +879,7 @@ class WatchViewModel(private val app: Application, val config: WatchConfig) {
         val msg = JSONObject()
             .put("t", "state")
             .put("to", toId)
-            .put("playing", wantsToPlay())
+            .put("playing", hasLoaded && player.playWhenReady && player.playbackState != Player.STATE_ENDED)
             .put("pos", if (hasLoaded) player.currentPosition.coerceAtLeast(0L) else 0L)
         val src = currentSourceJson
         if (src != null) msg.put("source", src) else msg.put("source", JSONObject.NULL)
@@ -1631,7 +1645,7 @@ class WatchViewModel(private val app: Application, val config: WatchConfig) {
         currentUrl = url
         currentTitle = track.title
         currentSourceJson = src
-        loadedKey = "music|${track.id}|$url"
+        loadedKey = sourceKey("url", url, track.id, url)
         hasLoaded = true
         player.pause()
         setMedia(url)
@@ -1669,7 +1683,7 @@ class WatchViewModel(private val app: Application, val config: WatchConfig) {
         currentKind = "both"
         currentTitle = video.name
         currentSourceJson = src
-        loadedKey = "both|${video.uri}"
+        loadedKey = sourceKey("both", "", "", video.uri)
         hasLoaded = true
         player.pause()
         setMedia(video.uri)
@@ -1696,7 +1710,7 @@ class WatchViewModel(private val app: Application, val config: WatchConfig) {
         currentKind = "lan"
         currentTitle = video.name
         currentSourceJson = buildLocalSourceJson()
-        loadedKey = "local|${video.uri}"
+        loadedKey = sourceKey("lan", "", "", video.uri)
         hasLoaded = true
         player.pause()
         setMedia(video.uri)
@@ -1731,7 +1745,7 @@ class WatchViewModel(private val app: Application, val config: WatchConfig) {
         currentUrl = url
         currentTitle = title
         currentSourceJson = src
-        loadedKey = "url|$url|$title|$url"
+        loadedKey = sourceKey("url", url, "", url)
         triedProxyForUri = null
         hasLoaded = true
         setMedia(url)
@@ -1787,7 +1801,7 @@ class WatchViewModel(private val app: Application, val config: WatchConfig) {
                 updateSnapshot()
             }
         } else if (!hasLoaded) {
-            loadedKey = "guestlocal|${video.uri}"
+            loadedKey = sourceKey("lan", "", "", video.uri)
             hasLoaded = true
             player.pause()
             setMedia(video.uri)
@@ -1840,7 +1854,7 @@ class WatchViewModel(private val app: Application, val config: WatchConfig) {
         currentKind = kind
         currentUrl = url
         currentTitle = displayTitle
-        val key = "$kind|$url|$titleRaw|$playUri"
+        val key = sourceKey(kind, url, src.optString("trackId", ""), playUri)
         if (key == loadedKey && hasLoaded) {
             _ui.update { it.copy(source = SourceUi(displayTitle, isLocalFile, streamed)) }
             return
@@ -1862,6 +1876,13 @@ class WatchViewModel(private val app: Application, val config: WatchConfig) {
             )
         }
     }
+
+    private fun sourceKey(kind: String, url: String, trackId: String, playUri: String): String =
+        when (kind) {
+            "both" -> "both|$trackId|$playUri"
+            "lan" -> "lan|$playUri"
+            else -> if (trackId.isNotEmpty()) "$kind|$trackId|$url" else "$kind|$url"
+        }
 
     // ------------------------------------------------------------------ playback sync
 
@@ -2048,6 +2069,8 @@ class WatchViewModel(private val app: Application, val config: WatchConfig) {
         val text = raw.trim()
         if (text.isEmpty()) return
         val cut = text.take(2000)
+        typingTimeoutJob?.cancel()
+        typingTimeoutJob = null
         if (typingLocal) typingLocal = false
         send(JSONObject().put("t", "chat").put("text", cut))
         addChatMessage(cut, mine = true, senderName = myName)
@@ -2117,9 +2140,16 @@ class WatchViewModel(private val app: Application, val config: WatchConfig) {
             lastTypingPresenceAt = now
             sendPresence()
         }
+        typingTimeoutJob?.cancel()
+        typingTimeoutJob = scope.launch {
+            delay(2500L)
+            stopTyping()
+        }
     }
 
     fun stopTyping() {
+        typingTimeoutJob?.cancel()
+        typingTimeoutJob = null
         if (closed || !typingLocal) return
         typingLocal = false
         sendPresence()
@@ -2514,6 +2544,8 @@ class WatchViewModel(private val app: Application, val config: WatchConfig) {
             l?.send(JSONObject().put("t", "bye").put("from", clientId).put("name", myName))
         }
         closed = true
+        typingTimeoutJob?.cancel()
+        typingTimeoutJob = null
         runCatching { link?.stop() }
         link = null
         runCatching { videoServer?.stop() }

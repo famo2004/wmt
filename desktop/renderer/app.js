@@ -309,7 +309,9 @@
     const target = Math.max(0, Number(pos) || 0);
     if (video.readyState >= 1) {
       state.pendingRoomPlay = null;
-      seekVideo(target);
+      const samePlayState = (wantsPlaying() === !!playing);
+      const drift = Math.abs(currentPosMs() - target);
+      if (!samePlayState || drift > 1400 || target === 0) seekVideo(target);
       if (playing) playVideo(); else pauseVideo();
       state.lastRemoteSeek = Date.now();
     } else {
@@ -319,7 +321,8 @@
   function syncTargetAt(pos, playing, at, fallbackDelay) {
     const safe = Math.max(0, Number(pos) || 0);
     if (!playing) return safe;
-    if (at && window.WMTCore) return window.WMTCore.tickTarget(safe, true, Number(at), Date.now(), state.clockOffsetMs, 0);
+    // Simple latency compensation is immune to device clock skew; timestamped ticks caused repeated
+    // seeks/stops when phone and PC clocks differed, so never rely on wall-clock offsets here.
     return safe + (fallbackDelay || 0);
   }
   function applyRemoteSync(pos, playing, seek, at) {
@@ -456,9 +459,19 @@
       dispTitle = state.localCopyName || dispTitle;
     }
     if (!url) return;
+    const srcKind = src.kind || 'url';
+    const storedUrl = (srcKind === 'both' && isMusicRoom()) ? (src.url || '') : (src.url || url);
+    if (state.loaded && state.source && state.source.kind === srcKind &&
+        String(state.source.url || '') === String(storedUrl || '') &&
+        String(state.source.trackId || '') === String(src.trackId || '')) {
+      state.source.title = dispTitle;
+      updateSourceUi();
+      if (src._autoPlay && video.paused) playVideo();
+      return;
+    }
     const nextProgressKey = progressKeyForSource(src, url);
     const nextResumeMs = (isMaster() && state.mediaKind !== 'music' && nextProgressKey) ? getResumeMs(nextProgressKey) : 0;
-    state.source = { kind: src.kind || 'url', url: (src.kind === 'both' && isMusicRoom()) ? (src.url || '') : (src.url || url), title: dispTitle, trackId: src.trackId || '', fp: src.fp || null };
+    state.source = { kind: srcKind, url: storedUrl, title: dispTitle, trackId: src.trackId || '', fp: src.fp || null };
     state.playUri = url;
     state.loaded = true;
     state.loadedKey = url;
@@ -470,11 +483,13 @@
     pauseVideo();
     if (/\.m3u8(\?|$)/i.test(url) && window.Hls && window.Hls.isSupported()) {
       hls = new window.Hls();
+      hls.on(window.Hls.Events.MANIFEST_PARSED, () => { applyActiveSubtitle(); if (src._autoPlay) playVideo(); });
       hls.loadSource(url);
       hls.attachMedia(video);
     } else {
       video.src = url;
       video.load();
+      if (src._autoPlay) playVideo();
     }
     seekVideo(0);
     state.videoProgressKey = nextProgressKey;
@@ -1353,9 +1368,10 @@
       if (msgName && msgName !== peer.name) { peer.name = msgName; renderPeople(); renderMessages(); }
     }
     if (typeof msg.typing === 'boolean') {
+      const wasTyping = !!peer.typing;
       peer.typing = msg.typing;
       peer.typingUntil = msg.typing ? now + 4500 : 0;
-      if (msg.typing) peerTalkStarted();
+      if (msg.typing && !wasTyping) peerTalkStarted();
       renderTyping(); renderPeople();
     }
     if (type === 'hello' && msg.ts) {
@@ -1406,12 +1422,16 @@
             applyMusicQueueState({ rev: Number(q.rev) || 0, tracks: Array.isArray(q.tracks) ? q.tracks : [], cur: String(q.cur || ''), repeat: Number(q.repeat) || 0 }, {});
           }
         } else if (msg.musicTracks) applyLegacyMusicList(msg.musicTracks);
+        const prevSrcKey = state.source ? (String(state.source.kind || '') + '|' + String(state.source.url || '') + '|' + String(state.source.trackId || '')) : '';
         if (msg.source) {
           applySource(msg.source);
-          applyRoomPlayback(msg.pos, msg.playing);
+          const nextSrcKey = state.source ? (String(state.source.kind || '') + '|' + String(state.source.url || '') + '|' + String(state.source.trackId || '')) : '';
+          const recentLocal = prevSrcKey && prevSrcKey === nextSrcKey && (Date.now() - state.lastLocalAction < 2500);
+          if (!recentLocal) applyRoomPlayback(msg.pos, msg.playing);
           renderMusicPanel();
         } else {
-          applyRoomPlayback(msg.pos, msg.playing);
+          const recentLocal = prevSrcKey && (Date.now() - state.lastLocalAction < 2500);
+          if (!recentLocal) applyRoomPlayback(msg.pos, msg.playing);
         }
         break;
       }
@@ -1783,8 +1803,10 @@
     if (!/^https?:\/\//i.test(url)) return false;
     const title = url.split('?')[0].replace(/\/+$/, '').split('/').pop() || url;
     const src = { kind: 'url', url, title };
-    applySource(src);
+    applySource({ ...src, _autoPlay: true });
+    state.lastLocalAction = Date.now();
     send({ t: 'source', source: src });
+    broadcastSync(0, true, true);
     return true;
   }
   async function useLibraryFilm(film) {
@@ -1873,7 +1895,7 @@
       try {
         const tracks = video.textTracks;
         if (tracks && !state.externalSub) {
-          const targetSec = Math.max(0, (Number(video.currentTime) || 0) / 1000);
+          const targetSec = Math.max(0, Number(video.currentTime) || 0);
           for (let i = 0; i < tracks.length; i++) {
             const t = tracks[i];
             if (t.kind !== 'subtitles' && t.kind !== 'captions') continue;
@@ -2689,7 +2711,7 @@
     if ($('chat-input').value.trim()) notifyTyping(); else stopTyping();
   });
   document.addEventListener('keydown', (e) => {
-    if (state.screen !== 'room' || e.target.matches('input, textarea')) return;
+    if (state.screen !== 'room' || e.target.matches('input, textarea, select')) return;
     if (e.code === 'Space') { e.preventDefault(); togglePlay(); }
     else if (e.code === 'ArrowRight') { e.preventDefault(); skipBy(5000); }
     else if (e.code === 'ArrowLeft') { e.preventDefault(); skipBy(-5000); }

@@ -530,14 +530,17 @@
       if (file) return await window.WMEmbeddedSubs.extractFromFile(file, opts);
       const candidates = proxyCandidatesFor(url);
       let best = null;
+      let lastError = '';
       for (const candidate of candidates) {
         if (state.extractAbort !== ctrl) return null;
         let res = null;
         try { res = await window.WMEmbeddedSubs.extractFromUrl(candidate, opts); } catch (_) { res = null; }
         if (res && ((res.tracks && res.tracks.length) || (res.count || 0) > 0)) return res;
         if (res && res.format && !best) best = res;
+        if (res && res.error) lastError = String(res.error);
       }
-      return best;
+      if (best) return best;
+      return lastError ? { format: '', tracks: [], cuesByTrack: {}, done: true, count: 0, error: lastError } : null;
     };
     Promise.resolve(runExtract()).then((res) => {
       if (state.extractAbort !== ctrl) return;
@@ -551,17 +554,18 @@
           done: !!res.done,
           partial: !!res.partial,
           progress: 1,
-          count: res.count || 0
+          count: res.count || 0,
+          error: res.error || ''
         };
       } else {
-        state.extractedSubs = { format: '', tracks: [], cuesByTrack: {}, scanning: false, done: true, progress: 1, count: 0 };
+        state.extractedSubs = { format: '', tracks: [], cuesByTrack: {}, scanning: false, done: true, progress: 1, count: 0, error: '' };
       }
       state.extractAbort = null;
       applyActiveSubtitle();
       refreshDialog();
     }).catch(() => {
       if (state.extractAbort !== ctrl) return;
-      state.extractedSubs = { format: '', tracks: [], cuesByTrack: {}, scanning: false, done: true, progress: 1, count: 0 };
+      state.extractedSubs = { format: '', tracks: [], cuesByTrack: {}, scanning: false, done: true, progress: 1, count: 0, error: 'read_failed' };
       state.extractAbort = null;
       applyActiveSubtitle();
       refreshDialog();
@@ -1497,9 +1501,10 @@
       if (msgName && msgName !== peer.name) { peer.name = msgName; renderPeople(); renderMessages(); }
     }
     if (typeof msg.typing === 'boolean') {
+      const wasTyping = !!peer.typing;
       peer.typing = msg.typing;
       peer.typingUntil = msg.typing ? now + 4500 : 0;
-      if (msg.typing) peerTalkStarted();
+      if (msg.typing && !wasTyping) peerTalkStarted();
       renderTyping(); renderPeople();
     }
     if (type === 'hello' && msg.ts) {
@@ -1549,13 +1554,17 @@
             applyMusicQueueState({ rev: Number(q.rev) || 0, tracks: Array.isArray(q.tracks) ? q.tracks : [], cur: String(q.cur || ''), repeat: Number(q.repeat) || 0 }, {});
           }
         } else if (msg.musicTracks) applyLegacyMusicList(msg.musicTracks);
+        const prevSrcKey = state.source ? (String(state.source.kind || '') + '|' + String(state.source.url || '') + '|' + String(state.source.trackId || '')) : '';
         if (msg.source) {
           Promise.resolve(applySource(msg.source)).then(() => {
-            applyRoomPlayback(msg.pos, msg.playing);
+            const nextSrcKey = state.source ? (String(state.source.kind || '') + '|' + String(state.source.url || '') + '|' + String(state.source.trackId || '')) : '';
+            const recentLocal = prevSrcKey && prevSrcKey === nextSrcKey && (Date.now() - state.lastLocalAction < 2500);
+            if (!recentLocal) applyRoomPlayback(msg.pos, msg.playing);
             renderMusicPanel();
           });
         } else {
-          applyRoomPlayback(msg.pos, msg.playing);
+          const recentLocal = prevSrcKey && (Date.now() - state.lastLocalAction < 2500);
+          if (!recentLocal) applyRoomPlayback(msg.pos, msg.playing);
         }
         break;
       }
@@ -2605,6 +2614,17 @@
           noteEl.textContent = embedded.length + ' زیرنویس داخل ویدیو شناسایی شد.';
         } else if (exBitmap.length > 0) {
           noteEl.textContent = 'زیرنویس داخل این فایل از نوع تصویری (PGS/VobSub) است و فقط در نسخه اندروید پشتیبانی می‌شود.';
+        } else if (ex && ex.error && !ex.format) {
+          const errCode = String(ex.error);
+          if (errCode === 'cors_or_network' || errCode === 'http_502' || errCode === 'http_403') {
+            noteEl.textContent = 'سرور فیلم یا پراکسی اجازه‌ی خواندن زیرنویس داخلی این لینک را نداد (' + errCode + '). زیرنویس جداگانه از پایین اضافه کن یا بررسی کامل را امتحان کن.';
+          } else if (errCode === 'timeout') {
+            noteEl.textContent = 'پاسخ سرور فیلم برای خواندن زیرنویس داخلی بیش از حد طول کشید. زیرنویس جداگانه از پایین اضافه کن یا دوباره تلاش کن.';
+          } else if (errCode === 'no_range' || errCode === 'size_limit') {
+            noteEl.textContent = 'این لینک از خواندن بخشی (Range) پشتیبانی نمی‌کند و حجم آن بیش از حد بررسی خودکار است. دکمه‌ی بررسی کامل یا زیرنویس جداگانه را استفاده کن.';
+          } else {
+            noteEl.textContent = 'خواندن زیرنویس داخلی از این لینک ناموفق بود (' + errCode + '). زیرنویس جداگانه از پایین اضافه کن.';
+          }
         } else {
           const limitNote = state.extractedSubs ? ' (یا فایل بزرگ‌تر از حد دانلود خودکار است)' : '';
           noteEl.textContent = 'در داخل این فایل زیرنویس متنی پیدا نشد' + limitNote + '. اگر فایل بزرگ است با دکمه‌ی زیر کامل دریافت و بررسی کن، یا زیرنویس جداگانه از پایین اضافه کن.';
