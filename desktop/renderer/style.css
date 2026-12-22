@@ -173,7 +173,7 @@ body { background: #070b18; color: #e6e9f7; user-select: none; }
 
 /* v1.1 additions: brand, responsive buttons, both-local, upload, subtitle style */
 :root { --cue-bg: rgba(0,0,0,0.8); --cue-size: 20px; --cue-color: #ffffff; --cue-weight: 500; }
-video::cue { color: transparent !important; background: transparent !important; text-shadow: none !important; }
+video::cue { color: #fff !important; background: rgba(0,0,0,.62) !important; font-family: 'Vazirmatn', Tahoma, sans-serif !important; font-size: 82% !important; line-height: 1.35 !important; text-shadow: 0 1px 2px rgba(0,0,0,.75) !important; }
 .check-row { display: flex; align-items: flex-start; gap: 10px; font-size: 13px; color: #000000 !important; line-height: 1.8; background: color-mix(in srgb, var(--primary) 18%, rgba(255,255,255,.26)) !important; border: 1.2px solid var(--border) !important; border-radius: 14px; padding: 10px 12px; cursor: pointer; }
 .check-row input { margin-top: 5px; accent-color: var(--primary) !important; width: 18px; height: 18px; flex: 0 0 auto; }
 .upload-box { display: flex; flex-direction: column; gap: 8px; }
@@ -1347,4 +1347,59 @@ html, body { max-width: 100%; overscroll-behavior: none; }
   #screen-room:not(.music-room-active) .word-rail .rail-chat { width: 34px; height: 34px; flex: 0 0 34px; }
   #screen-room:not(.music-room-active) .emoji-rail { gap: 2px !important; }
   #screen-room:not(.music-room-active) .emoji-rail .reaction-btn { width: 28px; height: 28px; font-size: 16px; }
+}
+
+/* Subtitle delay corner button + safe no-keyboard delay panel */
+#screen-room #btn-sub-delay {
+  position: absolute;
+  top: 10px;
+  right: 10px;
+  z-index: 6;
+  width: 36px;
+  height: 36px;
+  border-radius: 12px;
+  border: 1.1px solid var(--primary);
+  background: rgba(0,0,0,.42);
+  color: #fff;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+  pointer-events: auto;
+  backdrop-filter: blur(10px);
+  -webkit-backdrop-filter: blur(10px);
+}
+#screen-room #btn-sub-delay:active { transform: scale(.94); }
+#screen-room #btn-sub-delay svg { display: block; }
+#screen-room.music-room-active #btn-sub-delay,
+#screen-room.film-ui-hidden #btn-sub-delay { display: none !important; }
+.sub-delay-value { text-align: center; font-size: 18px; font-weight: 800; color: #fff; padding: 8px 10px; border-radius: 14px; background: rgba(255,255,255,.08); border: 1px solid var(--border); direction: ltr; }
+.sub-delay-btns { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 6px; }
+.sub-delay-btns .btn { width: 100%; min-height: 36px; padding: 4px 6px !important; font-size: 11.5px !important; }
+
+/* Music room: remove extra bottom mini-track box / equalizer / queue sheet; center controls symmetrically. */
+#screen-room.music-room-active #music-cover,
+#screen-room.music-room-active #music-sheet,
+#screen-room.music-room-active #music-eq-bars { display: none !important; }
+#screen-room.music-room-active .music-pill-bar {
+  flex-wrap: nowrap !important;
+  justify-content: center !important;
+  gap: 6px !important;
+  padding: 8px 10px !important;
+  direction: ltr !important;
+}
+#screen-room.music-room-active .music-pill-bar .music-pill-group { display: contents !important; }
+#screen-room.music-room-active #music-copy-code { order: 1; }
+#screen-room.music-room-active #btn-music-add { order: 2; }
+#screen-room.music-room-active #music-prev { order: 3; }
+#screen-room.music-room-active #music-play { order: 4; }
+#screen-room.music-room-active #music-next { order: 5; }
+#screen-room.music-room-active #music-people-btn { order: 6; }
+#screen-room.music-room-active #music-mini-btn { order: 7; }
+#screen-room.music-room-active .music-pill-icon { width: 36px; height: 36px; }
+#screen-room.music-room-active .music-pill-play { width: 44px !important; height: 44px !important; border: 1.2px solid rgba(255,255,255,.38); background: color-mix(in srgb, var(--primary) 55%, rgba(255,255,255,.14)); }
+@media (max-width: 420px) {
+  #screen-room.music-room-active .music-pill-bar { gap: 3px !important; padding: 7px 6px !important; }
+  #screen-room.music-room-active .music-pill-icon { width: 31px; height: 31px; }
+  #screen-room.music-room-active .music-pill-play { width: 38px !important; height: 38px !important; }
 }

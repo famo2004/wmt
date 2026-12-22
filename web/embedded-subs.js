@@ -544,6 +544,38 @@
     }
 
     // Fallback: follow SeekHead pointers if Tracks or Info were written at the end of the file after Clusters
+    // Some muxers put Info/Tracks after clusters without a SeekHead. For local/downloaded blobs
+    // (or explicit full scan), walk top-level elements cheaply by skipping cluster bodies.
+    if (!tracks.length && (reader.kind !== 'url' || o.fullScan)) {
+      let p = segDataStart;
+      for (let step = 0; step < 4096 && p < segEnd; step++) {
+        if (isCancelled()) return null;
+        const eh = await buf.readBytes(p, 16);
+        if (eh.length < 2) break;
+        const id = readVintId(eh, 0);
+        if (!id) break;
+        const sz = readVintSize(eh, id.len);
+        if (!sz) break;
+        const dataStart = p + id.len + sz.len;
+        if (id.val === 0x1F43B675 && firstClusterPos < 0) firstClusterPos = p;
+        if (sz.val < 0) break;
+        if (id.val === 0x1549A966 && sz.val <= 256 * 1024) {
+          const infoBytes = await reader.read(dataStart, sz.val);
+          if (infoBytes.length) {
+            timecodeScale = parseMkvInfo(infoBytes, 0, infoBytes.length).timecodeScale;
+            infoFound = true;
+          }
+        } else if (id.val === 0x1654AE6B && sz.val <= 4 * 1024 * 1024) {
+          const trBytes = await reader.read(dataStart, sz.val);
+          tracks = parseMkvTracks(trBytes, 0, trBytes.length);
+          if (tracks.length) break;
+        }
+        const next = dataStart + sz.val;
+        if (next <= p) break;
+        p = Math.min(segEnd, next);
+      }
+    }
+
     if ((!tracks.length || !infoFound) && seekEntries.length) {
       for (const se of seekEntries) {
         if (isCancelled()) return null;
@@ -782,6 +814,23 @@
       });
       return text;
     }
+    if (codec === 'stpp') {
+      // TTML/XML subtitle sample: keep all <p> text, one paragraph per line.
+      const xml = decodeUtf8(bytes);
+      const paras = [];
+      xml.replace(/<p\b[^>]*>([\s\S]*?)<\/p>/gi, (_m, inner) => {
+        const t = String(inner || '')
+          .replace(/<\s*br\s*\/?>/gi, '\n')
+          .replace(/<[^>]+>/g, '')
+          .replace(/[ \t]+\n/g, '\n')
+          .trim();
+        if (t) paras.push(t);
+        return '';
+      });
+      if (paras.length) return paras.join('\n');
+      const fallback = xml.replace(/<[^>]+>/g, ' ').replace(/\s+/g, ' ').trim();
+      return fallback.length > 2 ? fallback : '';
+    }
     return '';
   }
 
@@ -865,7 +914,7 @@
     });
 
     if (handler !== 'sbtl' && handler !== 'text' && handler !== 'subt') return null;
-    const supported = codec === 'tx3g' || codec === 'text' || codec === 'wvtt';
+    const supported = codec === 'tx3g' || codec === 'text' || codec === 'wvtt' || codec === 'stpp';
 
     // Build sample table (offset, size, startMs, endMs)
     const samples = [];

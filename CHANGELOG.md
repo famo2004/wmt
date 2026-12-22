@@ -1,5 +1,13 @@
 # Changelog
 
+## [Unreleased] - 2026-12-22 (Subtitle delay icon, music room cleanup, music PiP and sync/subtitle fixes)
+- Added a dedicated subtitle-delay button with a distinct shift icon: Android local video player top bar and Android video room corner; Web/Desktop video room corner. Opens a safe no-keyboard dialog with ±0.5/±1s buttons, reset and slider (no text input path that previously crashed devices); offset persists in `sub_offset_ms`.
+- Music room cleanup (Android + Web/Desktop): removed the redundant bottom mini-track box and bottom equalizer icon; the equalizer animation remains on the active coverflow card. Remaining controls are arranged symmetrically around the central play button from center to both sides; Web/Desktop queue sheet removed from the bottom.
+- Android music-room PiP now renders a clean horizontal mini-player card matching the in-app popup (cover, title/artist, prev/play/next) instead of scaling the full coverflow UI; PiP remote skip actions now skip tracks when leaving the app.
+- Fixed Web subtitle visibility: native `<video>::cue` captions are no longer hidden (fixing HLS/native text tracks), embedded tracks are disabled when extracted subtitles are shown to avoid duplicates, HLS.js enables native subtitles/CEA-708, MP4 `stpp`/TTML and MKV trailing Tracks without SeekHead are parsed, and the Cloudflare media proxy has a fallback proxy chain.
+- Fixed Web↔Android playback pausing: removed wall-clock-based tick targets that caused repeated seeks when device clocks differed, only accept sync from the room master (master still accepts guest control), suppress stale ticks shortly after local play/seek, and only broadcast resume progress when actually playing.
+- Updated Web cache versions and parity checks.
+
 ## [Unreleased] - 2026-12-22 (Portrait video room rail alignment)
 - In portrait video rooms on Android, Web and Desktop, the three quick words (Wow!, Wtf, Oh, shit) and the chat icon now sit in one horizontal row aligned with the emoji rail; compact sizes on narrow phones prevent overflow and overlap.
 

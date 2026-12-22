@@ -164,6 +164,23 @@ must('app/src/main/java/com/famo2004/hampardeh/ui/watch/WatchScreen.kt', r'val c
 for rel in ['web/style.css','desktop/renderer/style.css']:
     must(rel, r'Portrait video room: three quick words', 'portrait video rails one row')
 
+must('app/src/main/java/com/famo2004/hampardeh/ui/components/SubtitleDelayDialog.kt', r'fun SubtitleDelayDialog', 'Android safe subtitle delay dialog')
+must('app/src/main/java/com/famo2004/hampardeh/ui/video/VideoPlayerScreen.kt', r'showDelayDialog', 'Android local video subtitle delay icon')
+must('app/src/main/java/com/famo2004/hampardeh/ui/watch/WatchScreen.kt', r'showDelayDialog', 'Android room subtitle delay icon')
+must('app/src/main/java/com/famo2004/hampardeh/ui/watch/WatchScreen.kt', r'MusicPipCard', 'Android music PiP card')
+must('app/src/main/java/com/famo2004/hampardeh/ui/watch/WatchScreen.kt', r'symmetric around the central play button', 'Android music room centered controls')
+for rel in ['web/app.js','desktop/renderer/app.js']:
+    must(rel, r'btn-sub-delay', 'web/desktop subtitle delay corner button')
+    must(rel, r'dialog-sub-delay', 'web/desktop subtitle delay dialog')
+for rel in ['web/index.html','desktop/renderer/index.html']:
+    must(rel, r'id="btn-sub-delay"', 'subtitle delay corner button markup')
+    must(rel, r'id="dialog-sub-delay"', 'subtitle delay dialog markup')
+for rel in ['web/style.css','desktop/renderer/style.css']:
+    must(rel, r'remove extra bottom mini-track box', 'music room bottom mini box removed')
+    must(rel, r'video::cue \{ color: #fff', 'native captions visible')
+must('proxy/worker.mjs', r'FALLBACK_PROXIES', 'worker proxy fallback chain')
+must('web/app.js', r'Simple latency compensation is immune to device clock skew', 'web sync ignores clock skew')
+
 # Latest room/transfer/subtitle/PiP and gallery-layout guards.
 must_not('app/src/main/java/com/famo2004/hampardeh/ui/video/VideoPlayerScreen.kt', r'SubtitleDelayControl\(', 'crash-prone delay control in local subtitle dialog')
 must_not('app/src/main/java/com/famo2004/hampardeh/ui/watch/WatchScreen.kt', r'SubtitleDelayControl\(', 'crash-prone delay control in room subtitle dialog')

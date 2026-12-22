@@ -126,6 +126,7 @@ import androidx.compose.material.icons.rounded.ScreenShare
 import androidx.compose.material.icons.rounded.Share
 import androidx.compose.material.icons.rounded.StopScreenShare
 import androidx.compose.material.icons.rounded.Subtitles
+import androidx.compose.material.icons.rounded.SyncAlt
 import androidx.compose.material.icons.rounded.Timer
 import androidx.compose.material.icons.rounded.Upload
 import androidx.compose.material.icons.rounded.VolumeUp
@@ -220,6 +221,7 @@ import com.famo2004.hampardeh.ui.components.GlassDropdownDivider
 import com.famo2004.hampardeh.ui.components.GlassDropdownMenu
 import com.famo2004.hampardeh.ui.components.GradientButton
 import com.famo2004.hampardeh.ui.components.KeepScreenOnWhile
+import com.famo2004.hampardeh.ui.components.SubtitleDelayDialog
 import com.famo2004.hampardeh.ui.components.IconBadge
 import com.famo2004.hampardeh.ui.components.wmtFieldColors
 import com.famo2004.hampardeh.ui.theme.brandGradient
@@ -310,7 +312,7 @@ fun WatchScreen(vm: WatchViewModel, onMinimize: () -> Unit = {}, onLeave: () -> 
         if (mainAct != null) {
             mainAct.onPipChanged = { inPip = it }
             mainAct.onPipTogglePlay = { vm.togglePlay() }
-            mainAct.onPipSkip = { delta -> vm.skipBy(delta) }
+            mainAct.onPipSkip = { delta -> if (isMusic) vm.skipMusic(if (delta < 0) -1 else 1) else vm.skipBy(delta) }
             mainAct.onUserLeave = {
                 runCatching {
                     val params = buildPipParams(context, playingForPip.value)
@@ -364,6 +366,7 @@ fun WatchScreen(vm: WatchViewModel, onMinimize: () -> Unit = {}, onLeave: () -> 
     var showUrlDialog by remember { mutableStateOf(false) }
     var showTimeDialog by remember { mutableStateOf(false) }
     var showSubtitleDialog by remember { mutableStateOf(false) }
+    var showDelayDialog by remember { mutableStateOf(false) }
     var showSourceDialog by remember { mutableStateOf(false) }
     val scope = rememberCoroutineScope()
     var pendingPickForLibrary by remember { mutableStateOf(false) }
@@ -674,6 +677,7 @@ fun WatchScreen(vm: WatchViewModel, onMinimize: () -> Unit = {}, onLeave: () -> 
         val sideBar = if (boxAspect > vidAspect) ((maxWidth - maxHeight * vidAspect) / 2f).coerceAtLeast(0.dp) else 0.dp
         // 1. Main content
         when {
+            inPip && isMusic -> MusicPipCard(ui = ui, vm = vm, modifier = Modifier.fillMaxSize())
             isMusic -> MusicStage(
                 ui = ui,
                 onAddMusic = { showSourceDialog = true },
@@ -850,6 +854,21 @@ fun WatchScreen(vm: WatchViewModel, onMinimize: () -> Unit = {}, onLeave: () -> 
                     )
                 }
             }
+        }
+
+        // 3b-2. Subtitle delay corner button (video rooms only, top-left corner under top bar).
+        if (!inPip && !isMusic && ui.hasSource && activeShare == null && !splitPortraitChat) {
+            com.famo2004.hampardeh.ui.components.GlassIconButton(
+                icon = Icons.Rounded.SyncAlt,
+                contentDescription = stringResource(R.string.subtitle_delay),
+                onClick = { showDelayDialog = true },
+                size = 36.dp,
+                corner = 12.dp,
+                modifier = Modifier
+                    .align(Alignment.TopStart)
+                    .statusBarsPadding()
+                    .padding(start = 10.dp, top = 54.dp)
+            )
         }
 
         // 3c. Live feed at the top centre (opposite the subtitles): sender + message/emoji, very transparent bg.
@@ -1144,6 +1163,13 @@ fun WatchScreen(vm: WatchViewModel, onMinimize: () -> Unit = {}, onLeave: () -> 
             onSetOffsetMs = vm::setSubtitleOffsetMs
         )
     }
+    if (showDelayDialog) {
+        SubtitleDelayDialog(
+            offsetMs = ui.subtitleOffsetMs,
+            onSetOffsetMs = vm::setSubtitleOffsetMs,
+            onDismiss = { showDelayDialog = false }
+        )
+    }
     if (showUrlDialog) {
         UrlDialog(
             onDismiss = { showUrlDialog = false },
@@ -1242,7 +1268,6 @@ private fun MusicStage(
     val tracks = ui.musicTracks
     val activeIdx = tracks.indexOfFirst { it.id == ui.currentTrackId }.let { if (it >= 0) it else 0 }
     val current = tracks.getOrNull(activeIdx)
-    var pillMenuOpen by remember { mutableStateOf(false) }
     val coverBitmap = remember(current?.coverB64) {
         current?.coverB64?.takeIf { it.isNotBlank() }?.let { raw ->
             val clean = raw.substringAfter("base64,", raw)
@@ -1374,165 +1399,61 @@ private fun MusicStage(
 
             Spacer(Modifier.height(18.dp))
 
-            // Floating Horizontal Translucent Glass Control Pill (wraps its secondary actions on narrow phones).
-            BoxWithConstraints(
+            // Clean floating glass control bar: no mini-track box / equalizer here (coverflow card shows it).
+            // Remaining buttons are symmetric around the central play button, center -> both sides.
+            Surface(
+                shape = RoundedCornerShape(999.dp),
+                color = Color.White.copy(alpha = 0.16f),
+                border = BorderStroke(1.dp, Color.White.copy(alpha = 0.34f)),
                 modifier = Modifier
                     .fillMaxWidth()
-                    .widthIn(max = 560.dp)
+                    .widthIn(max = 520.dp)
             ) {
-                val compactControls = maxWidth < 480.dp
-                val secondaryActions: @Composable () -> Unit = {
-                    IconButton(onClick = onCopyCode, modifier = Modifier.size(30.dp)) {
-                        Icon(Icons.Rounded.ContentCopy, contentDescription = stringResource(R.string.watch_copy), tint = Color.White, modifier = Modifier.size(17.dp))
+                Row(
+                    modifier = Modifier.fillMaxWidth().padding(horizontal = 8.dp, vertical = 8.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.Center
+                ) {
+                    IconButton(onClick = onAddMusic, modifier = Modifier.size(34.dp)) {
+                        Icon(Icons.Rounded.Add, contentDescription = stringResource(R.string.music_room_add_hint), tint = Color.White, modifier = Modifier.size(19.dp))
                     }
-                    IconButton(onClick = onAddMusic, modifier = Modifier.size(30.dp)) {
-                        Icon(Icons.Rounded.Add, contentDescription = stringResource(R.string.music_room_add_hint), tint = Color.White, modifier = Modifier.size(18.dp))
+                    IconButton(onClick = onOpenPeople, modifier = Modifier.size(34.dp)) {
+                        Icon(Icons.Rounded.People, contentDescription = stringResource(R.string.watch_people_label), tint = Color.White, modifier = Modifier.size(18.dp))
                     }
-                    IconButton(onClick = onOpenPeople, modifier = Modifier.size(30.dp)) {
-                        Icon(Icons.Rounded.People, contentDescription = stringResource(R.string.watch_people_label), tint = Color.White, modifier = Modifier.size(17.dp))
+                    IconButton(onClick = onPrev, modifier = Modifier.size(38.dp)) {
+                        Icon(Icons.Rounded.SkipPrevious, contentDescription = stringResource(R.string.music_previous), tint = Color.White, modifier = Modifier.size(24.dp))
                     }
-                    IconButton(onClick = onToggleOrientationLock, modifier = Modifier.size(30.dp)) {
+                    Spacer(Modifier.width(4.dp))
+                    Box(
+                        modifier = Modifier
+                            .size(48.dp)
+                            .clip(CircleShape)
+                            .background(themeColor.copy(alpha = 0.92f))
+                            .border(1.2.dp, Color.White.copy(alpha = 0.42f), CircleShape)
+                            .clickable(role = Role.Button, onClick = onTogglePlay),
+                        contentAlignment = Alignment.Center
+                    ) {
+                        Icon(
+                            if (ui.isPlaying) Icons.Rounded.Pause else Icons.Rounded.PlayArrow,
+                            contentDescription = stringResource(R.string.music_play_pause),
+                            tint = MaterialTheme.colorScheme.onPrimary,
+                            modifier = Modifier.size(28.dp)
+                        )
+                    }
+                    Spacer(Modifier.width(4.dp))
+                    IconButton(onClick = onNext, modifier = Modifier.size(38.dp)) {
+                        Icon(Icons.Rounded.SkipNext, contentDescription = stringResource(R.string.music_next), tint = Color.White, modifier = Modifier.size(24.dp))
+                    }
+                    IconButton(onClick = onToggleOrientationLock, modifier = Modifier.size(34.dp)) {
                         Icon(
                             imageVector = if (orientationLocked) Icons.Rounded.LockOpen else Icons.Rounded.Lock,
                             contentDescription = stringResource(if (orientationLocked) R.string.orientation_unlock else R.string.orientation_lock),
                             tint = Color.White,
-                            modifier = Modifier.size(17.dp)
+                            modifier = Modifier.size(18.dp)
                         )
                     }
-                    IconButton(onClick = onMinimize, modifier = Modifier.size(30.dp)) {
-                        Icon(Icons.Rounded.PictureInPictureAlt, contentDescription = stringResource(R.string.pip_player), tint = Color.White, modifier = Modifier.size(17.dp))
-                    }
-                }
-                Surface(
-                    shape = RoundedCornerShape(if (compactControls) 24.dp else 999.dp),
-                    color = Color.White.copy(alpha = 0.16f),
-                    border = BorderStroke(1.dp, Color.White.copy(alpha = 0.34f)),
-                    modifier = Modifier.fillMaxWidth()
-                ) {
-                    val trackPill: @Composable () -> Unit = {
-                        Surface(
-                            shape = RoundedCornerShape(14.dp),
-                            color = Color(0xFF151218).copy(alpha = 0.72f),
-                            border = BorderStroke(0.8.dp, Color.White.copy(alpha = 0.22f)),
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .clip(RoundedCornerShape(14.dp))
-                                .clickable {
-                                    if (current == null) onAddMusic()
-                                    else if (current.isBoth && !current.isReady) onPickCopy(current)
-                                    else onOpenMenu()
-                                }
-                        ) {
-                            Row(
-                                modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp),
-                                verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.spacedBy(8.dp)
-                            ) {
-                                Column(Modifier.weight(1f)) {
-                                    Text(
-                                        text = current?.title ?: stringResource(R.string.music_empty_room),
-                                        color = Color.White,
-                                        style = MaterialTheme.typography.labelSmall,
-                                        fontWeight = FontWeight.Bold,
-                                        maxLines = 1,
-                                        overflow = TextOverflow.Ellipsis
-                                    )
-                                    Text(
-                                        text = current?.artist?.takeIf { it.isNotBlank() } ?: stringResource(R.string.music_room_add_hint),
-                                        color = Color.White.copy(alpha = 0.75f),
-                                        fontSize = 10.sp,
-                                        maxLines = 1,
-                                        overflow = TextOverflow.Ellipsis
-                                    )
-                                }
-                                Icon(Icons.Rounded.GraphicEq, contentDescription = null, tint = if (ui.isPlaying) themeColor else Color.White.copy(alpha = 0.85f), modifier = Modifier.size(16.dp))
-                                Box {
-                                    IconButton(onClick = { pillMenuOpen = true }, modifier = Modifier.size(28.dp)) {
-                                        Icon(Icons.Rounded.MoreHoriz, contentDescription = stringResource(R.string.watch_more), tint = Color.White, modifier = Modifier.size(18.dp))
-                                    }
-                                    GlassDropdownMenu(expanded = pillMenuOpen, onDismissRequest = { pillMenuOpen = false }) {
-                                        DropdownMenuItem(
-                                            text = { Text(stringResource(R.string.music_add), color = Color.White) },
-                                            leadingIcon = { Icon(Icons.Rounded.Add, null, tint = themeColor) },
-                                            onClick = { pillMenuOpen = false; onAddMusic() }
-                                        )
-                                        GlassDropdownDivider()
-                                        DropdownMenuItem(
-                                            text = { Text(stringResource(R.string.watch_people_label), color = Color.White) },
-                                            leadingIcon = { Icon(Icons.Rounded.People, null, tint = Color.White) },
-                                            onClick = { pillMenuOpen = false; onOpenPeople() }
-                                        )
-                                        GlassDropdownDivider()
-                                        DropdownMenuItem(
-                                            text = { Text(stringResource(R.string.watch_copy), color = Color.White) },
-                                            leadingIcon = { Icon(Icons.Rounded.ContentCopy, null, tint = Color.White) },
-                                            onClick = { pillMenuOpen = false; onCopyCode() }
-                                        )
-                                        if (isHost) {
-                                            GlassDropdownDivider()
-                                            DropdownMenuItem(
-                                                text = { Text(stringResource(R.string.room_close_all), color = Color.White) },
-                                                leadingIcon = { Icon(Icons.Rounded.Close, null, tint = MaterialTheme.colorScheme.error) },
-                                                onClick = { pillMenuOpen = false; onCloseRoom() }
-                                            )
-                                        }
-                                        GlassDropdownDivider()
-                                        DropdownMenuItem(
-                                            text = { Text(stringResource(R.string.watch_leave), color = Color.White) },
-                                            leadingIcon = { Icon(Icons.AutoMirrored.Rounded.Logout, null, tint = Color.White) },
-                                            onClick = { pillMenuOpen = false; onLeave() }
-                                        )
-                                    }
-                                }
-                            }
-                        }
-                    }
-                    val primaryActions: @Composable () -> Unit = {
-                        IconButton(onClick = onPrev, modifier = Modifier.size(34.dp)) {
-                            Icon(Icons.Rounded.SkipPrevious, contentDescription = stringResource(R.string.music_previous), tint = Color.White, modifier = Modifier.size(22.dp))
-                        }
-                        IconButton(onClick = onTogglePlay, modifier = Modifier.size(36.dp)) {
-                            Icon(
-                                if (ui.isPlaying) Icons.Rounded.Pause else Icons.Rounded.PlayArrow,
-                                contentDescription = stringResource(R.string.music_play_pause),
-                                tint = Color.White,
-                                modifier = Modifier.size(25.dp)
-                            )
-                        }
-                        IconButton(onClick = onNext, modifier = Modifier.size(34.dp)) {
-                            Icon(Icons.Rounded.SkipNext, contentDescription = stringResource(R.string.music_next), tint = Color.White, modifier = Modifier.size(22.dp))
-                        }
-                    }
-                    if (compactControls) {
-                        Column(
-                            modifier = Modifier.fillMaxWidth().padding(horizontal = 8.dp, vertical = 7.dp),
-                            horizontalAlignment = Alignment.CenterHorizontally,
-                            verticalArrangement = Arrangement.spacedBy(4.dp)
-                        ) {
-                            Row(
-                                modifier = Modifier.fillMaxWidth(),
-                                verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.spacedBy(3.dp)
-                            ) {
-                                primaryActions()
-                                Box(Modifier.weight(1f)) { trackPill() }
-                            }
-                            Row(
-                                modifier = Modifier.fillMaxWidth(),
-                                horizontalArrangement = Arrangement.SpaceEvenly,
-                                verticalAlignment = Alignment.CenterVertically
-                            ) { secondaryActions() }
-                        }
-                    } else {
-                        Row(
-                            modifier = Modifier.fillMaxWidth().padding(horizontal = 10.dp, vertical = 7.dp),
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(4.dp)
-                        ) {
-                            primaryActions()
-                            Box(Modifier.weight(1f)) { trackPill() }
-                            secondaryActions()
-                        }
+                    IconButton(onClick = onMinimize, modifier = Modifier.size(34.dp)) {
+                        Icon(Icons.Rounded.PictureInPictureAlt, contentDescription = stringResource(R.string.pip_player), tint = Color.White, modifier = Modifier.size(18.dp))
                     }
                 }
             }
@@ -3809,6 +3730,103 @@ private fun laneSenderColor(name: String): Color {
 
 private fun formatSize(context: Context, bytes: Long): String =
     if (bytes <= 0) "" else context.getString(R.string.size_mb, String.format(java.util.Locale.US, "%.1f", bytes / 1048576.0))
+
+@Composable
+private fun MusicPipCard(ui: WatchUiState, vm: WatchViewModel, modifier: Modifier = Modifier) {
+    val themeColor = MaterialTheme.colorScheme.primary
+    val active = ui.musicTracks.firstOrNull { it.id == ui.currentTrackId } ?: ui.musicTracks.firstOrNull()
+    val coverBmp = remember(active?.coverB64) {
+        active?.coverB64?.takeIf { it.isNotBlank() }?.let { raw ->
+            val clean = raw.substringAfter("base64,", raw)
+            runCatching { android.util.Base64.decode(clean, android.util.Base64.DEFAULT) }
+                .getOrNull()?.let { bytes -> android.graphics.BitmapFactory.decodeByteArray(bytes, 0, bytes.size) }
+        }
+    }
+    KeepScreenOnWhile(ui.isPlaying || (ui.hasSource && ui.isBuffering))
+    Box(
+        modifier = modifier
+            .background(
+                Brush.linearGradient(
+                    listOf(
+                        Color(0xFF221B34).copy(alpha = 0.98f),
+                        Color(0xFF12101B).copy(alpha = 0.98f)
+                    )
+                )
+            )
+            .padding(horizontal = 10.dp, vertical = 8.dp),
+        contentAlignment = Alignment.Center
+    ) {
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(8.dp)
+        ) {
+            Box(
+                modifier = Modifier
+                    .size(46.dp)
+                    .clip(RoundedCornerShape(13.dp))
+                    .background(themeColor.copy(alpha = 0.28f))
+                    .border(1.dp, themeColor.copy(alpha = 0.78f), RoundedCornerShape(13.dp)),
+                contentAlignment = Alignment.Center
+            ) {
+                if (coverBmp != null) {
+                    Image(
+                        bitmap = coverBmp.asImageBitmap(),
+                        contentDescription = null,
+                        contentScale = androidx.compose.ui.layout.ContentScale.Crop,
+                        modifier = Modifier.fillMaxSize()
+                    )
+                } else {
+                    Icon(Icons.Rounded.MusicNote, contentDescription = null, tint = Color.White, modifier = Modifier.size(23.dp))
+                }
+            }
+            Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(1.dp)) {
+                Text(
+                    text = active?.title ?: stringResource(R.string.music_empty_room),
+                    color = Color.White,
+                    fontSize = 13.sp,
+                    fontWeight = FontWeight.Bold,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
+                )
+                Text(
+                    text = active?.artist?.takeIf { it.isNotBlank() } ?: (RoomCodes.pretty(vm.config.roomCode) + " · " + ui.participants.size.coerceAtLeast(1) + "/8"),
+                    color = Color.White.copy(alpha = 0.74f),
+                    fontSize = 10.5.sp,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
+                )
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(4.dp),
+                    modifier = Modifier.padding(top = 2.dp)
+                ) {
+                    IconButton(onClick = { vm.skipMusic(-1) }, modifier = Modifier.size(28.dp)) {
+                        Icon(Icons.Rounded.SkipPrevious, contentDescription = stringResource(R.string.music_previous), tint = Color.White, modifier = Modifier.size(19.dp))
+                    }
+                    Box(
+                        modifier = Modifier
+                            .size(32.dp)
+                            .clip(CircleShape)
+                            .background(themeColor.copy(alpha = 0.92f))
+                            .clickable(role = Role.Button) { vm.togglePlay() },
+                        contentAlignment = Alignment.Center
+                    ) {
+                        Icon(
+                            if (ui.isPlaying) Icons.Rounded.Pause else Icons.Rounded.PlayArrow,
+                            contentDescription = stringResource(R.string.music_play_pause),
+                            tint = MaterialTheme.colorScheme.onPrimary,
+                            modifier = Modifier.size(21.dp)
+                        )
+                    }
+                    IconButton(onClick = { vm.skipMusic(1) }, modifier = Modifier.size(28.dp)) {
+                        Icon(Icons.Rounded.SkipNext, contentDescription = stringResource(R.string.music_next), tint = Color.White, modifier = Modifier.size(19.dp))
+                    }
+                }
+            }
+        }
+    }
+}
 
 @Composable
 fun RoomMiniPlayerPopup(

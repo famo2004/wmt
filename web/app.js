@@ -285,7 +285,7 @@
     if (ms > 0) {
       seekVideo(ms);
       state.lastLocalAction = Date.now();
-      broadcastSync(ms, wantsPlaying(), true);
+      if (wantsPlaying()) broadcastSync(ms, true, true);
     }
   }
   function applyRoomPlayback(pos, playing) {
@@ -305,11 +305,14 @@
   function syncTargetAt(pos, playing, at, fallbackDelay) {
     const safe = Math.max(0, Number(pos) || 0);
     if (!playing) return safe;
-    if (at && C && state.clockSynced) return C.tickTarget(safe, true, Number(at), Date.now(), state.clockOffsetMs, 0);
+    // Simple latency compensation is immune to device clock skew; timestamped ticks caused repeated
+    // seeks/stops when phone and PC clocks differed, so never rely on wall-clock offsets here.
     return safe + (fallbackDelay || 0);
   }
   function applyRemoteSync(pos, playing, seek, at) {
-    if (!state.loaded || state.sleepHold) return;
+    if (!state.loaded) return;
+    if (!playing && state.sleepHold) return;
+    if (playing) state.sleepHold = false;
     try { video.playbackRate = 1; } catch (_) {}
     const target = syncTargetAt(pos, playing, at, 120);
     const diff = Math.abs(currentPosMs() - target);
@@ -322,7 +325,7 @@
   function applyTick(pos, playing, at) {
     if (!state.loaded || state.sleepHold) return;
     const now = Date.now();
-    if (now - state.lastLocalAction < 900) return;
+    if (now - state.lastLocalAction < 1600) return;
     const target = syncTargetAt(pos, playing, at, 120);
     const ready = video.readyState >= 2 || video.ended;
     if (wantsPlaying() !== playing) {
@@ -566,7 +569,11 @@
     // External subtitles are rendered by our own overlay (not native <track>).
     try {
       const list = embeddedSubtitleTracks();
-      const target = (!state.externalSub && !state.subtitlesOff) ? pickPreferredEmbeddedTrack(list) : -1;
+      const extracted = state.extractedSubs && Array.isArray(state.extractedSubs.tracks)
+        ? state.extractedSubs.tracks.filter(t => t && t.isText) : [];
+      const useExtracted = extracted.length > 0 && !state.externalSub && !state.subtitlesOff;
+      const target = (!state.externalSub && !state.subtitlesOff && !useExtracted)
+        ? pickPreferredEmbeddedTrack(list) : -1;
       for (const item of list) {
         item.track.mode = (item.index === target) ? 'showing' : 'disabled';
       }
@@ -678,9 +685,10 @@
     if (/\.m3u8(\?|$)/i.test(url)) {
       const ok = await loadHlsIfNeeded(url);
       if (ok) {
-        hls = new window.Hls({ enableWebVTT: true, renderTextTracksNatively: true });
-        hls.on(window.Hls.Events.SUBTITLE_TRACKS_UPDATED, () => applyActiveSubtitle());
-        hls.on(window.Hls.Events.MANIFEST_PARSED, () => { applyActiveSubtitle(); if (src._autoPlay) playVideo(); });
+        hls = new window.Hls({ enableWebVTT: true, enableCEA708Captions: true, renderTextTracksNatively: true, subtitleDisplay: true });
+        hls.on(window.Hls.Events.SUBTITLE_TRACKS_UPDATED, () => { applyActiveSubtitle(); });
+        hls.on(window.Hls.Events.SUBTITLE_TRACK_SWITCH, () => { applyActiveSubtitle(); });
+        hls.on(window.Hls.Events.MANIFEST_PARSED, () => { applyActiveSubtitle(); setTimeout(() => applyActiveSubtitle(), 250); if (src._autoPlay) playVideo(); });
         hls.on(window.Hls.Events.ERROR, (_ev, data) => {
           if (data && data.fatal && data.type === window.Hls.ErrorTypes.NETWORK_ERROR && !state.triedProxy && /^https?:\/\//i.test(url) && location.protocol.startsWith('http')) {
             state.triedProxy = true;
@@ -1499,7 +1507,7 @@
         else if (QUICK_TEXTS.includes(text)) showReaction(text, true, peer.name);
         break;
       }
-      case 'sync': applyRemoteSync(Number(msg.pos) || 0, !!msg.playing, !!msg.seek, Number(msg.at) || 0); break;
+      case 'sync': if (isMaster() || from === masterId()) applyRemoteSync(Number(msg.pos) || 0, !!msg.playing, !!msg.seek, Number(msg.at) || 0); break;
       case 'tick': if (!isMaster()) applyTick(Number(msg.pos) || 0, !!msg.playing, Number(msg.at) || 0); break;
       case 'source': if (msg.source) Promise.resolve(applySource(msg.source)).then(() => { renderMusicPanel(); }); break;
       case 'state': {
@@ -2000,36 +2008,6 @@
         const cue = window.WMSubtitles.findCue(cues, t);
         if (cue) merged = cue.text;
       }
-    }
-    if (!merged) {
-      const texts = [];
-      try {
-        const tracks = video.textTracks;
-        if (tracks && !state.externalSub) {
-          const targetSec = Math.max(0, (Number(video.currentTime) || 0) + (Number(state.subOffset) || 0) / 1000);
-          for (let i = 0; i < tracks.length; i++) {
-            const t = tracks[i];
-            if (t.kind !== 'subtitles' && t.kind !== 'captions') continue;
-            if (t.mode !== 'showing' && t.mode !== 'hidden') continue;
-            if (t.cues && t.cues.length) {
-              for (let j = 0; j < t.cues.length; j++) {
-                const c = t.cues[j];
-                if (c.startTime <= targetSec && c.endTime >= targetSec) {
-                  const txt = String(c.text || '').replace(/<[^>]+>/g, '').trim();
-                  if (txt) texts.push(txt);
-                }
-              }
-            } else if (t.activeCues) {
-              for (let j = 0; j < t.activeCues.length; j++) {
-                const c = t.activeCues[j];
-                const txt = String(c.text || '').replace(/<[^>]+>/g, '').trim();
-                if (txt) texts.push(txt);
-              }
-            }
-          }
-        }
-      } catch (_) {}
-      merged = Array.from(new Set(texts)).join('\n').trim();
     }
     if (merged) { el.textContent = merged; el.classList.remove('hidden'); }
     else { el.classList.add('hidden'); el.textContent = ''; }
@@ -2654,6 +2632,8 @@
     const offMs = Math.round(Number(state.subOffset) || 0);
     if ($('sub-offset')) $('sub-offset').value = String(Math.max(-60000, Math.min(60000, offMs)));
     if ($('sub-offset-val')) $('sub-offset-val').textContent = formatOffsetLabel(offMs);
+    if ($('sub-delay-val')) $('sub-delay-val').textContent = formatOffsetLabel(offMs);
+    if ($('sub-delay-slider')) $('sub-delay-slider').value = String(Math.max(-60000, Math.min(60000, offMs)));
     if ($('sub-offset-input') && !skipInputSync && document.activeElement !== $('sub-offset-input')) {
       const s = (offMs / 1000).toFixed(offMs % 1000 === 0 ? 0 : 2).replace(/0+$/, '').replace(/\.$/, '');
       $('sub-offset-input').value = s || '0';
@@ -2923,6 +2903,16 @@
   if ($('music-next')) $('music-next').addEventListener('click', () => skipMusic(1));
   if ($('music-play')) $('music-play').addEventListener('click', toggleMusicPlay);
   if ($('music-repeat')) $('music-repeat').addEventListener('click', cycleMusicRepeat);
+  if ($('btn-sub-delay')) $('btn-sub-delay').addEventListener('click', () => {
+    applySubSettings(false);
+    showModal('dialog-sub-delay', true);
+  });
+  document.querySelectorAll('[data-sub-delay]').forEach((btn) => {
+    btn.addEventListener('click', () => setSubOffsetMs((Number(state.subOffset) || 0) + (Number(btn.getAttribute('data-sub-delay')) || 0)));
+  });
+  if ($('sub-delay-slider')) $('sub-delay-slider').addEventListener('input', (e) => setSubOffsetMs(Number(e.target.value) || 0));
+  if ($('sub-delay-off')) $('sub-delay-off').addEventListener('click', () => setSubOffsetMs(0));
+  if ($('sub-delay-close')) $('sub-delay-close').addEventListener('click', () => showModal('dialog-sub-delay', false));
   $('subs-close').addEventListener('click', () => showModal('dialog-subs', false));
   $('subs-file').addEventListener('change', async (e) => {
     const f = e.target.files && e.target.files[0];

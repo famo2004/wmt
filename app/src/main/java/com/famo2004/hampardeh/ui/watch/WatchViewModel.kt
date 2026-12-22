@@ -335,7 +335,7 @@ class WatchViewModel(private val app: Application, val config: WatchConfig) {
                 if (resumeTargetMs > 0L) {
                     runCatching { player.seekTo(resumeTargetMs) }
                     lastLocalActionAt = SystemClock.elapsedRealtime()
-                    if (isMasterNow() && peers.isNotEmpty()) broadcastSync(resumeTargetMs, wantsToPlay(), true)
+                    if (isMasterNow() && peers.isNotEmpty() && wantsToPlay()) broadcastSync(resumeTargetMs, true, true)
                 }
             }
             if (playbackState == Player.STATE_ENDED && !isMusicRoom()) saveVideoProgress(completed = true)
@@ -763,7 +763,11 @@ class WatchViewModel(private val app: Application, val config: WatchConfig) {
                 if (key in WMT_REACTION_KEYS) addReaction(key, "", mine = false, senderName = p.name)
                 else if (txt in WMT_QUICK_TEXT_SET) addReaction("", txt, mine = false, senderName = p.name)
             }
-            "sync" -> applyRemoteSync(json.optLong("pos", 0L), json.optBoolean("playing", false), json.optBoolean("seek", false))
+            "sync" -> {
+                if (isMasterNow() || from == masterId()) {
+                    applyRemoteSync(json.optLong("pos", 0L), json.optBoolean("playing", false), json.optBoolean("seek", false))
+                }
+            }
             "tick" -> if (!isMasterNow()) applyTick(json.optLong("pos", 0L), json.optBoolean("playing", false), json.optLong("at", 0L))
             "source" -> {
                 val src = json.optJSONObject("source")
@@ -1946,7 +1950,9 @@ class WatchViewModel(private val app: Application, val config: WatchConfig) {
     }
 
     private fun applyRemoteSync(pos: Long, playing: Boolean, seek: Boolean) {
-        if (!hasLoaded || sleepHold) return
+        if (!hasLoaded) return
+        if (!playing && sleepHold) return
+        if (playing) sleepHold = false
         setSpeed(1f)
         val safePos = pos.coerceAtLeast(0L)
         val diff = kotlin.math.abs(player.currentPosition - safePos)
@@ -1961,14 +1967,12 @@ class WatchViewModel(private val app: Application, val config: WatchConfig) {
     private fun applyTick(pos: Long, playing: Boolean, at: Long = 0L) {
         if (!hasLoaded || sleepHold) return
         val now = SystemClock.elapsedRealtime()
-        if (now - lastLocalActionAt < 900) return
+        if (now - lastLocalActionAt < 1600) return
         val safePos = pos.coerceAtLeast(0L)
         val lan = isLan()
-        val target = if (at > 0L && hasClockSync) {
-            SyncPolicy.tickTargetAt(safePos, playing, at, System.currentTimeMillis(), clockOffsetMs, 0L)
-        } else {
-            SyncPolicy.tickTarget(safePos, playing, if (lan) 25L else 120L)
-        }
+        // Use simple latency compensation rather than wall-clock timestamps: phone/PC clock skew
+        // previously produced wrong tick targets and repeated seeks/pauses when Android joined Web.
+        val target = SyncPolicy.tickTarget(safePos, playing, if (lan) 25L else 120L)
         val state = player.playbackState
         val ready = state == Player.STATE_READY || state == Player.STATE_ENDED
         val decision = SyncPolicy.decideSync(playing, target, player.currentPosition, ready, player.playWhenReady, now - lastRemoteSeekAt, lan)

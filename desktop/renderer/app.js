@@ -302,7 +302,7 @@
     if (ms > 0) {
       seekVideo(ms);
       state.lastLocalAction = Date.now();
-      broadcastSync(ms, wantsPlaying(), true);
+      if (wantsPlaying()) broadcastSync(ms, true, true);
     }
   }
   function applyRoomPlayback(pos, playing) {
@@ -324,7 +324,9 @@
     return safe + (fallbackDelay || 0);
   }
   function applyRemoteSync(pos, playing, seek, at) {
-    if (!state.loaded || state.sleepHold) return;
+    if (!state.loaded) return;
+    if (!playing && state.sleepHold) return;
+    if (playing) state.sleepHold = false;
     try { video.playbackRate = 1; } catch (_) {}
     const target = syncTargetAt(pos, playing, at, 120);
     const diff = Math.abs(currentPosMs() - target);
@@ -337,7 +339,7 @@
   function applyTick(pos, playing, at) {
     if (!state.loaded || state.sleepHold) return;
     const now = Date.now();
-    if (now - state.lastLocalAction < 900) return;
+    if (now - state.lastLocalAction < 1600) return;
     const target = syncTargetAt(pos, playing, at, 120);
     const ready = video.readyState >= 2 || video.ended;
     if (wantsPlaying() !== playing) {
@@ -1401,7 +1403,7 @@
         else if (QUICK_TEXTS.includes(text)) showReaction(text, true, peer.name);
         break;
       }
-      case 'sync': applyRemoteSync(Number(msg.pos) || 0, !!msg.playing, !!msg.seek, Number(msg.at) || 0); break;
+      case 'sync': if (isMaster() || from === masterId()) applyRemoteSync(Number(msg.pos) || 0, !!msg.playing, !!msg.seek, Number(msg.at) || 0); break;
       case 'tick': if (!isMaster()) applyTick(Number(msg.pos) || 0, !!msg.playing, Number(msg.at) || 0); break;
       case 'source': if (msg.source) { applySource(msg.source); renderMusicPanel(); } break;
       case 'state': {
@@ -2650,6 +2652,16 @@
   if ($('music-next')) $('music-next').addEventListener('click', () => skipMusic(1));
   if ($('music-play')) $('music-play').addEventListener('click', toggleMusicPlay);
   if ($('music-repeat')) $('music-repeat').addEventListener('click', cycleMusicRepeat);
+  if ($('btn-sub-delay')) $('btn-sub-delay').addEventListener('click', () => {
+    applySubSettings(false);
+    showModal('dialog-sub-delay', true);
+  });
+  document.querySelectorAll('[data-sub-delay]').forEach((btn) => {
+    btn.addEventListener('click', () => setSubOffsetMs((Number(state.subOffset) || 0) + (Number(btn.getAttribute('data-sub-delay')) || 0)));
+  });
+  if ($('sub-delay-slider')) $('sub-delay-slider').addEventListener('input', (e) => setSubOffsetMs(Number(e.target.value) || 0));
+  if ($('sub-delay-off')) $('sub-delay-off').addEventListener('click', () => setSubOffsetMs(0));
+  if ($('sub-delay-close')) $('sub-delay-close').addEventListener('click', () => showModal('dialog-sub-delay', false));
   $('subs-close').addEventListener('click', () => showModal('dialog-subs', false));
   $('subs-add-btn').addEventListener('click', async () => {
     const res = await wmt.pickSubtitle();
@@ -2825,6 +2837,8 @@
     const offMs = Math.round(Number(state.subOffset) || 0);
     if ($('sub-offset')) $('sub-offset').value = String(Math.max(-60000, Math.min(60000, offMs)));
     if ($('sub-offset-val')) $('sub-offset-val').textContent = formatOffsetLabel(offMs);
+    if ($('sub-delay-val')) $('sub-delay-val').textContent = formatOffsetLabel(offMs);
+    if ($('sub-delay-slider')) $('sub-delay-slider').value = String(Math.max(-60000, Math.min(60000, offMs)));
     if ($('sub-offset-input') && !skipInputSync && document.activeElement !== $('sub-offset-input')) {
       const s = (offMs / 1000).toFixed(offMs % 1000 === 0 ? 0 : 2).replace(/0+$/, '').replace(/\.$/, '');
       $('sub-offset-input').value = s || '0';

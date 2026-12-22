@@ -92,6 +92,7 @@ import androidx.compose.material.icons.rounded.SkipPrevious
 import androidx.compose.material.icons.rounded.Sort
 import androidx.compose.material.icons.rounded.Speed
 import androidx.compose.material.icons.rounded.Subtitles
+import androidx.compose.material.icons.rounded.SyncAlt
 import androidx.compose.material.icons.rounded.Timer
 import androidx.compose.material.icons.rounded.Tv
 import androidx.compose.material.icons.rounded.Upload
@@ -179,6 +180,7 @@ import com.famo2004.hampardeh.ui.components.GlassDropdownMenu
 import com.famo2004.hampardeh.ui.components.GlassIconButton
 import com.famo2004.hampardeh.ui.components.GradientButton
 import com.famo2004.hampardeh.ui.components.KeepScreenOnWhile
+import com.famo2004.hampardeh.ui.components.SubtitleDelayDialog
 import com.famo2004.hampardeh.ui.components.TransferDialog
 import com.famo2004.hampardeh.ui.components.TransferTarget
 import com.famo2004.hampardeh.ui.components.wmtFieldColors
@@ -1756,6 +1758,7 @@ private fun LocalVideoPlayer(
     var subLine by remember { mutableFloatStateOf(prefs.getFloat("sub_line", 1.35f).coerceIn(0.9f, 2.5f)) }
     var subOffsetMs by remember { mutableIntStateOf(prefs.getInt("sub_offset_ms", 0).coerceIn(-300_000, 300_000)) }
     var showSubtitleDialog by remember { mutableStateOf(false) }
+    var showDelayDialog by remember { mutableStateOf(false) }
 
     // Smart View / TV Casting state (Wireless Display Presentation + TV Browser HTTP server).
     var tvDisplay by remember { mutableStateOf<Display?>(findPresentationDisplay(context)) }
@@ -2329,6 +2332,14 @@ private fun LocalVideoPlayer(
                         )
                     }
                 }
+                IconButton(onClick = { showDelayDialog = true }, modifier = Modifier.size(38.dp)) {
+                    Icon(
+                        Icons.Rounded.SyncAlt,
+                        contentDescription = stringResource(R.string.subtitle_delay),
+                        tint = if (subOffsetMs != 0) themeColor else Color.White,
+                        modifier = Modifier.size(21.dp)
+                    )
+                }
                 IconButton(onClick = { showSubtitleDialog = true }, modifier = Modifier.size(40.dp)) {
                     Icon(Icons.Rounded.Subtitles, contentDescription = stringResource(R.string.subtitle_title), tint = Color.White)
                 }
@@ -2543,6 +2554,19 @@ private fun LocalVideoPlayer(
                 evalCueAt(player.currentPosition.coerceAtLeast(0L))
             },
             onDismiss = { showSubtitleDialog = false }
+        )
+    }
+
+    if (showDelayDialog) {
+        SubtitleDelayDialog(
+            offsetMs = subOffsetMs,
+            onSetOffsetMs = { ms ->
+                val clamped = ms.coerceIn(-60_000, 60_000)
+                subOffsetMs = clamped
+                prefs.edit().putInt("sub_offset_ms", clamped).apply()
+                evalCueAt(player.currentPosition.coerceAtLeast(0L))
+            },
+            onDismiss = { showDelayDialog = false }
         )
     }
 
