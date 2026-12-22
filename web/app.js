@@ -187,6 +187,7 @@
   }
   function toast(text) {
     const el = $('toast');
+    if (window.WMTi18n) text = window.WMTi18n.translate(text);
     el.textContent = text;
     el.classList.remove('hidden');
     clearTimeout(toast._t);
@@ -2721,7 +2722,8 @@
   });
   $('btn-close-room').addEventListener('click', () => {
     if (!state.isHost) return;
-    if (!confirm('اتاق برای همه بسته شود؟')) return;
+    const closeMsg = window.WMTi18n ? window.WMTi18n.t('اتاق برای همه بسته شود؟') : 'اتاق برای همه بسته شود؟';
+    if (!confirm(closeMsg)) return;
     markClosedCode(state.roomCode);
     try { send({ t: 'room_closed' }, true); } catch (_) {}
     toast('اتاق برای همه بسته شد.');

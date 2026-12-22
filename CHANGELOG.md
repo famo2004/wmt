@@ -1,5 +1,8 @@
 # Changelog
 
+## [Unreleased] - 2026-12-22 (Web English language)
+- Added a Persian/English language selector in the Web header; all static and dynamic Web UI text, dialogs, room controls, subtitles panel, music room, toasts and confirmations switch between Persian (RTL) and English (LTR), with the choice saved in local storage and the i18n module cached for offline PWA use.
+
 ## [Unreleased] - 2026-12-22 (Remove broken delay and screen share, stabilize playback sync)
 - Removed subtitle delay completely from Android, Web and Desktop (icons, dialogs, offset controls, persisted offset ignored and old pref cleared) after device crashes and broken subtitle rendering in Android rooms.
 - Removed screen share completely from Android, Web and Desktop (menu/button entry points, remote-share viewer, capture plumbing, manifest service/permission) after it failed to work.

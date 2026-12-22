@@ -10,7 +10,7 @@
 <link rel="manifest" href="manifest.webmanifest">
 <link rel="icon" href="assets/icon-192.png">
 <link rel="apple-touch-icon" href="assets/icon-192.png">
-<link rel="stylesheet" href="style.css?v=29">
+<link rel="stylesheet" href="style.css?v=30">
 </head>
 <body>
 <div id="toast" class="toast hidden"></div>
@@ -22,7 +22,13 @@
         <span class="logo-badge"><img src="assets/logo-mark.png" alt="WMT" class="logo-img"></span>
         <div><h1 class="brand-wordmark">WMT</h1></div>
       </div>
-      <select id="theme-select" class="theme-select" aria-label="انتخاب تم"></select>
+      <div class="header-controls">
+        <select id="lang-select" class="theme-select lang-select" aria-label="Language" data-no-i18n>
+          <option value="fa">فارسی</option>
+          <option value="en">English</option>
+        </select>
+        <select id="theme-select" class="theme-select" aria-label="انتخاب تم"></select>
+      </div>
     </header>
     <nav class="main-tabs">
       <button id="main-tab-watch" class="main-tab active">تماشا</button>
@@ -443,6 +449,7 @@
 <script src="embedded-subs.js?v=7"></script>
 <script src="core.js?v=1"></script>
 <script src="room.js?v=10"></script>
-<script src="app.js?v=31"></script>
+<script src="i18n.js?v=1"></script>
+<script src="app.js?v=32"></script>
 </body>
 </html>

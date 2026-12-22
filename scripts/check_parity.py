@@ -172,6 +172,12 @@ must('proxy/worker.mjs', r'FALLBACK_PROXIES', 'worker proxy fallback chain')
 must('web/app.js', r'Simple latency compensation is immune to device clock skew', 'web sync ignores clock skew')
 
 
+must('web/index.html', r'id="lang-select"', 'web English language switch')
+must('web/index.html', r'i18n\.js', 'web i18n script included')
+must('web/sw.js', r'i18n\.js', 'web i18n cached for offline')
+must('web/i18n.js', r"applyLanguage", 'web language application logic')
+must('web/i18n.js', r"'تماشا': 'Watch'", 'web English dictionary loaded')
+
 # Latest room/transfer/subtitle/PiP and gallery-layout guards.
 for rel in ['app/src/main/java/com/famo2004/hampardeh/ui/video/VideoPlayerScreen.kt','app/src/main/java/com/famo2004/hampardeh/ui/watch/WatchScreen.kt']:
     must_not(rel, r'SubtitleDelay|showDelayDialog|SubtitleDelayControl\(', 'subtitle delay UI removed')

@@ -1553,3 +1553,21 @@ html, body { max-width: 100%; overscroll-behavior: none; }
   #screen-room.music-room-active .music-pill-icon { width: 31px; height: 31px; }
   #screen-room.music-room-active .music-pill-play { width: 38px !important; height: 38px !important; }
 }
+
+/* Web language selector + English/LTR layout tweaks */
+.home-header { gap: 8px; }
+.header-controls { display: flex; align-items: center; gap: 8px; flex-shrink: 0; }
+.lang-select { min-width: 82px; }
+html[dir="ltr"] .panel,
+html[dir="ltr"] .music-sheet,
+html[dir="ltr"] .modal-box,
+html[dir="ltr"] .subtitle-overlay,
+html[dir="ltr"] .composer,
+html[dir="ltr"] .live-feed,
+html[dir="ltr"] .empty-room { direction: ltr; }
+html[dir="ltr"] .msg-name, html[dir="ltr"] .msg-time { direction: ltr; }
+html[dir="ltr"] .field-label, html[dir="ltr"] .card-head, html[dir="ltr"] .modal-box h3 { text-align: left; }
+@media (max-width: 480px) {
+  .header-controls { gap: 4px; }
+  .lang-select { min-width: 68px; font-size: 11px; padding: 0 6px; }
+}
