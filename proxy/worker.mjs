@@ -142,6 +142,7 @@ export default {
         if (up) { try { up.body?.cancel?.(); } catch (_) {} }
         const alt = await fetchViaFallback(target, request.method, range);
         if (alt) up = alt;
+        else return new Response('Upstream unavailable', { status: 502, headers: corsHeaders({ 'Content-Type': 'text/plain; charset=utf-8' }) });
       }
       if (!up) return new Response('Upstream unavailable', { status: 502, headers: corsHeaders({ 'Content-Type': 'text/plain; charset=utf-8' }) });
       const ct = String(up.headers.get('content-type') || '');
