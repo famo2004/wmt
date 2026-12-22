@@ -10,7 +10,7 @@
 <link rel="manifest" href="manifest.webmanifest">
 <link rel="icon" href="assets/icon-192.png">
 <link rel="apple-touch-icon" href="assets/icon-192.png">
-<link rel="stylesheet" href="style.css?v=30">
+<link rel="stylesheet" href="style.css?v=31">
 </head>
 <body>
 <div id="toast" class="toast hidden"></div>
@@ -151,7 +151,8 @@
   </div>
   <div id="status-row" class="status-row" role="status" aria-live="polite"></div>
       <div class="stage" id="stage">
-        <video id="video" playsinline></video>
+        <video id="video" playsinline webkit-playsinline preload="auto"></video>
+        <button id="tap-play" type="button" class="tap-play hidden">برای پخش ضربه بزن</button>
         <div id="subtitle-overlay" class="subtitle-overlay hidden"></div>
         <div id="reaction-layer" class="reaction-layer"></div>
         <div id="live-feed" class="live-feed"></div>
@@ -446,10 +447,10 @@
 
 <input id="music-copy-input" type="file" accept="audio/*" class="hidden">
 <script src="subtitles.js?v=2"></script>
-<script src="embedded-subs.js?v=7"></script>
+<script src="embedded-subs.js?v=8"></script>
 <script src="core.js?v=1"></script>
 <script src="room.js?v=10"></script>
-<script src="i18n.js?v=1"></script>
-<script src="app.js?v=32"></script>
+<script src="i18n.js?v=2"></script>
+<script src="app.js?v=33"></script>
 </body>
 </html>

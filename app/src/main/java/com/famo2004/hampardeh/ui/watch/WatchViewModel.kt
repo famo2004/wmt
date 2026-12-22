@@ -897,6 +897,8 @@ class WatchViewModel(private val app: Application, val config: WatchConfig) {
 
     private fun onSomeoneStartedTalking() {
         if (!hasLoaded || isMusicRoom()) return
+        // Ignore stale typing presences that arrive right after the local user pressed play.
+        if (SystemClock.elapsedRealtime() - lastLocalActionAt < 1500L) return
         if (player.playWhenReady && player.playbackState != Player.STATE_ENDED) {
             player.pause()
             updateSnapshot()
@@ -1981,6 +1983,8 @@ class WatchViewModel(private val app: Application, val config: WatchConfig) {
 
     private fun applyRemoteSync(pos: Long, playing: Boolean, seek: Boolean) {
         if (!hasLoaded) return
+        val nowMs = SystemClock.elapsedRealtime()
+        if (!playing && nowMs - lastLocalActionAt < 1500L) return
         if (!playing && sleepHold) return
         if (playing) sleepHold = false
         setSpeed(1f)

@@ -205,7 +205,18 @@
   function currentPosMs() { return state.loaded ? Math.round((video.currentTime || 0) * 1000) : 0; }
   function durationMs() { return state.loaded && isFinite(video.duration) ? Math.round(video.duration * 1000) : 0; }
   function wantsPlaying() { return state.loaded && !video.paused && !video.ended; }
-  function playVideo() { const p = video.play(); if (p && p.catch) p.catch(() => {}); }
+  function showTapPlay() {
+    const el = $('tap-play');
+    if (el && state.loaded) el.classList.remove('hidden');
+  }
+  function hideTapPlay() {
+    const el = $('tap-play');
+    if (el) el.classList.add('hidden');
+  }
+  function playVideo() {
+    const p = video.play();
+    if (p && p.catch) p.catch(() => { if (state.loaded) showTapPlay(); });
+  }
   function pauseVideo() { video.pause(); }
   let wakeLock = null;
   function syncWakeLock(active) {
@@ -338,10 +349,15 @@
   }
   function applyRemoteSync(pos, playing, seek, at) {
     if (!state.loaded) return;
+    if (!playing && Date.now() - state.lastLocalAction < 1500) return;
     if (!playing && state.sleepHold) return;
     if (playing) state.sleepHold = false;
     try { video.playbackRate = 1; } catch (_) {}
     const target = syncTargetAt(pos, playing, at, 120);
+    if (video.readyState < 1) {
+      state.pendingRoomPlay = { pos: target, playing: !!playing };
+      return;
+    }
     const diff = Math.abs(currentPosMs() - target);
     if (seek || diff > 1800) {
       seekVideo(target);
@@ -380,6 +396,8 @@
     }
   }
   video.addEventListener('play', () => { updateControls(); resetControlsTimer(); });
+  video.addEventListener('playing', () => { hideTapPlay(); });
+  video.addEventListener('pause', () => { hideTapPlay(); });
   video.addEventListener('pause', () => { updateControls(); saveVideoProgressNow(false); });
   video.addEventListener('timeupdate', updateTimes);
   video.addEventListener('durationchange', updateTimes);
@@ -497,7 +515,7 @@
     const opts = {
       signal: ctrl ? ctrl.signal : undefined,
       fullScan,
-      fullDownloadLimit: fullScan ? 700 * 1024 * 1024 : 64 * 1024 * 1024,
+      fullDownloadLimit: fullScan ? 700 * 1024 * 1024 : 2 * 1024 * 1024,
       onTracks: (info) => {
         if (state.extractAbort !== ctrl) return;
         state.extractedSubs = {
@@ -627,9 +645,16 @@
       video.textTracks.addEventListener('change', () => updateSubtitleOverlay());
     }
   } catch (_) {}
+  function supportsNativeHls() {
+    try {
+      return !!(video.canPlayType('application/vnd.apple.mpegurl') || video.canPlayType('application/x-mpegURL'));
+    } catch (_) { return false; }
+  }
   function loadHlsIfNeeded(url) {
     return new Promise((resolve) => {
       if (!/\.m3u8(\?|$)/i.test(url)) return resolve(false);
+      // iPhone/Safari: use native HLS instead of MSE-based hls.js.
+      if (supportsNativeHls()) return resolve(false);
       if (window.Hls && window.Hls.isSupported()) return resolve(true);
       const s = document.createElement('script');
       s.src = 'https://cdn.jsdelivr.net/npm/hls.js@1.5.17/dist/hls.min.js';
@@ -702,6 +727,7 @@
     state.subtitlesOff = false;
     state.triedProxy = false;
     state.proxyStep = 0;
+    hideTapPlay();
     stopEmbeddedSubExtraction();
     destroyHls();
     pauseVideo();
@@ -1316,6 +1342,8 @@
   }
   function peerTalkStarted() {
     if (isMusicRoom()) return;
+    // Ignore stale typing presences that arrive right after the user pressed play.
+    if (Date.now() - state.lastLocalAction < 1500) return;
     if (state.loaded && !video.paused) { pauseVideo(); updateControls(); }
   }
   function pauseForTalk() {
@@ -2905,6 +2933,16 @@
     state.subBold = !!e.target.checked;
     localStorage.setItem('wmt_sub_bold', state.subBold ? '1' : '0');
     applySubSettings();
+  });
+  if ($('tap-play')) $('tap-play').addEventListener('click', (e) => {
+    e.stopPropagation();
+    const p = video.play();
+    if (p && p.then) p.then(() => {
+      hideTapPlay();
+      state.lastLocalAction = Date.now();
+      broadcastSync(currentPosMs(), true, false);
+      updateControls();
+    }).catch(() => {});
   });
   $('btn-play').addEventListener('click', togglePlay);
   $('btn-back10').addEventListener('click', () => skipBy(-10000));

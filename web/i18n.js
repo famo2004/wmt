@@ -293,7 +293,8 @@
     'نسخه‌ی جدید WMT در دسترس است': 'New WMT version is available',
     'در حال نوشتن است...': 'is typing...',
     'خطا در اتصال': 'Connection error',
-    'کپی لینک اتاق': 'Copy room link'
+    'کپی لینک اتاق': 'Copy room link',
+    'برای پخش ضربه بزن': 'Tap to play'
   });
 
   // Normalized dictionary (trim keys/values so text nodes with surrounding spaces match).

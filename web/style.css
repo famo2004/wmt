@@ -1571,3 +1571,7 @@ html[dir="ltr"] .field-label, html[dir="ltr"] .card-head, html[dir="ltr"] .modal
   .header-controls { gap: 4px; }
   .lang-select { min-width: 68px; font-size: 11px; padding: 0 6px; }
 }
+
+.tap-play { position: absolute; left: 50%; top: 50%; transform: translate(-50%, -50%); z-index: 16; min-width: 150px; min-height: 46px; padding: 8px 18px; border-radius: 999px; border: 1.2px solid var(--primary); background: rgba(0,0,0,.55); color: #fff; font: inherit; font-size: 14px; font-weight: 700; cursor: pointer; backdrop-filter: blur(12px); -webkit-backdrop-filter: blur(12px); }
+.tap-play:active { transform: translate(-50%, -50%) scale(.96); }
+html[dir="ltr"] .tap-play { direction: ltr; }

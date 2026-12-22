@@ -127,7 +127,7 @@
     };
   }
 
-  const AUTO_FULL_LIMIT = 64 * 1024 * 1024;
+  const AUTO_FULL_LIMIT = 2 * 1024 * 1024;
   const MANUAL_FULL_LIMIT = 700 * 1024 * 1024;
 
   function fullLimitFor(opts) {
