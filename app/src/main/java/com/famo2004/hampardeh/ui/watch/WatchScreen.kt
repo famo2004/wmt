@@ -8,7 +8,6 @@ import android.content.Intent
 import android.content.pm.ActivityInfo
 import android.graphics.SurfaceTexture
 import android.media.AudioManager
-import android.media.projection.MediaProjectionManager
 import android.app.PendingIntent
 import android.app.PictureInPictureParams
 import android.app.RemoteAction
@@ -122,11 +121,8 @@ import androidx.compose.material.icons.rounded.PictureInPictureAlt
 import androidx.compose.material.icons.rounded.PlayArrow
 import androidx.compose.material.icons.rounded.Refresh
 import androidx.compose.material.icons.rounded.Replay10
-import androidx.compose.material.icons.rounded.ScreenShare
 import androidx.compose.material.icons.rounded.Share
-import androidx.compose.material.icons.rounded.StopScreenShare
 import androidx.compose.material.icons.rounded.Subtitles
-import androidx.compose.material.icons.rounded.SyncAlt
 import androidx.compose.material.icons.rounded.Timer
 import androidx.compose.material.icons.rounded.Upload
 import androidx.compose.material.icons.rounded.VolumeUp
@@ -215,13 +211,11 @@ import com.famo2004.hampardeh.R
 import com.famo2004.hampardeh.data.LibraryFilm
 import com.famo2004.hampardeh.ui.TestTags
 import com.famo2004.hampardeh.net.RoomCodes
-import com.famo2004.hampardeh.screenshare.ScreenShareService
 import com.famo2004.hampardeh.ui.components.GlassAlertDialog
 import com.famo2004.hampardeh.ui.components.GlassDropdownDivider
 import com.famo2004.hampardeh.ui.components.GlassDropdownMenu
 import com.famo2004.hampardeh.ui.components.GradientButton
 import com.famo2004.hampardeh.ui.components.KeepScreenOnWhile
-import com.famo2004.hampardeh.ui.components.SubtitleDelayDialog
 import com.famo2004.hampardeh.ui.components.IconBadge
 import com.famo2004.hampardeh.ui.components.wmtFieldColors
 import com.famo2004.hampardeh.ui.theme.brandGradient
@@ -367,7 +361,6 @@ fun WatchScreen(vm: WatchViewModel, onMinimize: () -> Unit = {}, onLeave: () -> 
     var showUrlDialog by remember { mutableStateOf(false) }
     var showTimeDialog by remember { mutableStateOf(false) }
     var showSubtitleDialog by remember { mutableStateOf(false) }
-    var showDelayDialog by remember { mutableStateOf(false) }
     var showSourceDialog by remember { mutableStateOf(false) }
     val scope = rememberCoroutineScope()
     var pendingPickForLibrary by remember { mutableStateOf(false) }
@@ -475,26 +468,6 @@ fun WatchScreen(vm: WatchViewModel, onMinimize: () -> Unit = {}, onLeave: () -> 
         }
     }
 
-    val projectionLauncher = rememberLauncherForActivityResult(ActivityResultContracts.StartActivityForResult()) { result ->
-        val data = result.data
-        if (result.resultCode == Activity.RESULT_OK && data != null) {
-            runCatching { ScreenShareService.start(context, result.resultCode, data) }
-                .onFailure { Toast.makeText(context, R.string.share_screen_error, Toast.LENGTH_LONG).show() }
-        }
-    }
-
-    val startScreenShare: () -> Unit = {
-        if (ui.screenShare != null) {
-            toast(context.getString(R.string.share_screen_busy))
-        } else if (!ui.iAmSharingScreen) {
-            val mpm = context.getSystemService(MediaProjectionManager::class.java)
-            if (mpm != null) {
-                runCatching { projectionLauncher.launch(mpm.createScreenCaptureIntent()) }
-                    .onFailure { toast(context.getString(R.string.share_screen_error)) }
-            }
-        }
-    }
-    val stopScreenShare: () -> Unit = { ScreenShareService.stop(context) }
     val pickSource: () -> Unit = { showSourceDialog = true }
     val copyCode: () -> Unit = {
         clipboard.setText(AnnotatedString(RoomCodes.pretty(vm.config.roomCode)))
@@ -574,14 +547,11 @@ fun WatchScreen(vm: WatchViewModel, onMinimize: () -> Unit = {}, onLeave: () -> 
             onLeave()
         }
     }
-    LaunchedEffect(ui.isPlaying, controlsVisible, composerOpen, ui.screenShare != null) {
-        if (ui.hasSource && controlsVisible && !composerOpen && ui.screenShare == null) {
+    LaunchedEffect(ui.isPlaying, controlsVisible, composerOpen) {
+        if (ui.hasSource && controlsVisible && !composerOpen) {
             delay(4000)
             controlsVisible = false
         }
-    }
-    LaunchedEffect(ui.screenShare != null) {
-        if (ui.screenShare != null) controlsVisible = true
     }
     LaunchedEffect(hud) {
         if (hud != null) {
@@ -857,21 +827,6 @@ fun WatchScreen(vm: WatchViewModel, onMinimize: () -> Unit = {}, onLeave: () -> 
             }
         }
 
-        // 3b-2. Subtitle delay corner button (video rooms only, top-left corner under top bar).
-        if (!inPip && !isMusic && ui.hasSource && activeShare == null && !splitPortraitChat) {
-            com.famo2004.hampardeh.ui.components.GlassIconButton(
-                icon = Icons.Rounded.SyncAlt,
-                contentDescription = stringResource(R.string.subtitle_delay),
-                onClick = { showDelayDialog = true },
-                size = 36.dp,
-                corner = 12.dp,
-                modifier = Modifier
-                    .align(Alignment.TopStart)
-                    .statusBarsPadding()
-                    .padding(start = 10.dp, top = 54.dp)
-            )
-        }
-
         // 3c. Live feed at the top centre (opposite the subtitles): sender + message/emoji, very transparent bg.
         if (!inPip && activeShare == null && feed.isNotEmpty()) {
             LiveFeedLane(
@@ -908,8 +863,6 @@ fun WatchScreen(vm: WatchViewModel, onMinimize: () -> Unit = {}, onLeave: () -> 
                 onOpenSubtitles = { showSubtitleDialog = true },
                 onOpenLyrics = { lyricsPicker.launch(arrayOf("*/*")) },
                 onClearLyrics = { vm.clearLyrics() },
-                onShareScreen = startScreenShare,
-                onStopShare = stopScreenShare,
                 onRetryConnection = vm::retryConnection,
                 onMinimize = { if (isMusic) { if (!enterPipNow()) onMinimize() } else onMinimize() },
                 onCloseRoom = vm::closeRoomForAll,
@@ -1160,15 +1113,7 @@ fun WatchScreen(vm: WatchViewModel, onMinimize: () -> Unit = {}, onLeave: () -> 
             onSetBg = vm::setSubtitleBg,
             onSetOpacity = vm::setSubtitleOpacity,
             onSetTextColor = vm::setSubtitleTextColor,
-            onSetBold = vm::setSubtitleBold,
-            onSetOffsetMs = vm::setSubtitleOffsetMs
-        )
-    }
-    if (showDelayDialog) {
-        SubtitleDelayDialog(
-            offsetMs = ui.subtitleOffsetMs,
-            onSetOffsetMs = vm::setSubtitleOffsetMs,
-            onDismiss = { showDelayDialog = false }
+            onSetBold = vm::setSubtitleBold
         )
     }
     if (showUrlDialog) {
@@ -2533,8 +2478,6 @@ private fun TopOverlay(
     onOpenSubtitles: () -> Unit,
     onOpenLyrics: () -> Unit,
     onClearLyrics: () -> Unit,
-    onShareScreen: () -> Unit,
-    onStopShare: () -> Unit,
     onRetryConnection: () -> Unit,
     onMinimize: () -> Unit,
     onCloseRoom: () -> Unit,
@@ -2709,16 +2652,6 @@ private fun TopOverlay(
                             )
                         }
                     }
-                    DropdownMenuItem(
-                        text = { Text(stringResource(if (ui.iAmSharingScreen) R.string.share_screen_stop else R.string.share_screen)) },
-                        leadingIcon = { Icon(if (ui.iAmSharingScreen) Icons.Rounded.StopScreenShare else Icons.Rounded.ScreenShare, contentDescription = null) },
-                        enabled = ui.iAmSharingScreen || ui.screenShare == null,
-                        onClick = {
-                            onMoreExpandedChange(false)
-                            if (ui.iAmSharingScreen) onStopShare() else onShareScreen()
-                        }
-                    )
-                    GlassDropdownDivider()
                     DropdownMenuItem(
                         text = { Text(stringResource(R.string.watch_people_label)) },
                         leadingIcon = { Icon(Icons.Rounded.People, contentDescription = null) },
@@ -3495,8 +3428,7 @@ private fun SubtitleDialog(
     onSetBg: (Int) -> Unit,
     onSetOpacity: (Float) -> Unit,
     onSetTextColor: (Int) -> Unit,
-    onSetBold: (Boolean) -> Unit,
-    onSetOffsetMs: (Int) -> Unit
+    onSetBold: (Boolean) -> Unit
 ) {
     GlassAlertDialog(
         onDismissRequest = onDismiss,

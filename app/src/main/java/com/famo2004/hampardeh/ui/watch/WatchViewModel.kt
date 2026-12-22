@@ -199,7 +199,6 @@ data class WatchUiState(
     val subtitleTextArgb: Int = 0xFFFFFFFF.toInt(),
     val subtitleBold: Boolean = false,
     val subtitleLineSpacing: Float = 1.35f,
-    val subtitleOffsetMs: Int = 0,
     val cueText: String = "",
     val jpegShare: Bitmap? = null,
     val jpegSenderName: String? = null,
@@ -246,7 +245,6 @@ class WatchViewModel(private val app: Application, val config: WatchConfig) {
             subtitleTextArgb = prefs.getInt("sub_text", 0xFFFFFFFF.toInt()),
             subtitleBold = prefs.getBoolean("sub_bold", false),
             subtitleLineSpacing = prefs.getFloat("sub_line", 1.35f).coerceIn(0.9f, 2.5f),
-            subtitleOffsetMs = prefs.getInt("sub_offset_ms", 0).coerceIn(-300_000, 300_000)
         )
     )
     val ui: StateFlow<WatchUiState> = _ui.asStateFlow()
@@ -284,7 +282,6 @@ class WatchViewModel(private val app: Application, val config: WatchConfig) {
     @Volatile private var hasClockSync = false
     private var sleepTimerJob: kotlinx.coroutines.Job? = null
     @Volatile private var sleepHold = false
-    @Volatile private var lastSharedCueText = ""
 
     // Source selection
     private var currentKind: String? = null // "url" or "lan"
@@ -394,20 +391,13 @@ class WatchViewModel(private val app: Application, val config: WatchConfig) {
                     bufferedEmbeddedCues.add(SubtitleCue(pos, pos + 4500L, text))
                 }
             }
-            val off = _ui.value.subtitleOffsetMs
-            if (off == 0) {
-                if (text != _ui.value.cueText) {
-                    _ui.update { it.copy(cueText = text) }
-                    shareCueIfChanged(text)
-                }
-            } else {
-                runCatching { refreshCueText(pos) }
-            }
+            if (text != _ui.value.cueText) _ui.update { it.copy(cueText = text) }
         }
     }
 
     init {
         android.util.Log.i("WMT", "VM init start mode=${config.mode}")
+        runCatching { prefs.edit().remove("sub_offset_ms").apply() }
         player.addListener(playerListener)
         runCatching { player.setAudioAttributes(AudioAttributes.DEFAULT, true) }
         player.setHandleAudioBecomingNoisy(true)
@@ -425,7 +415,6 @@ class WatchViewModel(private val app: Application, val config: WatchConfig) {
         if (config.mode == WatchMode.LAN_HOST) {
             videoServer = LanVideoServer(app)
         }
-        setupScreenShare()
         refreshLibrary()
         if (config.bothLocal && config.mediaKind == MediaKind.VIDEO && !config.localCopyUri.isNullOrBlank()) {
             val videoUri = config.localCopyUri
@@ -492,7 +481,6 @@ class WatchViewModel(private val app: Application, val config: WatchConfig) {
         if (closed) return
         if (!json.has("from")) json.put("from", clientId)
         if (!json.has("name")) json.put("name", myName)
-        if (!json.has("role")) json.put("role", if (isHost) "host" else "guest")
         val l = link ?: return
         if (Looper.myLooper() == Looper.getMainLooper()) {
             l.send(json)
@@ -672,16 +660,6 @@ class WatchViewModel(private val app: Application, val config: WatchConfig) {
             peers[from] = peer
             ChatNotifier.notifyMember(app, peer.name, true)
             if (isHost) sendStateTo(from)
-            val screenCfg = lastScreenConfigB64
-            if (ScreenShareHub.sharing.value && screenCfg != null) {
-                send(
-                    JSONObject().put("t", "screen_cfg")
-                        .put("width", lastScreenWidth)
-                        .put("height", lastScreenHeight)
-                        .put("data", screenCfg)
-                )
-                ScreenShareHub.syncRequest?.invoke()
-            }
             updateParticipantsUi()
         } else {
             peer.lastSeen = now
@@ -768,11 +746,7 @@ class WatchViewModel(private val app: Application, val config: WatchConfig) {
                 if (key in WMT_REACTION_KEYS) addReaction(key, "", mine = false, senderName = p.name)
                 else if (txt in WMT_QUICK_TEXT_SET) addReaction("", txt, mine = false, senderName = p.name)
             }
-            "sync" -> {
-                if (isMasterNow() || from == masterId()) {
-                    applyRemoteSync(json.optLong("pos", 0L), json.optBoolean("playing", false), json.optBoolean("seek", false))
-                }
-            }
+            "sync" -> applyRemoteSync(json.optLong("pos", 0L), json.optBoolean("playing", false), json.optBoolean("seek", false))
             "tick" -> if (!isMasterNow()) applyTick(json.optLong("pos", 0L), json.optBoolean("playing", false), json.optLong("at", 0L))
             "source" -> {
                 val src = json.optJSONObject("source")
@@ -828,58 +802,15 @@ class WatchViewModel(private val app: Application, val config: WatchConfig) {
                     updateSnapshot()
                 }
             }
-            "screen_cfg" -> {
-                val active = _ui.value.screenShare
-                if (active == null || active.senderId == from) {
-                    val data = decodeB64(json.optString("data"))
-                    val w = json.optInt("width", 0)
-                    val h = json.optInt("height", 0)
-                    if (data != null && w > 0 && h > 0) {
-                        screenSenderId = from
-                        incomingScreen?.onConfig(data, w, h)
-                        _ui.update { it.copy(screenShare = ScreenShareUi(from, p.name, w, h)) }
-                        send(JSONObject().put("t", "screen_key").put("to", from))
-                    }
-                }
-            }
-            "screen_frame" -> {
-                if (screenSenderId == from) {
-                    decodeB64(json.optString("data"))?.let {
-                        incomingScreen?.onFrame(it, json.optBoolean("key", false))
-                    }
-                }
-            }
-            "screen_stop" -> if (screenSenderId == from) stopIncomingScreen()
-            "jpeg_cfg" -> {
-                _ui.update { it.copy(jpegShare = null, jpegSenderName = p.name, screenShare = ScreenShareUi(from, p.name, 16, 9)) }
-                send(JSONObject().put("t", "screen_key").put("to", from))
-            }
-            "jpeg_frame" -> {
-                val data = decodeB64(json.optString("data"))
-                if (data != null) {
-                    val bmp = runCatching { BitmapFactory.decodeByteArray(data, 0, data.size) }.getOrNull()
-                    if (bmp != null) _ui.update { it.copy(jpegShare = bmp, jpegSenderName = p.name) }
-                }
-            }
-            "jpeg_stop" -> if (_ui.value.screenShare?.senderId == from || uiSenderJpeg(from)) {
-                _ui.update { it.copy(jpegShare = null, jpegSenderName = null, screenShare = null) }
-            }
-            "screen_key" -> if (to == clientId && ScreenShareHub.sharing.value) {
-                ScreenShareHub.syncRequest?.invoke()
-            }
             "full" -> if (to == clientId) _ui.update { it.copy(roomFull = true) }
             "bye" -> removePeer(from)
         }
         if (dirty) updateParticipantsUi()
     }
 
-    private fun uiSenderJpeg(id: String): Boolean = _ui.value.screenShare?.senderId == id && _ui.value.jpegShare != null
-
     private fun removePeer(id: String) {
         val removed = peers.remove(id) ?: return
         ChatNotifier.notifyMember(app, removed.name, false)
-        if (screenSenderId == id) stopIncomingScreen()
-        if (_ui.value.screenShare?.senderId == id) _ui.update { it.copy(jpegShare = null, jpegSenderName = null, screenShare = null) }
         updateParticipantsUi()
     }
 
@@ -1032,7 +963,6 @@ class WatchViewModel(private val app: Application, val config: WatchConfig) {
             resumeApplied = true
         }
         bufferedEmbeddedCues.clear()
-        lastSharedCueText = ""
         currentPlayUri = uri
         autoSelectedSubKey = null
         player.setMediaItem(buildMediaItem(uri))
@@ -1087,7 +1017,6 @@ class WatchViewModel(private val app: Application, val config: WatchConfig) {
             .setTrackTypeDisabled(C.TRACK_TYPE_TEXT, true)
             .build()
         _ui.update { it.copy(subtitlesOff = true, cueText = "") }
-        shareCueIfChanged("")
     }
 
     fun selectSubtitleTrack(groupIndex: Int) {
@@ -1927,10 +1856,6 @@ class WatchViewModel(private val app: Application, val config: WatchConfig) {
             player.play()
             lastLocalActionAt = now
             broadcastSync(pos, true)
-            scope.launch {
-                delay(500)
-                if (!closed && player.playWhenReady) broadcastSync(player.currentPosition.coerceAtLeast(0L), true, false)
-            }
         }
         updateSnapshot()
     }
@@ -1944,14 +1869,7 @@ class WatchViewModel(private val app: Application, val config: WatchConfig) {
         setSpeed(1f)
         player.seekTo(target)
         lastLocalActionAt = SystemClock.elapsedRealtime()
-        val playingNow = wantsToPlay()
-        broadcastSync(target, playingNow, true)
-        if (playingNow) {
-            scope.launch {
-                delay(500)
-                if (!closed && player.playWhenReady) broadcastSync(player.currentPosition.coerceAtLeast(0L), true, false)
-            }
-        }
+        broadcastSync(target, wantsToPlay(), true)
         updateSnapshot()
     }
 
@@ -1991,6 +1909,8 @@ class WatchViewModel(private val app: Application, val config: WatchConfig) {
         // Use simple latency compensation rather than wall-clock timestamps: phone/PC clock skew
         // previously produced wrong tick targets and repeated seeks/pauses when Android joined Web.
         val target = SyncPolicy.tickTarget(safePos, playing, if (lan) 25L else 120L)
+        // Ticks only smooth drift while play/pause state already matches; explicit sync changes state.
+        if (player.playWhenReady != playing) return
         val state = player.playbackState
         val ready = state == Player.STATE_READY || state == Player.STATE_ENDED
         val decision = SyncPolicy.decideSync(playing, target, player.currentPosition, ready, player.playWhenReady, now - lastRemoteSeekAt, lan)
@@ -1998,21 +1918,12 @@ class WatchViewModel(private val app: Application, val config: WatchConfig) {
             "seek" -> {
                 setSpeed(1f)
                 player.seekTo(decision.target)
-                if (playing) player.play() else player.pause()
                 lastRemoteSeekAt = now
                 updateSnapshot()
             }
             "rate" -> setSpeed(decision.rate)
             else -> if (!playing || !ready) setSpeed(1f)
         }
-    }
-
-    private fun shareCueIfChanged(text: String) {
-        if (isMusicRoom() || !hasLoaded || !transportReady || peers.isEmpty()) return
-        val clean = text.trim().take(2000)
-        if (clean == lastSharedCueText) return
-        lastSharedCueText = clean
-        runCatching { send(JSONObject().put("t", "sub_live").put("text", clean)) }
     }
 
     private fun refreshCueText(posMs: Long) {
@@ -2023,20 +1934,9 @@ class WatchViewModel(private val app: Application, val config: WatchConfig) {
             return
         }
         val cues = externalCues
-        val off = cur.subtitleOffsetMs.toLong()
-        val next = runCatching {
-            when {
-                cues.isNotEmpty() -> SubtitleParser.findTextAt(cues, posMs + off)
-                off != 0L && bufferedEmbeddedCues.isNotEmpty() -> SubtitleParser.findTextAt(bufferedEmbeddedCues, posMs + off)
-                else -> return
-            }
-        }.getOrNull() ?: ""
-        if (next.isNotEmpty() || (cues.isNotEmpty() || (off != 0L && bufferedEmbeddedCues.isNotEmpty()))) {
-            if (next != cur.cueText) {
-                runCatching { _ui.update { it.copy(cueText = next) } }
-                shareCueIfChanged(next)
-            }
-        }
+        if (cues.isEmpty()) return
+        val next = runCatching { SubtitleParser.findTextAt(cues, posMs) }.getOrNull() ?: ""
+        if (next != cur.cueText) runCatching { _ui.update { it.copy(cueText = next) } }
     }
 
     private fun updateSnapshot() {
@@ -2529,13 +2429,6 @@ class WatchViewModel(private val app: Application, val config: WatchConfig) {
         _ui.update { it.copy(subtitleLineSpacing = v) }
     }
 
-    fun setSubtitleOffsetMs(offsetMs: Int) {
-        val clamped = offsetMs.coerceIn(-300_000, 300_000)
-        prefs.edit().putInt("sub_offset_ms", clamped).apply()
-        _ui.update { it.copy(subtitleOffsetMs = clamped) }
-        runCatching { refreshCueText(player.currentPosition.coerceAtLeast(0L)) }
-    }
-
     fun close() {
         if (closed) return
         val l = link
@@ -2543,9 +2436,6 @@ class WatchViewModel(private val app: Application, val config: WatchConfig) {
             l?.send(JSONObject().put("t", "bye").put("from", clientId).put("name", myName))
         }
         closed = true
-        runCatching { incomingScreen?.release() }
-        incomingScreen = null
-        if (ScreenShareHub.sharing.value) runCatching { ScreenShareService.stop(app) }
         runCatching { link?.stop() }
         link = null
         runCatching { videoServer?.stop() }

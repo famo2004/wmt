@@ -130,7 +130,6 @@ must('app/src/main/java/com/famo2004/hampardeh/notify/ChatNotifier.kt', r'R\.lay
 must_not('app/src/main/java/com/famo2004/hampardeh/notify/ChatNotifier.kt', r'notif_glass_logo|wmt_logo', 'Android notification has no logo')
 must('app/src/main/java/com/famo2004/hampardeh/notify/ChatNotifier.kt', r'setBackgroundColor', 'Android notification faint bar')
 must('app/src/main/java/com/famo2004/hampardeh/ui/music/MusicPlaybackService.kt', r'prefs\.getInt\("theme_id_v2", 0\)', 'Android music notification theme v2 key')
-must('app/src/main/java/com/famo2004/hampardeh/screenshare/ScreenShareService.kt', r'ChatNotifier\.glassNotification', 'Android screen-share glass notification')
 must_not('app/src/main/java/com/famo2004/hampardeh/ui/music/MusicPlaybackService.kt', r'notif_big_logo|notif_small_icon|wmt_logo', 'Android music notification has no logo')
 must('app/src/main/java/com/famo2004/hampardeh/ui/music/MusicPlaybackService.kt', r'R\.id\.notif_big_bar', 'Android music notification faint bar')
 must('app/src/main/res/layout/notification_glass.xml', r'notif_glass_bg', 'Android glass notification background layer')
@@ -164,32 +163,26 @@ must('app/src/main/java/com/famo2004/hampardeh/ui/watch/WatchScreen.kt', r'val c
 for rel in ['web/style.css','desktop/renderer/style.css']:
     must(rel, r'Portrait video room: three quick words', 'portrait video rails one row')
 
-must('app/src/main/java/com/famo2004/hampardeh/ui/components/SubtitleDelayDialog.kt', r'fun SubtitleDelayDialog', 'Android safe subtitle delay dialog')
-must('app/src/main/java/com/famo2004/hampardeh/ui/video/VideoPlayerScreen.kt', r'showDelayDialog', 'Android local video subtitle delay icon')
-must('app/src/main/java/com/famo2004/hampardeh/ui/watch/WatchScreen.kt', r'showDelayDialog', 'Android room subtitle delay icon')
 must('app/src/main/java/com/famo2004/hampardeh/ui/watch/WatchScreen.kt', r'MusicPipCard', 'Android music PiP card')
 must('app/src/main/java/com/famo2004/hampardeh/ui/watch/WatchScreen.kt', r'symmetric around the central play button', 'Android music room centered controls')
-for rel in ['web/app.js','desktop/renderer/app.js']:
-    must(rel, r'btn-sub-delay', 'web/desktop subtitle delay corner button')
-    must(rel, r'dialog-sub-delay', 'web/desktop subtitle delay dialog')
-for rel in ['web/index.html','desktop/renderer/index.html']:
-    must(rel, r'id="btn-sub-delay"', 'subtitle delay corner button markup')
-    must(rel, r'id="dialog-sub-delay"', 'subtitle delay dialog markup')
 for rel in ['web/style.css','desktop/renderer/style.css']:
     must(rel, r'remove extra bottom mini-track box', 'music room bottom mini box removed')
     must(rel, r'video::cue \{ color: #fff', 'native captions visible')
 must('proxy/worker.mjs', r'FALLBACK_PROXIES', 'worker proxy fallback chain')
 must('web/app.js', r'Simple latency compensation is immune to device clock skew', 'web sync ignores clock skew')
 
-must('app/src/main/java/com/famo2004/hampardeh/ui/watch/WatchViewModel.kt', r'shareCueIfChanged', 'Android shares live cue text')
-must('web/app.js', r"case 'sub_live'", 'web shows shared live cue text')
-must('web/app.js', r"obj.role = state.isHost \? 'host' : 'guest'", 'web role in every message')
-must('app/src/main/java/com/famo2004/hampardeh/ui/watch/WatchViewModel.kt', r'json\.put\("role", if \(isHost\) "host" else "guest"\)', 'Android role in every message')
-must('app/src/main/java/com/famo2004/hampardeh/ui/components/SubtitleDelayDialog.kt', r'no Slider|TextButton', 'Android delay dialog button-only')
 
 # Latest room/transfer/subtitle/PiP and gallery-layout guards.
-must_not('app/src/main/java/com/famo2004/hampardeh/ui/video/VideoPlayerScreen.kt', r'SubtitleDelayControl\(', 'crash-prone delay control in local subtitle dialog')
-must_not('app/src/main/java/com/famo2004/hampardeh/ui/watch/WatchScreen.kt', r'SubtitleDelayControl\(', 'crash-prone delay control in room subtitle dialog')
+for rel in ['app/src/main/java/com/famo2004/hampardeh/ui/video/VideoPlayerScreen.kt','app/src/main/java/com/famo2004/hampardeh/ui/watch/WatchScreen.kt']:
+    must_not(rel, r'SubtitleDelay|showDelayDialog|SubtitleDelayControl\(', 'subtitle delay UI removed')
+for rel in ['web/index.html','desktop/renderer/index.html']:
+    must_not(rel, r'btn-sub-delay|dialog-sub-delay|sub-offset-input', 'web/desktop subtitle delay UI removed')
+for rel in ['web/app.js','desktop/renderer/app.js']:
+    must_not(rel, r'btn-sub-delay|dialog-sub-delay|setSubOffsetMs', 'web/desktop subtitle delay logic removed')
+for rel in ['web/index.html','desktop/renderer/index.html']:
+    must_not(rel, r'id="remote-share"|id="btn-share"', 'screen share UI removed from web/desktop')
+must_not('app/src/main/java/com/famo2004/hampardeh/ui/watch/ChatHall.kt', r'ScreenShareService|createScreenCaptureIntent', 'screen share removed from members sheet')
+must_not('app/src/main/AndroidManifest.xml', r'ScreenShareService|FOREGROUND_SERVICE_MEDIA_PROJECTION', 'screen share service removed from manifest')
 must('app/src/main/java/com/famo2004/hampardeh/ui/watch/WatchScreen.kt', r'onDeleteMusic', 'Android room music card delete button')
 must('app/src/main/java/com/famo2004/hampardeh/ui/watch/WatchScreen.kt', r'onToggleOrientationLock', 'Android music room rotation lock')
 must('app/src/main/java/com/famo2004/hampardeh/ui/watch/WatchScreen.kt', r'val enterPipNow', 'Android music room PiP')
@@ -221,9 +214,6 @@ must('app/src/main/java/com/famo2004/hampardeh/ui/watch/WatchViewModel.kt', r'pe
 must('app/src/main/java/com/famo2004/hampardeh/ui/watch/WatchViewModel.kt', r'"state_req" -> if \(isHost\) sendStateTo\(from\)', 'Android rejoin state request')
 
 # New Google AI Studio update surfaces: subtitle delay, Smart View cast, mini-player, dedicated /m topic.
-must('app/src/main/java/com/famo2004/hampardeh/ui/video/VideoPlayerScreen.kt', r'subOffsetMs', 'Android subtitle offset')
-must('web/app.js', r'subOffset', 'web subtitle offset')
-must('desktop/renderer/app.js', r'subOffset', 'desktop subtitle offset')
 must('app/src/main/java/com/famo2004/hampardeh/ui/video/SmartViewCast.kt', r'class WmtTvPresentation|SmartViewCast', 'Android Smart View cast')
 must('app/src/main/java/com/famo2004/hampardeh/ui/video/VideoPlayerScreen.kt', r'smart_view_title', 'Android Smart View dialog')
 must('web/index.html', r'web-mini-player', 'web mini-player')
@@ -237,7 +227,6 @@ if os.path.exists(os.path.join(ROOT, 'app/src/main/java/com/famo2004/hampardeh/u
     errors.append('TvMirror.kt should be removed')
 if os.path.exists(os.path.join(ROOT, 'app/src/main/java/com/famo2004/hampardeh/ui/watch/WaitingApprovalScreen.kt')):
     errors.append('WaitingApprovalScreen.kt should be removed')
-must('app/src/main/java/com/famo2004/hampardeh/screenshare/ScreenShareService.kt', r'class ScreenShareService', 'preserved ScreenShareService')
 
 # Web / Windows parity: resume, swipe tabs, music-room lyrics hidden, subtitle font, swipe cover.
 for rel, web_flag in [('web/app.js', 'web: true'), ('desktop/renderer/app.js', 'web: false')]:

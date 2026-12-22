@@ -72,8 +72,6 @@
     playUri: '',
     loaded: false,
     sleepHold: false,
-    remoteSubText: '',
-    remoteSubUntil: 0,
     loadedKey: '',
     messages: [],
     unread: 0,
@@ -107,7 +105,6 @@
     subOpacity: Number(localStorage.getItem('wmt_sub_opacity') || 0.8),
     subColor: localStorage.getItem('wmt_sub_color') || '#ffffff',
     subBold: localStorage.getItem('wmt_sub_bold') === '1',
-    subOffset: Number(localStorage.getItem('wmt_sub_offset') || 0),
     homeTab: 'watch',
     sharing: false,
     shareStream: null,
@@ -342,15 +339,9 @@
     if (!state.loaded || state.sleepHold) return;
     const now = Date.now();
     if (now - state.lastLocalAction < 1600) return;
+    if (wantsPlaying() !== !!playing) return;
     const target = syncTargetAt(pos, playing, at, 120);
     const ready = video.readyState >= 2 || video.ended;
-    if (wantsPlaying() !== playing) {
-      try { video.playbackRate = 1; } catch (_) {}
-      seekVideo(target);
-      if (playing) playVideo(); else pauseVideo();
-      state.lastRemoteSeek = now;
-      return;
-    }
     if (!playing || !ready) {
       try { video.playbackRate = 1; } catch (_) {}
       return;
@@ -1388,13 +1379,6 @@
       case 'music_nack': if (msg.to === state.clientId) toast(musicReasonText(msg.reason)); break;
       case 'music_ready': break;
       case 'music_list': applyLegacyMusicList(msg.tracks); break;
-      case 'sub_live': {
-        const text = String(msg.text || '').trim().slice(0, 2000);
-        state.remoteSubText = text;
-        state.remoteSubUntil = text ? (Date.now() + 6000) : 0;
-        updateSubtitleOverlay();
-        break;
-      }
       case 'chat': {
         const text = String(msg.text || '').trim().slice(0, 2000);
         if (text) {
@@ -1412,7 +1396,7 @@
         else if (QUICK_TEXTS.includes(text)) showReaction(text, true, peer.name);
         break;
       }
-      case 'sync': if (isMaster() || from === masterId()) applyRemoteSync(Number(msg.pos) || 0, !!msg.playing, !!msg.seek, Number(msg.at) || 0); break;
+      case 'sync': applyRemoteSync(Number(msg.pos) || 0, !!msg.playing, !!msg.seek, Number(msg.at) || 0); break;
       case 'tick': if (!isMaster()) applyTick(Number(msg.pos) || 0, !!msg.playing, Number(msg.at) || 0); break;
       case 'source': if (msg.source) { applySource(msg.source); renderMusicPanel(); } break;
       case 'state': {
@@ -1432,9 +1416,6 @@
         break;
       }
       case 'full': if (to === state.clientId) showModal('room-full', true); break;
-      case 'jpeg_cfg': showRemoteShare(from); break;
-      case 'jpeg_frame': showRemoteShare(from, String(msg.data || '')); break;
-      case 'jpeg_stop': hideRemoteShare(from); break;
       case 'bye': removePeer(from); break;
       default: break;
     }
@@ -1635,7 +1616,6 @@
         ? 'هر دو فیلم را دارید: هر دستگاه نسخه‌ی محلی خودش را پخش می‌کند و فقط کنترل و چت از اینترنت رد می‌شود.'
         : 'کد اتاق را برای بقیه بفرست تا وارد شوند.');
     $('btn-close-room').classList.toggle('hidden', !isHost);
-    stopShare();
     hideRemoteShare();
     rememberRoom(code, isHost, state.bothLocal, !!music);
     updateRoomHeader();
@@ -1732,7 +1712,6 @@
     wmt.room.disconnect();
     state.roomCode = '';
     state.transportReady = false;
-    stopShare();
     hideRemoteShare();
     state.peers.clear();
     state.conn = 'disconnected';
@@ -1778,16 +1757,7 @@
     try { video.playbackRate = 1; } catch (_) {}
     state.lastLocalAction = Date.now();
     broadcastSync(pos, playing, seek);
-    clearTimeout(localSync._r1);
-    clearTimeout(localSync._r2);
-    if (playing) {
-      localSync._r1 = setTimeout(() => {
-        if (state.loaded && !video.paused) broadcastSync(currentPosMs(), true, false);
-      }, 500);
-      localSync._r2 = setTimeout(() => {
-        if (state.loaded && !video.paused) broadcastSync(currentPosMs(), true, false);
-      }, 1200);
-    }
+
   }
   function togglePlay() {
     if (!state.loaded) return;
@@ -1896,7 +1866,7 @@
     if (state.subtitlesOff) { el.classList.add('hidden'); el.textContent = ''; return; }
     let merged = '';
     if (state.externalSub && Array.isArray(state.externalSub.cues) && window.WMSubtitles) {
-      const t = (Number(video.currentTime) || 0) * 1000 + (Number(state.subOffset) || 0);
+      const t = (Number(video.currentTime) || 0) * 1000;
       const cue = window.WMSubtitles.findCue(state.externalSub.cues, t);
       if (cue) merged = cue.text;
     }
@@ -1905,7 +1875,7 @@
       try {
         const tracks = video.textTracks;
         if (tracks && !state.externalSub) {
-          const targetSec = Math.max(0, (Number(video.currentTime) || 0) + (Number(state.subOffset) || 0) / 1000);
+          const targetSec = Math.max(0, (Number(video.currentTime) || 0) / 1000);
           for (let i = 0; i < tracks.length; i++) {
             const t = tracks[i];
             if (t.kind !== 'subtitles' && t.kind !== 'captions') continue;
@@ -1929,9 +1899,6 @@
         }
       } catch (_) {}
       merged = Array.from(new Set(texts)).join('\n').trim();
-    }
-    if (!merged && !state.externalSub && state.remoteSubText && Date.now() < (state.remoteSubUntil || 0)) {
-      merged = state.remoteSubText;
     }
     if (merged) { el.textContent = merged; el.classList.remove('hidden'); }
     else { el.classList.add('hidden'); el.textContent = ''; }
@@ -2400,81 +2367,8 @@
   $('btn-leave').addEventListener('click', leaveRoom);
   if ($('btn-copy-link')) $('btn-copy-link').addEventListener('click', copyRoomLink);
   if ($('btn-share-link')) $('btn-share-link').addEventListener('click', shareRoomLink);
-  if ($('btn-share')) $('btn-share').addEventListener('click', () => { if (state.sharing) stopShare(); else startShare(); });
-    // Screen sharing (JPEG frames over the room protocol; works between Web and Windows, viewable on Android)
-  function updateShareButton() {
-    const b = $('btn-share');
-    if (b) { b.textContent = state.sharing ? '⏹️' : '🖥️'; b.classList.toggle('on', !!state.sharing); }
-  }
-  async function startShare() {
-    try {
-      if (!navigator.mediaDevices || !navigator.mediaDevices.getDisplayMedia) { toast('اشتراک صفحه در این دستگاه پشتیبانی نمی‌شود'); return; }
-      const stream = await navigator.mediaDevices.getDisplayMedia({ video: true, audio: false });
-      state.shareStream = stream;
-      state.sharing = true;
-      const v = document.createElement('video');
-      v.muted = true;
-      v.srcObject = stream;
-      await v.play().catch(() => {});
-      state.shareVideo = v;
-      const canvas = document.createElement('canvas');
-      const ctx = canvas.getContext('2d');
-      send({ t: 'jpeg_cfg' });
-      state.shareTimer = setInterval(() => {
-        if (!state.sharing) return;
-        const vw = v.videoWidth, vh = v.videoHeight;
-        if (!vw || !vh) return;
-        const W = 480, H = Math.max(1, Math.round(vh * W / vw));
-        if (canvas.width !== W) canvas.width = W;
-        if (canvas.height !== H) canvas.height = H;
-        try { ctx.drawImage(v, 0, 0, W, H); } catch (_) { return; }
-        const data = canvas.toDataURL('image/jpeg', 0.55).split(',')[1];
-        if (data) send({ t: 'jpeg_frame', data });
-      }, 600);
-      const track = stream.getVideoTracks()[0];
-      if (track) track.addEventListener('ended', stopShare);
-      updateShareButton();
   window.addEventListener('resize', () => { layoutReactionRail(); });
   video.addEventListener('loadedmetadata', layoutReactionRail);
-      toast('اشتراک صفحه شروع شد');
-    } catch (e) {
-      toast('اشتراک صفحه شروع نشد');
-      stopShare();
-    }
-  }
-  function stopShare() {
-    const was = state.sharing || state.shareStream;
-    state.sharing = false;
-    if (state.shareTimer) { clearInterval(state.shareTimer); state.shareTimer = null; }
-    try { if (state.shareStream) state.shareStream.getTracks().forEach(t => t.stop()); } catch (_) {}
-    state.shareStream = null;
-    state.shareVideo = null;
-    if (was) { try { send({ t: 'jpeg_stop' }); } catch (_) {} }
-    updateShareButton();
-  }
-  function showRemoteShare(from, b64) {
-    state.remoteShareFrom = from;
-    const el = $('remote-share');
-    if (!el) return;
-    el.classList.remove('hidden');
-    if (b64) {
-      const img = $('remote-share-img');
-      if (img) img.src = 'data:image/jpeg;base64,' + b64;
-    }
-    const peer = state.peers.get(from);
-    const label = $('remote-share-label');
-    if (label) label.textContent = (peer && peer.name ? peer.name : 'کاربر') + ' در حال اشتراک صفحه است';
-  }
-  function hideRemoteShare(from) {
-    if (from && state.remoteShareFrom && state.remoteShareFrom !== from) return;
-    state.remoteShareFrom = '';
-    const el = $('remote-share');
-    if (el) el.classList.add('hidden');
-    const img = $('remote-share-img');
-    if (img) img.removeAttribute('src');
-  }
-
-  updateShareButton();
   $('btn-close-room').addEventListener('click', () => {
     if (!state.isHost) return;
     if (!confirm('اتاق برای همه بسته شود؟')) return;
@@ -2674,16 +2568,6 @@
   if ($('music-next')) $('music-next').addEventListener('click', () => skipMusic(1));
   if ($('music-play')) $('music-play').addEventListener('click', toggleMusicPlay);
   if ($('music-repeat')) $('music-repeat').addEventListener('click', cycleMusicRepeat);
-  if ($('btn-sub-delay')) $('btn-sub-delay').addEventListener('click', () => {
-    applySubSettings(false);
-    showModal('dialog-sub-delay', true);
-  });
-  document.querySelectorAll('[data-sub-delay]').forEach((btn) => {
-    btn.addEventListener('click', () => setSubOffsetMs((Number(state.subOffset) || 0) + (Number(btn.getAttribute('data-sub-delay')) || 0)));
-  });
-  if ($('sub-delay-slider')) $('sub-delay-slider').addEventListener('input', (e) => setSubOffsetMs(Number(e.target.value) || 0));
-  if ($('sub-delay-off')) $('sub-delay-off').addEventListener('click', () => setSubOffsetMs(0));
-  if ($('sub-delay-close')) $('sub-delay-close').addEventListener('click', () => showModal('dialog-sub-delay', false));
   $('subs-close').addEventListener('click', () => showModal('dialog-subs', false));
   $('subs-add-btn').addEventListener('click', async () => {
     const res = await wmt.pickSubtitle();
@@ -2820,30 +2704,6 @@
     const alpha = Math.max(0, Math.min(1, baseA * state.subOpacity));
     return 'rgba(' + m[1] + ',' + m[2] + ',' + m[3] + ',' + alpha.toFixed(3) + ')';
   }
-  function formatOffsetLabel(ms) {
-    const n = Math.round(Number(ms) || 0);
-    if (!n) return '0 ثانیه';
-    const sec = (n / 1000).toFixed(Math.abs(n) % 1000 === 0 ? 0 : 1).replace(/\.0$/, '');
-    return (n > 0 ? '+' : '') + sec + ' ثانیه' + (n > 0 ? ' (جلوتر)' : ' (عقب‌تر)');
-  }
-  function parseOffsetSecToMs(raw) {
-    const digits = String(raw || '').trim()
-      .replace(/[۰-۹]/g, ch => String(ch.charCodeAt(0) - 0x06F0))
-      .replace(/[٠-٩]/g, ch => String(ch.charCodeAt(0) - 0x0660))
-      .replace(/[−–—]/g, '-')
-      .replace(/[,٫،/]/g, '.');
-    if (!digits || digits === '-' || digits === '+') return null;
-    const sec = Number(digits);
-    if (!Number.isFinite(sec)) return null;
-    return Math.max(-300000, Math.min(300000, Math.round(sec * 1000)));
-  }
-  function setSubOffsetMs(ms, skipInputSync) {
-    const clamped = Math.max(-300000, Math.min(300000, Math.round(Number(ms) || 0)));
-    state.subOffset = clamped;
-    localStorage.setItem('wmt_sub_offset', String(clamped));
-    applySubSettings(skipInputSync);
-    updateSubtitleOverlay();
-  }
   function applySubSettings(skipInputSync) {
     document.documentElement.style.setProperty('--cue-size', state.subSize + 'px');
     document.documentElement.style.setProperty('--cue-bg', cueBackground());
@@ -2856,15 +2716,6 @@
     if ($('sub-opacity-val')) $('sub-opacity-val').textContent = String(Math.round(state.subOpacity * 100));
     if ($('sub-color')) $('sub-color').value = state.subColor;
     if ($('sub-bold')) $('sub-bold').checked = !!state.subBold;
-    const offMs = Math.round(Number(state.subOffset) || 0);
-    if ($('sub-offset')) $('sub-offset').value = String(Math.max(-60000, Math.min(60000, offMs)));
-    if ($('sub-offset-val')) $('sub-offset-val').textContent = formatOffsetLabel(offMs);
-    if ($('sub-delay-val')) $('sub-delay-val').textContent = formatOffsetLabel(offMs);
-    if ($('sub-delay-slider')) $('sub-delay-slider').value = String(Math.max(-60000, Math.min(60000, offMs)));
-    if ($('sub-offset-input') && !skipInputSync && document.activeElement !== $('sub-offset-input')) {
-      const s = (offMs / 1000).toFixed(offMs % 1000 === 0 ? 0 : 2).replace(/0+$/, '').replace(/\.$/, '');
-      $('sub-offset-input').value = s || '0';
-    }
   }
   if ($('sub-size')) $('sub-size').addEventListener('input', (e) => {
     state.subSize = Number(e.target.value) || 20;
@@ -2890,26 +2741,6 @@
     state.subBold = !!e.target.checked;
     localStorage.setItem('wmt_sub_bold', state.subBold ? '1' : '0');
     applySubSettings();
-  });
-  if ($('sub-offset')) {
-    $('sub-offset').addEventListener('input', (e) => setSubOffsetMs(Number(e.target.value) || 0, false));
-  }
-  if ($('sub-offset-input')) {
-    $('sub-offset-input').addEventListener('input', (e) => {
-      const ms = parseOffsetSecToMs(e.target.value);
-      if (ms != null) setSubOffsetMs(ms, true);
-    });
-    $('sub-offset-input').addEventListener('change', (e) => {
-      const ms = parseOffsetSecToMs(e.target.value);
-      setSubOffsetMs(ms != null ? ms : 0, false);
-    });
-  }
-  document.querySelectorAll('#dialog-subs .sub-nudge-btn').forEach((btn) => {
-    btn.addEventListener('click', () => {
-      const d = Number(btn.dataset.subDelta || 0);
-      if (d === 0) setSubOffsetMs(0, false);
-      else setSubOffsetMs((Number(state.subOffset) || 0) + d, false);
-    });
   });
   applySubSettings();
   renderRecent();

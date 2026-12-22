@@ -1,7 +1,5 @@
 package com.famo2004.hampardeh.ui.watch
 
-import androidx.activity.compose.rememberLauncherForActivityResult
-import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
 import androidx.compose.foundation.combinedClickable
@@ -18,8 +16,6 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.People
-import androidx.compose.material.icons.rounded.ScreenShare
-import androidx.compose.material.icons.rounded.StopScreenShare
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
@@ -38,7 +34,6 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.famo2004.hampardeh.R
-import com.famo2004.hampardeh.screenshare.ScreenShareService
 import com.famo2004.hampardeh.ui.components.GradientButton
 import com.famo2004.hampardeh.ui.components.IconBadge
 
@@ -88,13 +83,6 @@ internal fun HallMessageRow(msg: ChatMessage, onCopy: (String) -> Unit) {
 
 @Composable
 internal fun MembersSheetContent(ui: WatchUiState, vm: WatchViewModel, onClose: () -> Unit) {
-    val context = LocalContext.current
-    val projection = rememberLauncherForActivityResult(ActivityResultContracts.StartActivityForResult()) { res ->
-        val data = res.data
-        if (res.resultCode == android.app.Activity.RESULT_OK && data != null) {
-            runCatching { ScreenShareService.start(context, res.resultCode, data) }
-        }
-    }
     Column(
         modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 4.dp),
         verticalArrangement = Arrangement.spacedBy(10.dp)
@@ -104,21 +92,6 @@ internal fun MembersSheetContent(ui: WatchUiState, vm: WatchViewModel, onClose: 
             style = MaterialTheme.typography.titleMedium,
             fontWeight = FontWeight.Bold,
             color = Color.White
-        )
-        GradientButton(
-            text = stringResource(if (ui.iAmSharingScreen) R.string.share_screen_stop else R.string.share_screen),
-            onClick = {
-                if (ui.iAmSharingScreen) {
-                    ScreenShareService.stop(context)
-                } else if (ui.screenShare == null) {
-                    val mpm = context.getSystemService(android.media.projection.MediaProjectionManager::class.java)
-                    if (mpm != null) runCatching { projection.launch(mpm.createScreenCaptureIntent()) }
-                }
-            },
-            icon = if (ui.iAmSharingScreen) Icons.Rounded.StopScreenShare else Icons.Rounded.ScreenShare,
-            enabled = ui.screenShare == null || ui.iAmSharingScreen,
-            modifier = Modifier.fillMaxWidth(),
-            height = 44.dp
         )
         ui.participants.forEach { p ->
             Row(

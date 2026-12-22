@@ -37,13 +37,7 @@ function createWindow() {
   win.setMenuBarVisibility(false);
   try {
     win.webContents.session.setPermissionRequestHandler((_wc, permission, callback) => {
-      callback(permission === 'media' || permission === 'notifications' || permission === 'audioCapture');
-    });
-    win.webContents.session.setDisplayMediaRequestHandler((_request, callback) => {
-      desktopCapturer.getSources({ types: ['screen', 'window'] }).then((sources) => {
-        if (sources && sources.length) callback({ video: sources[0] });
-        else callback({});
-      }).catch(() => callback({}));
+      callback(permission === 'notifications');
     });
   } catch (_) {}
   win.on('minimize', (e) => {

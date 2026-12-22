@@ -228,7 +228,6 @@ fun GlassIconButton(
     }
 }
 
-@OptIn(ExperimentalLayoutApi::class)
 @Composable
 fun SubtitleDelayControl(
     offsetMs: Int,
