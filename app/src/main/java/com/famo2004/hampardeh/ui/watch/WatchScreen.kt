@@ -312,7 +312,7 @@ fun WatchScreen(vm: WatchViewModel, onMinimize: () -> Unit = {}, onLeave: () -> 
         if (mainAct != null) {
             mainAct.onPipChanged = { inPip = it }
             mainAct.onPipTogglePlay = { vm.togglePlay() }
-            mainAct.onPipSkip = { delta -> if (isMusic) vm.skipMusic(if (delta < 0) -1 else 1) else vm.skipBy(delta) }
+            mainAct.onPipSkip = { delta -> if (vm.config.mediaKind == MediaKind.MUSIC) vm.skipMusic(if (delta < 0) -1 else 1) else vm.skipBy(delta) }
             mainAct.onUserLeave = {
                 runCatching {
                     val params = buildPipParams(context, playingForPip.value)
