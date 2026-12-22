@@ -173,11 +173,34 @@
     }
   }
 
+  async function fetchWithTimeout(url, init, timeoutMs, outerSignal) {
+    if (typeof AbortController !== 'function' || !timeoutMs) {
+      return await fetch(url, Object.assign({}, init || {}, outerSignal ? { signal: outerSignal } : {}));
+    }
+    const ctrl = new AbortController();
+    let timer = null;
+    const onOuterAbort = () => { try { ctrl.abort(); } catch (_) {} };
+    if (outerSignal) {
+      if (outerSignal.aborted) {
+        onOuterAbort();
+      } else {
+        try { outerSignal.addEventListener('abort', onOuterAbort, { once: true }); } catch (_) {}
+      }
+    }
+    timer = setTimeout(() => { try { ctrl.abort(); } catch (_) {} }, timeoutMs);
+    try {
+      return await fetch(url, Object.assign({}, init || {}, { signal: ctrl.signal }));
+    } finally {
+      if (timer) clearTimeout(timer);
+      if (outerSignal) { try { outerSignal.removeEventListener('abort', onOuterAbort); } catch (_) {} }
+    }
+  }
+
   async function downloadFullBlob(url, opts) {
     const limit = fullLimitFor(opts);
     if (limit <= 0) return null;
     try {
-      const r = await fetch(url, { method: 'GET', signal: opts && opts.signal });
+      const r = await fetchWithTimeout(url, { method: 'GET' }, 35000, opts && opts.signal);
       if (!r.ok) return null;
       const blob = await responseBlobLimited(r, limit, opts && opts.signal);
       return blob;
@@ -190,8 +213,9 @@
     let size = 0;
     let rangeOk = false;
     let fullBlob = null;
+    const outerSignal = opts && opts.signal;
     try {
-      const r = await fetch(url, { method: 'GET', headers: { Range: 'bytes=0-1', Accept: '*/*' }, signal: opts && opts.signal });
+      const r = await fetchWithTimeout(url, { method: 'GET', headers: { Range: 'bytes=0-1', Accept: '*/*' } }, 9000, outerSignal);
       if (r.status === 206) {
         rangeOk = true;
         const cr = r.headers.get('content-range') || '';
@@ -206,7 +230,7 @@
           try { await r.body?.cancel?.(); } catch (_) {}
           return null;
         }
-        fullBlob = await responseBlobLimited(r, limit, opts && opts.signal);
+        fullBlob = await responseBlobLimited(r, limit, outerSignal);
         if (!fullBlob) return null;
       } else {
         try { await r.body?.cancel?.(); } catch (_) {}
@@ -221,7 +245,7 @@
         async read(start, length) {
           if (start >= size || length <= 0) return new Uint8Array(0);
           const end = Math.min(size - 1, start + length - 1);
-          const r = await fetch(url, { headers: { Range: 'bytes=' + start + '-' + end }, signal: opts && opts.signal });
+          const r = await fetchWithTimeout(url, { headers: { Range: 'bytes=' + start + '-' + end } }, 15000, outerSignal);
           if (!r.ok) throw new Error('HTTP ' + r.status);
           return new Uint8Array(await r.arrayBuffer());
         }

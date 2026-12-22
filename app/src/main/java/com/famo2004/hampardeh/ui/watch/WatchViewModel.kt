@@ -22,9 +22,13 @@ import androidx.media3.common.Tracks
 import androidx.media3.common.VideoSize
 import androidx.media3.common.text.CueGroup
 import androidx.media3.common.Player
+import androidx.media3.common.util.UnstableApi
+import androidx.media3.datasource.DefaultDataSource
+import androidx.media3.datasource.DefaultHttpDataSource
 import androidx.media3.exoplayer.DefaultLoadControl
 import androidx.media3.exoplayer.ExoPlayer
 import androidx.media3.exoplayer.SeekParameters
+import androidx.media3.exoplayer.source.DefaultMediaSourceFactory
 import com.famo2004.hampardeh.R
 import com.famo2004.hampardeh.data.DeviceMediaStore
 import com.famo2004.hampardeh.data.FilmLibrary
@@ -175,6 +179,7 @@ data class WatchUiState(
     val messages: List<ChatMessage> = emptyList(),
     val reactions: List<ReactionUi> = emptyList(),
     val playbackError: Boolean = false,
+    val playbackErrorDetail: String = "",
     val hostIps: List<String> = emptyList(),
     val participants: List<ParticipantUi> = emptyList(),
     val unreadCount: Int = 0,
@@ -214,14 +219,30 @@ data class WatchUiState(
 class WatchViewModel(private val app: Application, val config: WatchConfig) {
     val isHost: Boolean = config.mode == WatchMode.ONLINE_HOST || config.mode == WatchMode.LAN_HOST
     val myName: String = config.displayName.trim().ifBlank { app.getString(R.string.guest_name) }
-    val player: ExoPlayer = ExoPlayer.Builder(app)
-        .setLoadControl(
-            DefaultLoadControl.Builder()
-                .setBufferDurationsMs(2500, 40000, 800, 2200)
-                .setPrioritizeTimeOverSizeThresholds(true)
-                .build()
-        )
-        .build()
+    @androidx.annotation.OptIn(UnstableApi::class)
+    val player: ExoPlayer = run {
+        val httpFactory = DefaultHttpDataSource.Factory()
+            .setUserAgent("Mozilla/5.0 (Linux; Android 14) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Mobile Safari/537.36")
+            .setAllowCrossProtocolRedirects(true)
+            .setConnectTimeoutMs(15_000)
+            .setReadTimeoutMs(30_000)
+            .setDefaultRequestProperties(
+                mapOf(
+                    "Accept" to "*/*",
+                    "Accept-Language" to "en-US,en;q=0.9,fa;q=0.8"
+                )
+            )
+        val dataSourceFactory = DefaultDataSource.Factory(app, httpFactory)
+        ExoPlayer.Builder(app)
+            .setMediaSourceFactory(DefaultMediaSourceFactory(dataSourceFactory))
+            .setLoadControl(
+                DefaultLoadControl.Builder()
+                    .setBufferDurationsMs(2500, 40000, 800, 2200)
+                    .setPrioritizeTimeOverSizeThresholds(true)
+                    .build()
+            )
+            .build()
+    }
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
     private val mainHandler = Handler(Looper.getMainLooper())
     private val prefs = app.getSharedPreferences("hampardeh_prefs", Context.MODE_PRIVATE)
@@ -303,6 +324,7 @@ class WatchViewModel(private val app: Application, val config: WatchConfig) {
     private var loadedKey: String? = null
     private var hasLoaded = false
     private var currentPlayUri: String? = null
+    private var triedProxyForUri: String? = null
     private var progressKey: String? = null
     private var resumeTargetMs: Long = 0L
     private var resumeApplied: Boolean = true
@@ -358,7 +380,32 @@ class WatchViewModel(private val app: Application, val config: WatchConfig) {
         }
 
         override fun onPlayerError(error: PlaybackException) {
-            _ui.update { it.copy(playbackError = true, isBuffering = false) }
+            android.util.Log.e("WMT", "playerError code=${error.errorCodeName} uri=$currentPlayUri msg=${error.message}", error)
+            val orig = currentPlayUri
+            val isRemote = orig != null && (orig.startsWith("http://", ignoreCase = true) || orig.startsWith("https://", ignoreCase = true))
+            val isLocalLan = orig != null && Regex("^https?://(localhost|127\\.|10\\.|192\\.168\\.|172\\.(1[6-9]|2\\d|3[01])\\.)", RegexOption.IGNORE_CASE).containsMatchIn(orig)
+            val alreadyProxied = orig != null && orig.contains("wmt-media-proxy.", ignoreCase = true)
+            if (isRemote && !isLocalLan && !alreadyProxied && orig != null && triedProxyForUri != orig &&
+                error.errorCode != PlaybackException.ERROR_CODE_DECODER_INIT_FAILED &&
+                error.errorCode != PlaybackException.ERROR_CODE_DECODING_FAILED
+            ) {
+                triedProxyForUri = orig
+                val wasPlaying = player.playWhenReady
+                val pos = player.currentPosition.coerceAtLeast(0L)
+                val proxied = "https://wmt-media-proxy.ssosohmjpt509mj6ie5lzl.workers.dev/?url=" +
+                    java.net.URLEncoder.encode(orig, "UTF-8")
+                android.util.Log.i("WMT", "retrying playback via media proxy for $orig")
+                runCatching {
+                    player.setMediaItem(buildMediaItem(proxied))
+                    player.prepare()
+                    if (pos > 0L) player.seekTo(pos)
+                    if (wasPlaying) player.play()
+                }.onSuccess {
+                    _ui.update { it.copy(playbackError = false, playbackErrorDetail = "", isBuffering = true) }
+                    return
+                }
+            }
+            _ui.update { it.copy(playbackError = true, playbackErrorDetail = error.errorCodeName, isBuffering = false) }
         }
 
         override fun onTracksChanged(tracks: Tracks) {
@@ -932,7 +979,13 @@ class WatchViewModel(private val app: Application, val config: WatchConfig) {
     }
 
     private fun buildMediaItem(uri: String): MediaItem {
-        val builder = MediaItem.Builder().setUri(uri)
+        val clean = uri.trim()
+        val builder = MediaItem.Builder().setUri(clean)
+        val lower = clean.lowercase()
+        val decodedLower = runCatching { java.net.URLDecoder.decode(lower, "UTF-8") }.getOrDefault(lower)
+        if (Regex("\\.m3u8(\\?|$|&)").containsMatchIn(lower) || Regex("\\.m3u8(\\?|$|&)").containsMatchIn(decodedLower)) {
+            builder.setMimeType(MimeTypes.APPLICATION_M3U8)
+        }
         val sub = externalSubtitle
         if (sub != null && externalCues.isEmpty()) {
             val config = MediaItem.SubtitleConfiguration.Builder(Uri.parse(sub.uri))
@@ -1660,8 +1713,17 @@ class WatchViewModel(private val app: Application, val config: WatchConfig) {
         currentSourceJson?.let { send(JSONObject().put("t", "source").put("source", it)) }
     }
 
+    private fun normalizeMediaUrl(raw: String): String {
+        val t = raw.trim()
+        return when {
+            t.startsWith("https://", ignoreCase = true) -> "https://" + t.substring(8)
+            t.startsWith("http://", ignoreCase = true) -> "http://" + t.substring(7)
+            else -> t
+        }.replace(" ", "%20")
+    }
+
     fun setUrlSource(raw: String) {
-        val url = raw.trim()
+        val url = normalizeMediaUrl(raw)
         if (!url.startsWith("http://") && !url.startsWith("https://")) return
         val title = url.substringBefore('?').trimEnd('/').substringAfterLast('/').ifBlank { url }
         val src = JSONObject().put("kind", "url").put("url", url).put("title", title)
@@ -1670,20 +1732,25 @@ class WatchViewModel(private val app: Application, val config: WatchConfig) {
         currentTitle = title
         currentSourceJson = src
         loadedKey = "url|$url|$title|$url"
+        triedProxyForUri = null
         hasLoaded = true
-        player.pause()
         setMedia(url)
+        player.play()
+        lastLocalActionAt = SystemClock.elapsedRealtime()
         _ui.update {
             it.copy(
                 source = SourceUi(title, false, false),
                 hasSource = true,
                 playbackError = false,
+                playbackErrorDetail = "",
                 isEnded = false,
                 positionMs = 0L,
                 durationMs = 0L
             )
         }
         send(JSONObject().put("t", "source").put("source", src))
+        broadcastSync(0L, true, true)
+        updateSnapshot()
     }
 
     fun onLocalFilePicked(uri: Uri) {
@@ -1739,7 +1806,8 @@ class WatchViewModel(private val app: Application, val config: WatchConfig) {
 
     private fun applySourceInternal(src: JSONObject) {
         val kind = src.optString("kind", "url")
-        val url = src.optString("url", "")
+        val rawUrl = src.optString("url", "")
+        val url = if (kind == "url" || kind == "lan") normalizeMediaUrl(rawUrl) else rawUrl
         val titleRaw = src.optString("title", "").ifBlank { url.ifBlank { "video" } }
         var playUri = url
         var displayTitle = titleRaw
@@ -1769,12 +1837,16 @@ class WatchViewModel(private val app: Application, val config: WatchConfig) {
             }
         }
         if (playUri.isBlank()) return
+        currentKind = kind
+        currentUrl = url
+        currentTitle = displayTitle
         val key = "$kind|$url|$titleRaw|$playUri"
         if (key == loadedKey && hasLoaded) {
             _ui.update { it.copy(source = SourceUi(displayTitle, isLocalFile, streamed)) }
             return
         }
         loadedKey = key
+        triedProxyForUri = null
         hasLoaded = true
         player.pause()
         setMedia(playUri)
@@ -1783,6 +1855,7 @@ class WatchViewModel(private val app: Application, val config: WatchConfig) {
                 source = SourceUi(displayTitle, isLocalFile, streamed),
                 hasSource = true,
                 playbackError = false,
+                playbackErrorDetail = "",
                 isEnded = false,
                 positionMs = 0L,
                 durationMs = 0L
@@ -2132,7 +2205,12 @@ class WatchViewModel(private val app: Application, val config: WatchConfig) {
 
     fun retryPlayback() {
         if (!hasLoaded) return
-        _ui.update { it.copy(playbackError = false) }
+        triedProxyForUri = null
+        _ui.update { it.copy(playbackError = false, playbackErrorDetail = "") }
+        val uri = currentPlayUri
+        if (uri != null && player.playbackState == Player.STATE_IDLE) {
+            player.setMediaItem(buildMediaItem(uri))
+        }
         player.prepare()
     }
 

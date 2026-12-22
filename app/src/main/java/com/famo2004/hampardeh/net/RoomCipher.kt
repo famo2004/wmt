@@ -31,14 +31,15 @@ object RoomCodes {
 }
 
 class RoomCipher(code: String) {
+    private val normalizedCode: String = RoomCodes.normalize(code).ifEmpty { code.trim().uppercase() }
     private val key = SecretKeySpec(
-        MessageDigest.getInstance("SHA-256").digest("hampardeh/v1|$code".toByteArray(Charsets.UTF_8)),
+        MessageDigest.getInstance("SHA-256").digest("hampardeh/v1|$normalizedCode".toByteArray(Charsets.UTF_8)),
         "AES"
     )
     private val random = SecureRandom()
 
     val topic: String = "hampardeh/v1/" + MessageDigest.getInstance("SHA-256")
-        .digest("topic|$code".toByteArray(Charsets.UTF_8))
+        .digest("topic|$normalizedCode".toByteArray(Charsets.UTF_8))
         .take(8)
         .joinToString("") { (it.toInt() and 0xFF).toString(16).padStart(2, '0') }
 
@@ -51,7 +52,8 @@ class RoomCipher(code: String) {
     }
 
     fun decrypt(encoded: String): String? = try {
-        val all = Base64.getDecoder().decode(encoded)
+        val clean = encoded.trim()
+        val all = Base64.getDecoder().decode(clean)
         if (all.size < 13) {
             null
         } else {

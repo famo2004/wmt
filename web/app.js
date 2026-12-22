@@ -50,6 +50,32 @@
   function mediaProxyUrl(url) {
     return MEDIA_PROXY_BASE + '/?url=' + encodeURIComponent(String(url || ''));
   }
+  function corsDevProxyUrl(url) {
+    return 'https://proxy.cors.dev/' + String(url || '');
+  }
+  function canUseSameOriginProxy() {
+    if (typeof location === 'undefined') return false;
+    const host = String(location.hostname || '');
+    return /^(localhost|127\.0\.0\.1|\[::1\])$/i.test(host) || /\.run\.app$/i.test(host);
+  }
+  function isAlreadyProxied(url) {
+    return /^https?:\/\/(wmt-media-proxy\.|proxy\.cors\.dev\/)/i.test(String(url || '')) || /^\/api\/proxy\?/i.test(String(url || ''));
+  }
+  function proxyCandidatesFor(url) {
+    const out = [];
+    const raw = String(url || '').trim();
+    if (!raw) return out;
+    const add = (u) => { if (u && !out.includes(u)) out.push(u); };
+    const isHttpsPage = typeof location !== 'undefined' && location.protocol === 'https:';
+    const isPlainHttp = /^http:\/\//i.test(raw);
+    if (!(isHttpsPage && isPlainHttp)) add(raw);
+    if (/^https?:\/\//i.test(raw) && !isAlreadyProxied(raw)) {
+      if (canUseSameOriginProxy()) add('/api/proxy?url=' + encodeURIComponent(raw));
+      add(mediaProxyUrl(raw));
+      add(corsDevProxyUrl(raw));
+    }
+    return out;
+  }
   const $ = (id) => document.getElementById(id);
   const R = window.WMTWebRoom;
   const video = $('video');
@@ -125,7 +151,8 @@
     remoteShareFrom: '',
     hostId: '',
     blocked: new Set(),
-    minimized: false
+    minimized: false,
+    proxyStep: 0
   };
   try { sessionStorage.setItem('wmt_client_id', state.clientId); } catch (_) {}
 
@@ -377,13 +404,21 @@
   });
   video.addEventListener('error', () => {
     if (!state.loaded) return;
-    if (state.source && !isMusicRoom() && /^https?:\/\//i.test(state.sourceScanUrl || state.source.url || '') && !state.triedProxy && location.protocol.startsWith('http')) {
-      state.triedProxy = true;
-      const proxied = mediaProxyUrl(state.sourceScanUrl || state.source.url);
-      video.src = proxied;
-      video.load();
-      playVideo();
-      return;
+    const rawUrl = state.sourceScanUrl || (state.source && state.source.url) || '';
+    if (state.source && !isMusicRoom() && /^https?:\/\//i.test(rawUrl) && location.protocol.startsWith('http')) {
+      const steps = [];
+      if (canUseSameOriginProxy()) steps.push('/api/proxy?url=' + encodeURIComponent(rawUrl));
+      steps.push(mediaProxyUrl(rawUrl));
+      steps.push(corsDevProxyUrl(rawUrl));
+      const idx = Number(state.proxyStep) || 0;
+      if (idx < steps.length && !isAlreadyProxied(rawUrl)) {
+        state.proxyStep = idx + 1;
+        state.triedProxy = true;
+        video.src = steps[idx];
+        video.load();
+        playVideo();
+        return;
+      }
     }
     toast(isMusicRoom() ? 'این موزیک پخش نشد؛ لینک یا فایل را بررسی کن.' : 'فیلم پخش نشد. لینک یا فایل را بررسی کن.');
   });
@@ -493,15 +528,7 @@
     };
     const runExtract = async () => {
       if (file) return await window.WMEmbeddedSubs.extractFromFile(file, opts);
-      const candidates = [url];
-      if (/^https?:\/\//i.test(url) && !/^https?:\/\/wmt-media-proxy\./i.test(url)) {
-        // Local server proxy (when running server.mjs) first; then the public Cloudflare media proxy
-        // which adds CORS + Range support on GitHub Pages so subtitles and playback work for any link.
-        if (typeof location !== 'undefined' && /^(localhost|127\.0\.0\.1|\[::1\])$/i.test(location.hostname || '')) {
-          candidates.push('/api/proxy?url=' + encodeURIComponent(url));
-        }
-        candidates.push(mediaProxyUrl(url));
-      }
+      const candidates = proxyCandidatesFor(url);
       let best = null;
       for (const candidate of candidates) {
         if (state.extractAbort !== ctrl) return null;
@@ -669,13 +696,15 @@
     state.selectedExtractedTrack = -1;
     state.subtitlesOff = false;
     state.triedProxy = false;
+    state.proxyStep = 0;
     stopEmbeddedSubExtraction();
     destroyHls();
     pauseVideo();
     let playUrl = url;
     if (/^http:\/\//i.test(url) && location.protocol === 'https:') {
-      playUrl = mediaProxyUrl(url);
+      playUrl = canUseSameOriginProxy() ? ('/api/proxy?url=' + encodeURIComponent(url)) : mediaProxyUrl(url);
       state.triedProxy = true;
+      state.proxyStep = 1;
     }
     if (/\.m3u8(\?|$)/i.test(url)) {
       const ok = await loadHlsIfNeeded(url);
@@ -685,9 +714,17 @@
         hls.on(window.Hls.Events.SUBTITLE_TRACK_SWITCH, () => { applyActiveSubtitle(); });
         hls.on(window.Hls.Events.MANIFEST_PARSED, () => { applyActiveSubtitle(); setTimeout(() => applyActiveSubtitle(), 250); if (src._autoPlay) playVideo(); });
         hls.on(window.Hls.Events.ERROR, (_ev, data) => {
-          if (data && data.fatal && data.type === window.Hls.ErrorTypes.NETWORK_ERROR && !state.triedProxy && /^https?:\/\//i.test(url) && location.protocol.startsWith('http')) {
-            state.triedProxy = true;
-            try { hls.loadSource(mediaProxyUrl(url)); } catch (_) {}
+          if (data && data.fatal && data.type === window.Hls.ErrorTypes.NETWORK_ERROR && /^https?:\/\//i.test(url) && location.protocol.startsWith('http')) {
+            const steps = [];
+            if (canUseSameOriginProxy()) steps.push('/api/proxy?url=' + encodeURIComponent(url));
+            steps.push(mediaProxyUrl(url));
+            steps.push(corsDevProxyUrl(url));
+            const idx = Number(state.proxyStep) || 0;
+            if (idx < steps.length && !isAlreadyProxied(url)) {
+              state.proxyStep = idx + 1;
+              state.triedProxy = true;
+              try { hls.loadSource(steps[idx]); } catch (_) {}
+            }
           }
         });
         hls.loadSource(playUrl);
@@ -1905,7 +1942,9 @@
     const title = url.split('?')[0].replace(/\/+$/, '').split('/').pop() || url;
     const src = { kind: 'url', url, title };
     applySource({ ...src, _autoPlay: true });
+    state.lastLocalAction = Date.now();
     send({ t: 'source', source: src });
+    broadcastSync(0, true, true);
     return true;
   }
   function useLocalFile(file) {

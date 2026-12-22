@@ -90,8 +90,9 @@ async function fetchUpstream(target, method, range, redirects = 0) {
 }
 
 const FALLBACK_PROXIES = [
-  (u) => 'https://api.codetabs.com/v1/proxy?quest=' + encodeURIComponent(u),
+  (u) => 'https://proxy.cors.dev/' + u,
   (u) => 'https://api.allorigins.win/raw?url=' + encodeURIComponent(u),
+  (u) => 'https://api.codetabs.com/v1/proxy?quest=' + encodeURIComponent(u),
   (u) => 'https://cors.isomorphic-git.org/' + u
 ];
 

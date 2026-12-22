@@ -736,6 +736,14 @@ fun WatchScreen(vm: WatchViewModel, onMinimize: () -> Unit = {}, onLeave: () -> 
                         color = Color.White.copy(alpha = 0.75f),
                         textAlign = TextAlign.Center
                     )
+                    if (ui.playbackErrorDetail.isNotBlank()) {
+                        Text(
+                            text = ui.playbackErrorDetail,
+                            style = MaterialTheme.typography.labelSmall,
+                            color = Color.White.copy(alpha = 0.55f),
+                            textAlign = TextAlign.Center
+                        )
+                    }
                     TextButton(
                         onClick = vm::retryPlayback,
                         colors = ButtonDefaults.textButtonColors(contentColor = Color.White)
