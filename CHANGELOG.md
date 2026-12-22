@@ -1,5 +1,8 @@
 # Changelog
 
+## [Unreleased] - 2026-12-22 (Portrait video room rail alignment)
+- In portrait video rooms on Android, Web and Desktop, the three quick words (Wow!, Wtf, Oh, shit) and the chat icon now sit in one horizontal row aligned with the emoji rail; compact sizes on narrow phones prevent overflow and overlap.
+
 ## [Unreleased] - 2026-12-22 (Sleep timer, wake lock, responsive rooms and subtitle proxy)
 - Added a sleep-timer icon at the top of every video player/room with 15/30/45/60-minute options and Off: Android local player + room, Web and Windows room. Timer pauses playback locally (room master also broadcasts pause), and a local sleep-hold prevents remote ticks from resuming a device after the timer ends.
 - Screen stays awake while video is playing or buffering on Android (`FLAG_KEEP_SCREEN_ON`) and in Web/Windows via Screen Wake Lock API with re-acquire on visibility change.
