@@ -1616,7 +1616,6 @@
         ? 'هر دو فیلم را دارید: هر دستگاه نسخه‌ی محلی خودش را پخش می‌کند و فقط کنترل و چت از اینترنت رد می‌شود.'
         : 'کد اتاق را برای بقیه بفرست تا وارد شوند.');
     $('btn-close-room').classList.toggle('hidden', !isHost);
-    hideRemoteShare();
     rememberRoom(code, isHost, state.bothLocal, !!music);
     updateRoomHeader();
     renderMessages();
@@ -1712,7 +1711,6 @@
     wmt.room.disconnect();
     state.roomCode = '';
     state.transportReady = false;
-    hideRemoteShare();
     state.peers.clear();
     state.conn = 'disconnected';
     state.drawerOpen = false;

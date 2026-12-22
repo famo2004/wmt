@@ -1395,7 +1395,7 @@
   }
   function shareRoomLink() {
     const link = roomShareLink();
-    const text = 'بیا با هم فیلم ببینیم! کد اتاق: ' + (typeof prettyCode === 'function' ? prettyCode(state.roomCode) : state.roomCode);
+    const text = 'بیا با هم فیلم ببینیم! کد اتاق: ' + (R && R.prettyCode ? R.prettyCode(state.roomCode) : state.roomCode);
     if (navigator.share) {
       navigator.share({ title: 'WMT', text, url: link }).catch(() => copyRoomLink());
     } else {
@@ -1815,7 +1815,6 @@
         ? 'هر دو فیلم را دارید: هر دستگاه نسخه‌ی محلی خودش را پخش می‌کند و فقط کنترل و چت از اینترنت رد می‌شود.'
         : 'کد اتاق را برای بقیه بفرست تا وارد شوند.');
     $('btn-close-room').classList.toggle('hidden', !isHost);
-    hideRemoteShare();
     rememberRoom(code, isHost, state.bothLocal, !!music);
     updateRoomHeader();
     renderMessages();
@@ -1838,7 +1837,6 @@
     try { send({ t: 'bye' }); } catch (_) {}
     if (state.conn) { try { state.conn.close(); } catch (_) {} state.conn = null; }
     state.transportReady = false;
-    hideRemoteShare();
     state.peers.clear();
     state.drawerOpen = false;
     destroyVideo();
@@ -2781,7 +2779,8 @@
       const dur = durationMs();
       const target = Math.round((Number($('music-seek').value) / 1000) * dur);
       musicSeekDragging = false;
-      if (dur > 0) { seekVideo(target); sendSync(wantsPlaying(), target); }
+      if (dur > 0) seekTo(target);
+      updateTimes();
     });
   }
   if ($('music-prev')) $('music-prev').addEventListener('click', () => skipMusic(-1));
