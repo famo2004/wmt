@@ -15,11 +15,13 @@ import android.media.AudioManager
 import android.media.ThumbnailUtils
 import android.net.Uri
 import android.os.Build
+import android.provider.MediaStore
 import android.provider.OpenableColumns
 import android.view.Display
 import android.widget.Toast
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.IntentSenderRequest
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.animation.Crossfade
 import androidx.compose.animation.animateColorAsState
@@ -324,7 +326,7 @@ fun VideoPlayerScreen(
     var showAddToPlaylist by remember { mutableStateOf(false) }
     var deleteConfirm by remember { mutableStateOf(false) }
     var deleteEntry by remember { mutableStateOf<VideoEntry?>(null) }
-    var deleteEntryInPlaylist by remember { mutableStateOf(false) }
+    var pendingDeleteKeys by remember { mutableStateOf<Set<String>>(emptySet()) }
     var playlistToDelete by remember { mutableStateOf<UserPlaylist?>(null) }
     var progressTick by remember { mutableIntStateOf(0) }
 
@@ -337,6 +339,23 @@ fun VideoPlayerScreen(
         if (activePlaylistId != null && playlists.none { it.id == activePlaylistId }) {
             activePlaylistId = null
         }
+    }
+    fun finalizeDeletedKeys(keys: Set<String>) {
+        if (keys.isEmpty()) return
+        hiddenDeviceUris = hiddenDeviceUris + keys
+        context.applicationContext.getSharedPreferences("hampardeh_prefs", Context.MODE_PRIVATE)
+            .edit().putStringSet("video_hidden_uris", hiddenDeviceUris).apply()
+        deviceVideos = deviceVideos.filterNot { it.uri.toString() in keys }
+        keys.forEach { k -> VideoProgressStore.reset(context, k) }
+        playlists.forEach { pl -> keys.forEach { k -> MediaPlaylistStore.removeTrack(context, "video", pl.id, k) } }
+        reloadPlaylists()
+        selected = selected - keys
+        progressTick++
+    }
+    val deleteLauncher = rememberLauncherForActivityResult(ActivityResultContracts.StartIntentSenderForResult()) { res ->
+        val keys = pendingDeleteKeys
+        pendingDeleteKeys = emptySet()
+        if (res.resultCode == Activity.RESULT_OK) finalizeDeletedKeys(keys)
     }
     val orderedPlaylists = remember(playlists, playlistOrder) {
         if (playlistOrder.isEmpty()) playlists
@@ -433,33 +452,48 @@ fun VideoPlayerScreen(
         selected = if (key in selected) selected - key else selected + key
     }
 
-    fun deleteVideoEntry(entry: VideoEntry) {
-        val film = entry.film
-        if (film != null) {
-            FilmLibrary.delete(context, film.id)
+    fun deleteEntries(entries: List<VideoEntry>) {
+        if (entries.isEmpty()) return
+        val libs = entries.filter { it.film != null }
+        if (libs.isNotEmpty()) {
+            val libKeys = libs.map { it.key }.toSet()
+            libs.forEach { e ->
+                e.film?.let { FilmLibrary.delete(context, it.id) }
+                VideoProgressStore.reset(context, e.key)
+            }
             library = FilmLibrary.list(context, "video")
-        } else {
-            runCatching { context.contentResolver.delete(entry.uri, null, null) }
-            val next = hiddenDeviceUris + entry.key
-            hiddenDeviceUris = next
-            context.applicationContext.getSharedPreferences("hampardeh_prefs", Context.MODE_PRIVATE)
-                .edit().putStringSet("video_hidden_uris", next).apply()
+            playlists.forEach { pl -> libKeys.forEach { k -> MediaPlaylistStore.removeTrack(context, "video", pl.id, k) } }
+            reloadPlaylists()
+            selected = selected - libKeys
+            progressTick++
         }
-        VideoProgressStore.reset(context, entry.key)
-        progressTick++
+        val devs = entries.filter { it.film == null }
+        if (devs.isEmpty()) return
+        val uris = devs.map { it.uri }
+        val keys = devs.map { it.key }.toSet()
+        val act = context.activityOrNull()
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R && act != null) {
+            runCatching {
+                val pi = MediaStore.createDeleteRequest(context.contentResolver, uris)
+                pendingDeleteKeys = keys
+                deleteLauncher.launch(IntentSenderRequest.Builder(pi.intentSender).build())
+            }.onFailure {
+                val gone = devs.filter { e -> runCatching { context.contentResolver.delete(e.uri, null, null) > 0 }.getOrDefault(false) }.map { it.key }.toSet()
+                finalizeDeletedKeys(gone)
+            }
+        } else {
+            val gone = devs.filter { e -> runCatching { context.contentResolver.delete(e.uri, null, null) > 0 }.getOrDefault(false) }.map { it.key }.toSet()
+            finalizeDeletedKeys(gone)
+        }
     }
+
+    fun deleteVideoEntry(entry: VideoEntry) = deleteEntries(listOf(entry))
 
     fun deleteSelected() {
         val keys = selected
-        if (activePlaylist != null) {
-            keys.forEach { k -> MediaPlaylistStore.removeTrack(context, "video", activePlaylist.id, k) }
-            reloadPlaylists()
-        } else {
-            allEntries.filter { it.key in keys }.forEach { deleteVideoEntry(it) }
-        }
+        deleteEntries(allEntries.filter { it.key in keys })
         selected = emptySet()
         deleteConfirm = false
-        progressTick++
     }
 
     val tabSwipeModifier = if (activePlaylistId == null && folderPath.isEmpty() && selected.isEmpty()) {
@@ -508,13 +542,13 @@ fun VideoPlayerScreen(
             onTransfer = { transferTarget = TransferTarget(it.uri.toString(), it.name, MediaKind.VIDEO) },
             onDelete = { item ->
                 val entry = allEntries.firstOrNull { it.key == item.key }
-                if (entry != null) deleteVideoEntry(entry) else {
+                if (entry != null) deleteEntries(listOf(entry)) else {
                     runCatching { context.contentResolver.delete(item.uri, null, null) }
                     VideoProgressStore.reset(context, item.key)
+                    progressTick++
                 }
                 playingIndex = -1
                 playingQueue = emptyList()
-                progressTick++
             },
             onPlayingChanged = onPlayingChanged
         )
@@ -570,10 +604,7 @@ fun VideoPlayerScreen(
                 renameEntry = entry
                 renameDraft = entry.name
             },
-            onDelete = { entry ->
-                deleteEntryInPlaylist = false
-                deleteEntry = entry
-            },
+            onDelete = { entry -> deleteEntry = entry },
             onBack = { searchOpen = false }
         )
     } else {
@@ -1010,10 +1041,7 @@ fun VideoPlayerScreen(
                                     onTransfer = { transferTarget = TransferTarget(entry.uri.toString(), entry.name, MediaKind.VIDEO) },
                                     onShare = { shareVideoEntries(context, listOf(entry)) },
                                     onRename = { renameEntry = entry; renameDraft = entry.name },
-                                    onDelete = {
-                                        deleteEntryInPlaylist = true
-                                        deleteEntry = entry
-                                    }
+                                    onDelete = { deleteEntry = entry }
                                 )
                             }
                         }
@@ -1121,10 +1149,7 @@ fun VideoPlayerScreen(
                                     onTransfer = { transferTarget = TransferTarget(entry.uri.toString(), entry.name, MediaKind.VIDEO) },
                                     onShare = { shareVideoEntries(context, listOf(entry)) },
                                     onRename = { renameEntry = entry; renameDraft = entry.name },
-                                    onDelete = {
-                                        deleteEntryInPlaylist = false
-                                        deleteEntry = entry
-                                    }
+                                    onDelete = { deleteEntry = entry }
                                 )
                             }
                         }
@@ -1290,29 +1315,15 @@ fun VideoPlayerScreen(
             onDismissRequest = { deleteEntry = null },
             containerColor = MaterialTheme.colorScheme.surface.copy(alpha = 0.96f),
             shape = RoundedCornerShape(26.dp),
-            title = {
-                Text(
-                    stringResource(if (deleteEntryInPlaylist) R.string.playlist_remove else R.string.delete_action),
-                    color = Color.White,
-                    fontWeight = FontWeight.Bold
-                )
-            },
+            title = { Text(stringResource(R.string.delete_action), color = Color.White, fontWeight = FontWeight.Bold) },
             text = { Text(entry.name, color = Color.White) },
             confirmButton = {
                 TextButton(onClick = {
-                    if (deleteEntryInPlaylist) {
-                        activePlaylist?.let { MediaPlaylistStore.removeTrack(context, "video", it.id, entry.key) }
-                        reloadPlaylists()
-                    } else {
-                        deleteVideoEntry(entry)
-                    }
+                    deleteEntries(listOf(entry))
                     selected = selected - entry.key
                     deleteEntry = null
                 }) {
-                    Text(
-                        stringResource(if (deleteEntryInPlaylist) R.string.playlist_remove else R.string.delete_action),
-                        color = if (deleteEntryInPlaylist) themeColor else MaterialTheme.colorScheme.error
-                    )
+                    Text(stringResource(R.string.delete_action), color = MaterialTheme.colorScheme.error)
                 }
             },
             dismissButton = {
