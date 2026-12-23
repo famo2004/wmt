@@ -1634,13 +1634,6 @@ html.web-pseudo-fullscreen #screen-room #video {
   transform: none !important;
 }
 
-/* Typing no-pause icon: Wi-Fi style on/off, colored with the selected theme. */
-#screen-room .room-top #btn-typing-pause { color: var(--primary) !important; border-color: color-mix(in srgb, var(--primary) 65%, transparent) !important; background: color-mix(in srgb, var(--primary) 16%, rgba(0,0,0,.28)) !important; }
-#screen-room .room-top #btn-typing-pause.on { background: var(--primary) !important; color: var(--on-primary, #fff) !important; border-color: var(--primary) !important; }
-#btn-typing-pause .tp-on { display: none; }
-#btn-typing-pause .tp-off { display: block; }
-#btn-typing-pause.on .tp-on { display: block; }
-#btn-typing-pause.on .tp-off { display: none; }
 
 /* Chat unread badge stays inside its chat button instead of sitting on the sleep timer. */
 #btn-chat { position: relative; }
@@ -1654,6 +1647,6 @@ html.web-pseudo-fullscreen #screen-room #video {
 
 /* Slide-style on/off switch for typing no-pause, colored with selected theme. */
 #screen-room .room-top .toggle-switch { position: relative; width: 46px; height: 26px; min-height: 26px; padding: 0; flex: 0 0 46px; border-radius: 999px; border: 1.4px solid var(--primary); background: color-mix(in srgb, var(--primary) 12%, rgba(0,0,0,.35)); cursor: pointer; display: inline-flex; align-items: center; transition: background .2s ease, border-color .2s ease; }
-#screen-room .room-top .toggle-switch .toggle-knob { position: absolute; top: 50%; inset-inline-start: 3px; width: 18px; height: 18px; border-radius: 50%; background: var(--primary); transform: translateY(-50%); transition: inset-inline-start .2s ease, background .2s ease; box-shadow: 0 2px 6px rgba(0,0,0,.35); }
+#screen-room .room-top .toggle-switch .toggle-knob { position: absolute; top: 50%; inset-inline-start: 3px; width: 18px; height: 18px; border-radius: 50%; background: var(--primary); transform: translateY(-50%); transition: inset-inline-start .2s ease, background .2s ease; box-shadow: 0 2px 6px rgba(0,0,0,.35); pointer-events: none; }
 #screen-room .room-top .toggle-switch.on { background: var(--primary); border-color: var(--primary); }
 #screen-room .room-top .toggle-switch.on .toggle-knob { inset-inline-start: calc(100% - 21px); background: var(--on-primary, #fff); }
