@@ -2358,7 +2358,7 @@
     showModal('dialog-source', true);
   }
   function uploadMediaFast(file, onProgress) {
-    const STALL_MS = 30000;
+    const STALL_MS = 60000;
     const MAX_MS = 10 * 60 * 1000;
     function xhrPost(url, makeBody, parse, headers) {
       return new Promise((resolve, reject) => {
@@ -2373,6 +2373,8 @@
           arm();
           if (ev.lengthComputable && typeof onProgress === 'function') onProgress(Math.round(ev.loaded / ev.total * 100));
         };
+        // Once the file is fully sent, wait for the host response without cutting it at the stall limit.
+        xhr.upload.onload = () => { if (stallTimer) { clearTimeout(stallTimer); stallTimer = null; } };
         xhr.onload = () => { Promise.resolve().then(() => parse(xhr)).then(v => done(true, v)).catch(e => done(false, e || new Error('upload_failed'))); };
         xhr.onerror = () => done(false, new Error('upload_network'));
         xhr.onabort = () => done(false, new Error('upload_aborted'));
