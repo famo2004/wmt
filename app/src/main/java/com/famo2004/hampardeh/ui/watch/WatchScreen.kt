@@ -103,6 +103,7 @@ import androidx.compose.material.icons.rounded.Fullscreen
 import androidx.compose.material.icons.rounded.FullscreenExit
 import androidx.compose.material.icons.rounded.GraphicEq
 import androidx.compose.material.icons.rounded.Link
+import androidx.compose.material.icons.rounded.Keyboard
 import androidx.compose.material.icons.rounded.LibraryMusic
 import androidx.compose.material.icons.rounded.Lock
 import androidx.compose.material.icons.rounded.LockOpen
@@ -199,6 +200,7 @@ import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.IntOffset
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.viewinterop.AndroidView
@@ -362,6 +364,7 @@ fun WatchScreen(vm: WatchViewModel, onMinimize: () -> Unit = {}, onLeave: () -> 
     var showUrlDialog by remember { mutableStateOf(false) }
     var showTimeDialog by remember { mutableStateOf(false) }
     var showSubtitleDialog by remember { mutableStateOf(false) }
+    var showTypingPauseConfirm by remember { mutableStateOf(false) }
     var showSourceDialog by remember { mutableStateOf(false) }
     val scope = rememberCoroutineScope()
     var pendingPickForLibrary by remember { mutableStateOf(false) }
@@ -439,16 +442,6 @@ fun WatchScreen(vm: WatchViewModel, onMinimize: () -> Unit = {}, onLeave: () -> 
             vm.addExternalSubtitle(uri, name)
         }
     }
-    val lyricsPicker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
-        if (uri != null) {
-            val name = queryDisplayName(context, uri) ?: "lyrics.txt"
-            val text = runCatching {
-                context.contentResolver.openInputStream(uri)?.bufferedReader()?.use { it.readText() }
-            }.getOrNull()
-            if (!text.isNullOrBlank()) vm.setLyrics(text, name) else toast(context.getString(R.string.device_media_empty))
-        }
-    }
-
     val musicBothPicker = rememberLauncherForActivityResult(ActivityResultContracts.OpenMultipleDocuments()) { uris ->
         if (uris.isNotEmpty()) {
             vm.addBothMusic(uris) { reason ->
@@ -870,8 +863,9 @@ fun WatchScreen(vm: WatchViewModel, onMinimize: () -> Unit = {}, onLeave: () -> 
                 onPickSource = pickSource,
                 onJumpTime = { showTimeDialog = true },
                 onOpenSubtitles = { showSubtitleDialog = true },
-                onOpenLyrics = { lyricsPicker.launch(arrayOf("*/*")) },
-                onClearLyrics = { vm.clearLyrics() },
+                onToggleTypingPause = {
+                    if (ui.typingNoPause) vm.setTypingNoPause(false) else showTypingPauseConfirm = true
+                },
                 onRetryConnection = vm::retryConnection,
                 onMinimize = { if (isMusic) { if (!enterPipNow()) onMinimize() } else onMinimize() },
                 onCloseRoom = vm::closeRoomForAll,
@@ -994,28 +988,24 @@ fun WatchScreen(vm: WatchViewModel, onMinimize: () -> Unit = {}, onLeave: () -> 
             }
         }
 
-        // Landscape: compact inline composer on the right side, lifted above the system keyboard.
+        // Landscape: chat history and composer on the right side, lifted above the system keyboard.
         if (!inPip && isLandscape && composerOpen && !splitPortraitChat) {
-            Surface(
-                shape = RoundedCornerShape(22.dp),
-                color = Color.Black.copy(alpha = 0.72f),
-                border = BorderStroke(1.dp, Color.White.copy(alpha = 0.25f)),
+            val historyMax = (configuration.screenHeightDp * 0.18f).coerceIn(56f, 100f).dp
+            ChatLandscapePanel(
+                ui = ui,
+                draft = draft,
+                onDraftChange = updateDraft,
+                onSend = sendDraft,
+                onClose = closeComposer,
+                focusRequester = composerFocus,
+                onFocusChanged = { composerFocused = it },
+                maxHistoryHeight = historyMax,
                 modifier = Modifier
                     .align(AbsoluteAlignment.BottomRight)
                     .imePadding()
                     .padding(end = 10.dp, bottom = 14.dp)
-                    .widthIn(min = 240.dp, max = 340.dp)
-            ) {
-                ChatInputRow(
-                    draft = draft,
-                    onDraftChange = updateDraft,
-                    onSend = sendDraft,
-                    onFocusChanged = { composerFocused = it },
-                    focusRequester = composerFocus,
-                    onClose = closeComposer,
-                    modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp)
-                )
-            }
+                    .widthIn(min = 270.dp, max = 360.dp)
+            )
         }
 
         // 6b. Prominent typing banner at the top (visible even when controls/chat are closed)
@@ -1061,6 +1051,26 @@ fun WatchScreen(vm: WatchViewModel, onMinimize: () -> Unit = {}, onLeave: () -> 
                 text = { Text(stringResource(R.string.room_full_text)) },
                 confirmButton = {
                     TextButton(onClick = onLeave) { Text(stringResource(R.string.room_full_ok)) }
+                }
+            )
+        }
+
+        if (showTypingPauseConfirm) {
+            GlassAlertDialog(
+                onDismissRequest = { showTypingPauseConfirm = false },
+                shape = MaterialTheme.shapes.large,
+                title = { Text(stringResource(R.string.typing_pause_title)) },
+                text = { Text(stringResource(R.string.typing_pause_confirm)) },
+                confirmButton = {
+                    TextButton(onClick = {
+                        showTypingPauseConfirm = false
+                        vm.setTypingNoPause(true)
+                    }) { Text(stringResource(R.string.typing_pause_yes)) }
+                },
+                dismissButton = {
+                    TextButton(onClick = { showTypingPauseConfirm = false }) {
+                        Text(stringResource(R.string.typing_pause_no))
+                    }
                 }
             )
         }
@@ -2207,6 +2217,85 @@ private fun ChatSplitPanel(
 }
 
 @Composable
+private fun ChatLandscapePanel(
+    ui: WatchUiState,
+    draft: String,
+    onDraftChange: (String) -> Unit,
+    onSend: () -> Unit,
+    onClose: () -> Unit,
+    focusRequester: FocusRequester,
+    onFocusChanged: (Boolean) -> Unit,
+    maxHistoryHeight: Dp,
+    modifier: Modifier = Modifier
+) {
+    val listState = rememberLazyListState()
+    LaunchedEffect(ui.messages.size) {
+        if (ui.messages.isNotEmpty()) runCatching { listState.animateScrollToItem(ui.messages.size - 1) }
+    }
+    Surface(
+        modifier = modifier,
+        shape = RoundedCornerShape(20.dp),
+        color = Color.Black.copy(alpha = 0.78f),
+        border = BorderStroke(1.dp, Color.White.copy(alpha = 0.25f)),
+        tonalElevation = 0.dp
+    ) {
+        Column(Modifier.fillMaxWidth()) {
+            Row(
+                modifier = Modifier.fillMaxWidth().padding(start = 12.dp, end = 4.dp, top = 2.dp, bottom = 2.dp),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Text(
+                    text = stringResource(R.string.watch_chat_title),
+                    style = MaterialTheme.typography.titleSmall,
+                    fontWeight = FontWeight.Bold,
+                    color = Color.White
+                )
+                Spacer(Modifier.weight(1f))
+                IconButton(onClick = onClose, modifier = Modifier.size(34.dp)) {
+                    Icon(
+                        imageVector = Icons.Rounded.Close,
+                        contentDescription = stringResource(R.string.drawer_close),
+                        tint = Color.White.copy(alpha = 0.8f),
+                        modifier = Modifier.size(18.dp)
+                    )
+                }
+            }
+            HorizontalDivider(color = Color.White.copy(alpha = 0.15f))
+            if (ui.messages.isEmpty()) {
+                Box(Modifier.fillMaxWidth().heightIn(min = 42.dp), contentAlignment = Alignment.Center) {
+                    Text(
+                        text = stringResource(R.string.watch_chat_empty),
+                        style = MaterialTheme.typography.bodySmall,
+                        color = Color.White.copy(alpha = 0.65f)
+                    )
+                }
+            } else {
+                LazyColumn(
+                    state = listState,
+                    modifier = Modifier.fillMaxWidth().heightIn(max = maxHistoryHeight),
+                    contentPadding = PaddingValues(horizontal = 10.dp, vertical = 6.dp),
+                    verticalArrangement = Arrangement.spacedBy(4.dp)
+                ) {
+                    items(items = ui.messages, key = { it.id }) { msg ->
+                        HallMessageRow(msg) { }
+                    }
+                }
+            }
+            HorizontalDivider(color = Color.White.copy(alpha = 0.12f))
+            ChatInputRow(
+                draft = draft,
+                onDraftChange = onDraftChange,
+                onSend = onSend,
+                onFocusChanged = onFocusChanged,
+                focusRequester = focusRequester,
+                onClose = null,
+                modifier = Modifier.padding(horizontal = 8.dp, vertical = 2.dp)
+            )
+        }
+    }
+}
+
+@Composable
 private fun LiveFeedLane(
     items: List<LiveFeedItem>,
     onExpired: (String) -> Unit,
@@ -2485,8 +2574,7 @@ private fun TopOverlay(
     onPickSource: () -> Unit,
     onJumpTime: () -> Unit,
     onOpenSubtitles: () -> Unit,
-    onOpenLyrics: () -> Unit,
-    onClearLyrics: () -> Unit,
+    onToggleTypingPause: () -> Unit,
     onRetryConnection: () -> Unit,
     onMinimize: () -> Unit,
     onCloseRoom: () -> Unit,
@@ -2559,6 +2647,16 @@ private fun TopOverlay(
                 )
             }
             Spacer(Modifier.weight(1f))
+            if (vm.config.mediaKind != MediaKind.MUSIC) {
+                IconButton(onClick = onToggleTypingPause, modifier = Modifier.size(36.dp)) {
+                    Icon(
+                        Icons.Rounded.Keyboard,
+                        contentDescription = stringResource(R.string.typing_pause_toggle),
+                        tint = if (ui.typingNoPause) MaterialTheme.colorScheme.primary else Color.White.copy(alpha = 0.62f),
+                        modifier = Modifier.size(20.dp)
+                    )
+                }
+            }
             Box {
                 IconButton(onClick = { sleepMenuOpen = true }, modifier = Modifier.size(36.dp)) {
                     Icon(
@@ -2641,25 +2739,6 @@ private fun TopOverlay(
                                 onOpenSubtitles()
                             }
                         )
-                        GlassDropdownDivider()
-                        DropdownMenuItem(
-                            text = { Text(stringResource(R.string.lyrics_pick)) },
-                            leadingIcon = { Icon(Icons.Rounded.Subtitles, contentDescription = null) },
-                            onClick = {
-                                onMoreExpandedChange(false)
-                                onOpenLyrics()
-                            }
-                        )
-                        if (ui.lyricsText.isNotBlank()) {
-                            DropdownMenuItem(
-                                text = { Text(stringResource(R.string.lyrics_clear)) },
-                                leadingIcon = { Icon(Icons.Rounded.Close, contentDescription = null) },
-                                onClick = {
-                                    onMoreExpandedChange(false)
-                                    onClearLyrics()
-                                }
-                            )
-                        }
                     }
                     DropdownMenuItem(
                         text = { Text(stringResource(R.string.watch_people_label)) },

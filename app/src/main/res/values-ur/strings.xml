@@ -461,4 +461,9 @@
     <string name="copied">کاپی ہو گیا۔</string>
     <string name="pip_player">پاپ اپ پلیئر (کمرے میں رہنا)</string>
     <string name="pip_expand">کمرے میں واپس جائیں۔</string>
+    <string name="typing_pause_toggle">Do not pause while typing</string>
+    <string name="typing_pause_title">Do not pause while typing</string>
+    <string name="typing_pause_confirm">Do you agree that your film won't pause while you type?</string>
+    <string name="typing_pause_yes">Yes</string>
+    <string name="typing_pause_no">No</string>
 </resources>

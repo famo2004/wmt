@@ -36,8 +36,8 @@ When paused, `target = max(0, pos)`. The 10-second clamp prevents a stale or clo
 
 `decideSync` chooses one of:
 
-- `seek`: state mismatch, or drift beyond the threshold after the 1.8 s seek cooldown;
-- `rate`: smooth playback-rate adjustment within ±8 % (starts above 160 ms remote, 80 ms LAN);
+- `seek`: state mismatch, or drift beyond 3.5 s online / 700 ms LAN after the 12 s online / 2.5 s LAN seek cooldown;
+- `rate`: smooth playback-rate adjustment within ±8 % (starts above 300 ms remote, 80 ms LAN);
 - `none`: close enough or buffering/paused.
 
 Thresholds and vectors are shared between JS and Kotlin. Remote-applied actions set `lastRemoteSeek`/`lastLocalAction` guards so they do not echo back.

@@ -267,10 +267,13 @@
     if (!playing || !ready) return { action: 'none', target: target, rate: 1, reason: ready ? 'paused' : 'buffering' };
     var diff = target - current;
     var absDiff = Math.abs(diff);
-    var seekThreshold = lan ? 700 : 1400;
-    var rateStart = lan ? 80 : 160;
+    // Online guests can lag behind while their connection buffers; seeking every second
+    // reconnects the stream and causes cuts. Use slow speed correction and seek only on big drift.
+    var seekThreshold = lan ? 700 : 3500;
+    var seekCooldown = lan ? 2500 : 12000;
+    var rateStart = lan ? 80 : 300;
     if (absDiff > seekThreshold) {
-      if (Number(p.sinceRemoteSeek) > 1800) return { action: 'seek', target: target, rate: 1, reason: 'drift' };
+      if (Number(p.sinceRemoteSeek) > seekCooldown) return { action: 'seek', target: target, rate: 1, reason: 'drift' };
       return { action: 'none', target: target, rate: 1, reason: 'cooldown' };
     }
     if (absDiff > rateStart) {

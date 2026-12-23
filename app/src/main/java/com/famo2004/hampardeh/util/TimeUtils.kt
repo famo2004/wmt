@@ -107,10 +107,13 @@ object SyncPolicy {
         if (!playing || !ready) return SyncDecision("none", t, 1f, if (ready) "paused" else "buffering")
         val diff = t - current.coerceAtLeast(0L)
         val absDiff = abs(diff)
-        val seekThreshold = if (lan) 700L else 1400L
-        val rateStart = if (lan) 80L else 160L
+        // Online guests can lag behind while their connection buffers; seeking every second
+        // reconnects the stream and causes cuts. Use slow speed correction and seek only on big drift.
+        val seekThreshold = if (lan) 700L else 3500L
+        val seekCooldown = if (lan) 2500L else 12000L
+        val rateStart = if (lan) 80L else 300L
         if (absDiff > seekThreshold) {
-            return if (sinceRemoteSeek > 1800L) SyncDecision("seek", t, 1f, "drift")
+            return if (sinceRemoteSeek > seekCooldown) SyncDecision("seek", t, 1f, "drift")
             else SyncDecision("none", t, 1f, "cooldown")
         }
         if (absDiff > rateStart) {

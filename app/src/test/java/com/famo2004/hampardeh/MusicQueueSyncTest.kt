@@ -76,8 +76,8 @@ class MusicQueueSyncTest {
     @Test fun decideSyncVectors() {
         val st = SyncPolicy.decideSync(true, 5000, 5000, ready = true, playWhenReady = false, sinceRemoteSeek = 0, lan = false)
         assertEquals("seek", st.action); assertEquals("state", st.reason)
-        assertEquals("drift", SyncPolicy.decideSync(true, 9000, 5000, ready = true, playWhenReady = true, sinceRemoteSeek = 5000, lan = false).reason)
-        assertEquals("cooldown", SyncPolicy.decideSync(true, 9000, 5000, ready = true, playWhenReady = true, sinceRemoteSeek = 100, lan = false).reason)
+        assertEquals("drift", SyncPolicy.decideSync(true, 9000, 5000, ready = true, playWhenReady = true, sinceRemoteSeek = 15000, lan = false).reason)
+        assertEquals("cooldown", SyncPolicy.decideSync(true, 9000, 5000, ready = true, playWhenReady = true, sinceRemoteSeek = 5000, lan = false).reason)
         val smooth = SyncPolicy.decideSync(true, 7000, 6700, ready = true, playWhenReady = true, sinceRemoteSeek = 5000, lan = true)
         assertEquals("smooth", smooth.reason); assertEquals("rate", smooth.action); assertEquals(1.067f, smooth.rate, 0.001f)
         assertEquals("buffering", SyncPolicy.decideSync(true, 9000, 1000, ready = false, playWhenReady = true, sinceRemoteSeek = 5000, lan = false).reason)

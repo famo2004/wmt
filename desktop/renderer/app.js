@@ -78,6 +78,7 @@
     drawerOpen: false,
     drawerTab: 'chat',
     typingLocal: false,
+    typingNoPause: localStorage.getItem('wmt_typing_no_pause') === '1',
     lastTypingSent: 0,
     lastLocalAction: 0,
     lastRemoteSeek: 0,
@@ -238,6 +239,22 @@
     updateSleepUi();
     if (typeof showModal === 'function') showModal('dialog-sleep', false);
   }
+  function updateTypingPauseUi() {
+    const btn = $('btn-typing-pause');
+    if (!btn) return;
+    btn.classList.toggle('on', !!state.typingNoPause);
+    btn.setAttribute('aria-pressed', state.typingNoPause ? 'true' : 'false');
+    const label = state.typingNoPause ? 'عدم توقف هنگام تایپ: روشن' : 'عدم توقف هنگام تایپ: خاموش';
+    btn.title = label;
+    btn.setAttribute('aria-label', label);
+  }
+  function setTypingNoPause(on) {
+    state.typingNoPause = !!on;
+    try { localStorage.setItem('wmt_typing_no_pause', state.typingNoPause ? '1' : '0'); } catch (_) {}
+    updateTypingPauseUi();
+    if (state.typingLocal) sendPresence();
+    if (!state.typingNoPause && state.typingLocal) pauseForTalk();
+  }
   function seekVideo(ms) {
     if (!state.loaded) return;
     const dur = durationMs();
@@ -294,13 +311,14 @@
     }
     const diff = target - currentPosMs();
     const absDiff = Math.abs(diff);
-    if (absDiff > 1400) {
-      if (now - state.lastRemoteSeek > 1800) {
+    // Online guests can lag while buffering; avoid repeated seeks that cut the stream.
+    if (absDiff > 3500) {
+      if (now - state.lastRemoteSeek > 12000) {
         try { video.playbackRate = 1; } catch (_) {}
         seekVideo(target);
         state.lastRemoteSeek = now;
       }
-    } else if (absDiff > 160) {
+    } else if (absDiff > 300) {
       const rate = Math.max(0.92, Math.min(1.08, 1 + diff / 4500));
       try {
         if (Math.abs(video.playbackRate - rate) > 0.01) video.playbackRate = rate;
@@ -1086,7 +1104,12 @@
   }
   function cycleMusicRepeat() { musicRequest('set_repeat', { repeat: (state.musicQueue.repeat + 1) % 3 }); }
   function toggleMusicPlay() {
-    if (!state.loaded || !isMusicRoom()) return;
+    if (!isMusicRoom()) return;
+    if (!state.loaded) {
+      const cur = state.musicTracks.find(x => x.id === state.currentTrackId) || state.musicTracks[0];
+      if (cur) playMusicTrack(cur);
+      return;
+    }
     togglePlay();
     renderMusicPanel();
   }
@@ -1101,9 +1124,9 @@
     const ts = Date.now();
     state.helloSentTs.add(ts);
     if (state.helloSentTs.size > 16) state.helloSentTs.delete(state.helloSentTs.values().next().value);
-    return { t: 'hello', from: state.clientId, name: state.name || 'کاربر', role: state.isHost ? 'host' : 'guest', typing: state.typingLocal, ts };
+    return { t: 'hello', from: state.clientId, name: state.name || 'کاربر', role: state.isHost ? 'host' : 'guest', typing: state.typingLocal, noPause: !!state.typingNoPause, ts };
   }
-  function sendPresence() { send({ t: 'presence', typing: state.typingLocal }); }
+  function sendPresence() { send({ t: 'presence', typing: state.typingLocal, noPause: !!state.typingNoPause }); }
   function masterId() {
     if (state.isHost) return state.clientId;
     if (state.hostId) return state.hostId;
@@ -1128,7 +1151,7 @@
     if (state.loaded && !video.paused) { pauseVideo(); updateControls(); }
   }
   function pauseForTalk() {
-    if (isMusicRoom() || !state.loaded) return;
+    if (state.typingNoPause || isMusicRoom() || !state.loaded) return;
     if (!video.paused) {
       const pos = currentPosMs();
       pauseVideo();
@@ -1190,7 +1213,7 @@
     if (!state.typingLocal) {
       state.typingLocal = true;
       state.lastTypingSent = now;
-      pauseForTalk();
+      if (!state.typingNoPause) pauseForTalk();
       sendPresence();
     } else if (now - state.lastTypingSent > 1200) {
       state.lastTypingSent = now;
@@ -1279,7 +1302,7 @@
       }
       const roleHost = msg.role === 'host';
       if (roleHost) state.hostId = from;
-      peer = { id: from, name: msgName || 'کاربر', lastSeen: now, typing: false, typingUntil: 0, role: roleHost ? 'host' : 'guest' };
+      peer = { id: from, name: msgName || 'کاربر', lastSeen: now, typing: false, typingUntil: 0, noPause: !!msg.noPause, role: roleHost ? 'host' : 'guest' };
       state.peers.set(from, peer);
       if (state.isHost) {
         send({ t: 'join_ok', to: from, name: state.name || 'کاربر', role: 'host' });
@@ -1291,11 +1314,12 @@
       if (msg.role === 'host') { peer.role = 'host'; state.hostId = from; }
       if (msgName && msgName !== peer.name) { peer.name = msgName; renderPeople(); renderMessages(); }
     }
+    if (typeof msg.noPause === 'boolean') peer.noPause = !!msg.noPause;
     if (typeof msg.typing === 'boolean') {
       const wasTyping = !!peer.typing;
       peer.typing = msg.typing;
       peer.typingUntil = msg.typing ? now + 4500 : 0;
-      if (msg.typing && !wasTyping) peerTalkStarted();
+      if (msg.typing && !wasTyping && !peer.noPause) peerTalkStarted();
       renderTyping(); renderPeople();
     }
     if (type === 'hello' && msg.ts) {
@@ -1519,6 +1543,8 @@
     if ($('btn-source')) $('btn-source').classList.toggle('hidden', !!music);
     if ($('btn-subs')) $('btn-subs').classList.toggle('hidden', !!music);
     if ($('btn-lyrics')) $('btn-lyrics').classList.toggle('hidden', !!music);
+    if ($('btn-typing-pause')) $('btn-typing-pause').classList.toggle('hidden', !!music);
+    updateTypingPauseUi();
     renderMusicPanel();
     state.bothLocal = !!bothLocal;
     state.localCopyUrl = '';
@@ -2421,6 +2447,18 @@
   $('panel-close').addEventListener('click', closeDrawer);
   $('tab-chat').addEventListener('click', () => openDrawer('chat'));
   $('tab-people').addEventListener('click', () => openDrawer('people'));
+  if ($('btn-typing-pause')) {
+    updateTypingPauseUi();
+    $('btn-typing-pause').addEventListener('click', () => {
+      if (state.typingNoPause) setTypingNoPause(false);
+      else showModal('dialog-typing-pause', true);
+    });
+  }
+  if ($('typing-pause-yes')) $('typing-pause-yes').addEventListener('click', () => {
+    showModal('dialog-typing-pause', false);
+    setTypingNoPause(true);
+  });
+  if ($('typing-pause-no')) $('typing-pause-no').addEventListener('click', () => showModal('dialog-typing-pause', false));
   $('btn-source').addEventListener('click', openSourceDialog);
   $('btn-subs').addEventListener('click', () => { renderSubsDialog(); showModal('dialog-subs', true); });
   if ($('btn-subs-bar')) $('btn-subs-bar').addEventListener('click', () => { renderSubsDialog(); showModal('dialog-subs', true); });

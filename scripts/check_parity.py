@@ -95,10 +95,18 @@ must(video, r'VideoProgressStore', 'Android video resume progress')
 watchvm = 'app/src/main/java/com/famo2004/hampardeh/ui/watch/WatchViewModel.kt'
 must(watchvm, r'stopForOtherMedia', 'Android room playback stops local music')
 must_not(watchvm, r'VideoProgressStore|saveVideoProgress|resumeTargetMs|progressKey', 'Android room video resume/progress (removed)')
-must(watchvm, r'if \(json\.has\("lyricsText"\) && !isMusicRoom\(\)\)', 'Android room lyrics stay video-only')
-must(watchvm, r'if \(!isMusicRoom\(\) && _ui\.value\.lyricsText\.isNotEmpty\(\)\)', 'Android music room never sends lyrics')
-must(watchvm, r'fun setLyrics[\s\S]*?if \(closed \|\| isMusicRoom\(\)\) return', 'Android lyrics only for video rooms')
-must('app/src/main/java/com/famo2004/hampardeh/ui/watch/WatchScreen.kt', r'R\.string\.lyrics_pick', 'Android video-room lyrics menu')
+must_not(watchvm, r'lyricsText|lyricsTitle|setLyrics|clearLyrics', 'Android video-room lyrics (removed)')
+watch_screen = 'app/src/main/java/com/famo2004/hampardeh/ui/watch/WatchScreen.kt'
+must_not(watch_screen, r'lyrics_picker|lyricsPicker|onOpenLyrics|onClearLyrics|R\.string\.lyrics_(pick|clear)', 'Android video-room lyrics menu (removed)')
+must(watchvm, r'typingNoPause', 'Android typing no-pause setting')
+must(watch_screen, r'typing_pause_confirm', 'Android typing no-pause confirm dialog')
+must(watch_screen, r'ChatLandscapePanel', 'Android landscape chat history panel')
+for rel in ['web/index.html','desktop/renderer/index.html']:
+    must(rel, r'id="btn-typing-pause"', 'typing no-pause icon button')
+    must(rel, r'id="dialog-typing-pause"', 'typing no-pause confirm dialog')
+for rel in ['web/app.js','desktop/renderer/app.js']:
+    must(rel, r'typingNoPause', 'typing no-pause behavior')
+    must(rel, r'noPause', 'typing no-pause presence flag')
 watch = 'app/src/main/java/com/famo2004/hampardeh/ui/watch/WatchScreen.kt'
 must(watch, r'GlassDropdownMenu', 'Android glass room menu')
 must(watch, r'fontFamily = VazirFamily', 'Android room bold subtitle font')

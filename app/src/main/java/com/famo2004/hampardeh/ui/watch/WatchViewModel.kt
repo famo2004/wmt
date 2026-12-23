@@ -56,7 +56,6 @@ import com.famo2004.hampardeh.util.MusicTrackModel
 import com.famo2004.hampardeh.util.SubtitleCue
 import com.famo2004.hampardeh.util.SubtitleParser
 import com.famo2004.hampardeh.util.SyncPolicy
-import com.famo2004.hampardeh.util.normalizeLyrics
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -184,6 +183,7 @@ data class WatchUiState(
     val unreadCount: Int = 0,
     val sleepTimerEndMs: Long = 0L,
     val typingNames: List<String> = emptyList(),
+    val typingNoPause: Boolean = false,
     val iAmSharingScreen: Boolean = false,
     val screenShare: ScreenShareUi? = null,
     val roomFull: Boolean = false,
@@ -207,8 +207,6 @@ data class WatchUiState(
     val jpegShare: Bitmap? = null,
     val jpegSenderName: String? = null,
     val kicked: Boolean = false,
-    val lyricsText: String = "",
-    val lyricsTitle: String = "",
     val musicTracks: List<MusicTrackUi> = emptyList(),
     val currentTrackId: String = "",
     val musicRev: Int = 0,
@@ -266,6 +264,7 @@ class WatchViewModel(private val app: Application, val config: WatchConfig) {
             subtitleTextArgb = prefs.getInt("sub_text", 0xFFFFFFFF.toInt()),
             subtitleBold = prefs.getBoolean("sub_bold", false),
             subtitleLineSpacing = prefs.getFloat("sub_line", 1.35f).coerceIn(0.9f, 2.5f),
+            typingNoPause = prefs.getBoolean("typing_no_pause", false),
         )
     )
     val ui: StateFlow<WatchUiState> = _ui.asStateFlow()
@@ -282,6 +281,7 @@ class WatchViewModel(private val app: Application, val config: WatchConfig) {
         var lastSeen: Long,
         var typing: Boolean = false,
         var typingUntil: Long = 0L,
+        var noPause: Boolean = false,
         var isHostRole: Boolean = false
     )
 
@@ -289,6 +289,7 @@ class WatchViewModel(private val app: Application, val config: WatchConfig) {
     private val blockedIds = HashSet<String>()
     @Volatile private var hostId: String? = if (isHost) clientId else null
     @Volatile private var typingLocal = false
+    @Volatile private var typingNoPause = prefs.getBoolean("typing_no_pause", false)
     private var lastHelloAt = 0L
     private var lastTickAt = 0L
     private var lastTypingPresenceAt = 0L
@@ -513,6 +514,7 @@ class WatchViewModel(private val app: Application, val config: WatchConfig) {
             .put("name", myName)
             .put("role", if (isHost) "host" else "guest")
             .put("typing", typingLocal)
+            .put("noPause", typingNoPause)
             .put("ts", ts)
     }
 
@@ -529,7 +531,7 @@ class WatchViewModel(private val app: Application, val config: WatchConfig) {
     }
 
     private fun sendPresence() {
-        send(JSONObject().put("t", "presence").put("typing", typingLocal))
+        send(JSONObject().put("t", "presence").put("typing", typingLocal).put("noPause", typingNoPause))
     }
 
     private fun onLinkEvent(event: LinkEvent) {
@@ -710,12 +712,13 @@ class WatchViewModel(private val app: Application, val config: WatchConfig) {
         }
         val p = peer
         var dirty = false
+        if (json.has("noPause")) p.noPause = json.optBoolean("noPause", false)
         if (json.has("typing")) {
             val wasTyping = p.typing
             val newTyping = json.optBoolean("typing", false)
             p.typing = newTyping
             p.typingUntil = if (newTyping) now + 4500L else 0L
-            if (newTyping && !wasTyping) onSomeoneStartedTalking()
+            if (newTyping && !wasTyping && !p.noPause) onSomeoneStartedTalking()
             dirty = true
         }
         when (type) {
@@ -810,11 +813,6 @@ class WatchViewModel(private val app: Application, val config: WatchConfig) {
                     val parsed = parseMusicQueue(mq)
                     if (parsed.rev > musicQueueState.rev) applyMusicQueueState(parsed, pause = mq.optString("reason") in setOf("current_removed", "replaced"), reason = mq.optString("reason"))
                 }
-                if (json.has("lyricsText") && !isMusicRoom()) {
-                    val lt = json.optString("lyricsText").take(60000)
-                    val ltitle = json.optString("lyricsTitle").trim().take(80)
-                    _ui.update { it.copy(lyricsText = lt, lyricsTitle = ltitle) }
-                }
                 val mArr = json.optJSONArray("musicTracks")
                 if (mArr != null && mq == null && mArr.length() > 0 && musicQueueState.rev == 0) {
                     val models = ArrayList<MusicTrackModel>()
@@ -869,9 +867,6 @@ class WatchViewModel(private val app: Application, val config: WatchConfig) {
             .put("pos", if (hasLoaded) player.currentPosition.coerceAtLeast(0L) else 0L)
         val src = currentSourceJson
         if (src != null) msg.put("source", src) else msg.put("source", JSONObject.NULL)
-        if (!isMusicRoom() && _ui.value.lyricsText.isNotEmpty()) {
-            msg.put("lyricsText", _ui.value.lyricsText).put("lyricsTitle", _ui.value.lyricsTitle)
-        }
         if (_ui.value.musicTracks.isNotEmpty()) {
             msg.put("musicTracks", musicTracksJson(_ui.value.musicTracks))
         }
@@ -892,7 +887,7 @@ class WatchViewModel(private val app: Application, val config: WatchConfig) {
     }
 
     private fun pauseForTalk() {
-        if (!hasLoaded || isMusicRoom()) return
+        if (typingNoPause || !hasLoaded || isMusicRoom()) return
         if (player.playWhenReady && player.playbackState != Player.STATE_ENDED) {
             val pos = player.currentPosition.coerceAtLeast(0L)
             player.pause()
@@ -1526,19 +1521,6 @@ class WatchViewModel(private val app: Application, val config: WatchConfig) {
         }
     }
 
-    fun setLyrics(raw: String, title: String = "") {
-        if (closed || isMusicRoom()) return
-        val text = normalizeLyrics(raw)
-        val cleanTitle = title.trim().take(80)
-        _ui.update { it.copy(lyricsText = text, lyricsTitle = cleanTitle) }
-        send(JSONObject().put("t", "lyrics").put("text", text).put("title", cleanTitle))
-    }
-
-    fun clearLyrics() {
-        if (closed || isMusicRoom()) return
-        _ui.update { it.copy(lyricsText = "", lyricsTitle = "") }
-        send(JSONObject().put("t", "lyrics").put("text", "").put("title", ""))
-    }
 
     private fun musicTracksJson(tracks: List<MusicTrackUi>): JSONArray {
         val arr = JSONArray()
@@ -2064,6 +2046,7 @@ class WatchViewModel(private val app: Application, val config: WatchConfig) {
 
     /** Pause film the moment the inline message composer opens; remember whether to resume on send. */
     fun beginChatComposer() {
+        if (typingNoPause) { composerPausedPlayback = false; return }
         if (!hasLoaded || isMusicRoom()) { composerPausedPlayback = false; return }
         if (player.playWhenReady && player.playbackState != Player.STATE_ENDED) {
             composerPausedPlayback = true
@@ -2091,13 +2074,22 @@ class WatchViewModel(private val app: Application, val config: WatchConfig) {
         updateSnapshot()
     }
 
+    fun setTypingNoPause(enabled: Boolean) {
+        typingNoPause = enabled
+        prefs.edit().putBoolean("typing_no_pause", enabled).apply()
+        _ui.update { it.copy(typingNoPause = enabled) }
+        if (typingLocal) sendPresence()
+        if (enabled && composerPausedPlayback) endChatComposer()
+        else if (!enabled && typingLocal) pauseForTalk()
+    }
+
     fun notifyTyping() {
         if (closed) return
         val now = SystemClock.elapsedRealtime()
         if (!typingLocal) {
             typingLocal = true
             lastTypingPresenceAt = now
-            pauseForTalk()
+            if (!typingNoPause) pauseForTalk()
             sendPresence()
         } else if (now - lastTypingPresenceAt > 1200L) {
             lastTypingPresenceAt = now

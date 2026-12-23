@@ -111,7 +111,7 @@
       "current": 5000,
       "ready": true,
       "playWhenReady": true,
-      "sinceRemoteSeek": 5000,
+      "sinceRemoteSeek": 15000,
       "lan": false,
       "expect": {
         "action": "seek",
@@ -126,7 +126,7 @@
       "current": 5000,
       "ready": true,
       "playWhenReady": true,
-      "sinceRemoteSeek": 100,
+      "sinceRemoteSeek": 5000,
       "lan": false,
       "expect": {
         "action": "none",

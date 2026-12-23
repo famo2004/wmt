@@ -125,6 +125,12 @@
     <div class="modal-actions"><button id="room-name-ok" class="btn primary">ذخیره</button><button id="room-name-cancel" class="btn ghost">انصراف</button></div>
   </div></div>
 
+  <div id="dialog-typing-pause" class="modal hidden"><div class="modal-box">
+    <h3>عدم توقف هنگام تایپ</h3>
+    <p class="muted small" style="margin:0;line-height:1.8;">آیا موافقی که موقع تایپ دیگه استپ نشه فیلمت؟</p>
+    <div class="modal-actions"><button id="typing-pause-yes" class="btn primary">آره</button><button id="typing-pause-no" class="btn ghost">نه</button></div>
+  </div></div>
+
   <div id="dialog-join" class="modal hidden"><div class="modal-box">
     <h3>ورود به اتاق</h3>
     <input id="join-code" class="input" maxlength="12" placeholder="ABCD-EFGH" autocapitalize="characters">
@@ -146,6 +152,7 @@
     <button id="btn-close-room" class="btn ghost small hidden" title="بستن اتاق برای همه">بستن اتاق</button>
     <button id="btn-source" class="btn ghost small" title="تغییر فیلم">فیلم</button>
     <button id="btn-lyrics" class="btn ghost small hidden" title="متن آهنگ">متن آهنگ</button>
+    <button id="btn-typing-pause" class="btn ghost small icon-only hidden" title="عدم توقف هنگام تایپ" aria-label="عدم توقف هنگام تایپ" aria-pressed="false"><svg viewBox="0 0 24 24" width="17" height="17" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="2" y="6" width="20" height="12" rx="2"/><path d="M6 10h.01M10 10h.01M14 10h.01M18 10h.01M7 14h10"/></svg></button>
     <button id="btn-sleep" class="btn ghost small icon-only" title="تایمر خواب" aria-label="تایمر خواب"><svg viewBox="0 0 24 24" width="17" height="17" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="13" r="8"/><path d="M12 9v4l2.5 1.5M9 2h6M12 2v3"/></svg></button>
     <button id="btn-subs" class="btn ghost small" title="زیرنویس">زیرنویس</button>
   </div>
@@ -448,9 +455,9 @@
 <input id="music-copy-input" type="file" accept="audio/*" class="hidden">
 <script src="subtitles.js?v=2"></script>
 <script src="embedded-subs.js?v=8"></script>
-<script src="core.js?v=1"></script>
+<script src="core.js?v=2"></script>
 <script src="room.js?v=10"></script>
-<script src="i18n.js?v=2"></script>
-<script src="app.js?v=34"></script>
+<script src="i18n.js?v=3"></script>
+<script src="app.js?v=35"></script>
 </body>
 </html>
