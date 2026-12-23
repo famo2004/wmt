@@ -463,7 +463,7 @@
     <string name="pip_expand">Wróć do pokoju</string>
     <string name="typing_pause_toggle">Do not pause while typing</string>
     <string name="typing_pause_title">Do not pause while typing</string>
-    <string name="typing_pause_confirm">Do you agree that your film won't pause while you type?</string>
+    <string name="typing_pause_confirm">Do you agree that your film will not pause while you type?</string>
     <string name="typing_pause_yes">Yes</string>
     <string name="typing_pause_no">No</string>
 </resources>
