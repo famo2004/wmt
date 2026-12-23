@@ -79,6 +79,7 @@
   const $ = (id) => document.getElementById(id);
   const R = window.WMTWebRoom;
   const video = $('video');
+  const IS_IOS = /iPad|iPhone|iPod/.test(navigator.userAgent || '') || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
 
   const state = {
     screen: 'home',
@@ -1811,6 +1812,7 @@
       $('screen-room').classList.toggle('music-room-active', !!music);
       $('screen-room').classList.remove('film-ui-hidden', 'film-focus-mode');
     }
+    document.documentElement.classList.remove('web-pseudo-fullscreen');
     if ($('music-panel')) $('music-panel').classList.toggle('hidden', !music);
     if ($('btn-source')) $('btn-source').classList.toggle('hidden', !!music);
     if ($('btn-subs')) $('btn-subs').classList.toggle('hidden', !!music);
@@ -1887,6 +1889,7 @@
     state.blocked = new Set();
     state.focusMode = false;
     if ($('screen-room')) $('screen-room').classList.remove('music-room-active', 'film-ui-hidden', 'film-focus-mode'); document.documentElement.classList.remove('force-landscape');
+    document.documentElement.classList.remove('web-pseudo-fullscreen');
     showScreen('home');
     renderRecent();
     setTimeout(() => { state.closed = false; }, 50);
@@ -2074,6 +2077,7 @@
   setInterval(() => { updateTimes(); updateSubtitleOverlay(); }, 200);
   function syncForcedLandscape() {
     const html = document.documentElement;
+    if (IS_IOS) { html.classList.remove('force-landscape'); return; }
     if (state.focusMode && window.innerHeight > window.innerWidth) {
       html.classList.add('force-landscape');
       html.style.setProperty('--fl-w', window.innerWidth + 'px');
@@ -2083,20 +2087,25 @@
     }
   }
   function lockLandscape() {
-    try {
-      if (screen.orientation && screen.orientation.lock) {
-        screen.orientation.lock('landscape').catch(() => {});
-      }
-    } catch (_) {}
+    if (!IS_IOS) {
+      try {
+        if (screen.orientation && screen.orientation.lock) {
+          screen.orientation.lock('landscape').catch(() => {});
+        }
+      } catch (_) {}
+    }
     syncForcedLandscape();
     setTimeout(syncForcedLandscape, 250);
     setTimeout(syncForcedLandscape, 700);
   }
   function unlockLandscape() {
-    try {
-      if (screen.orientation && screen.orientation.unlock) screen.orientation.unlock();
-    } catch (_) {}
+    if (!IS_IOS) {
+      try {
+        if (screen.orientation && screen.orientation.unlock) screen.orientation.unlock();
+      } catch (_) {}
+    }
     document.documentElement.classList.remove('force-landscape');
+    document.documentElement.classList.remove('web-pseudo-fullscreen');
   }
   function applyUiVisibility() {
     const hidden = !state.controlsVisible;
@@ -2109,6 +2118,7 @@
     const room = $('screen-room');
     state.controlsVisible = !state.focusMode;
     if (room) room.classList.toggle('film-ui-hidden', !!state.focusMode);
+    if (IS_IOS) document.documentElement.classList.toggle('web-pseudo-fullscreen', !!state.focusMode);
     applyUiVisibility();
     if (!state.focusMode) {
       unlockLandscape();
@@ -2119,6 +2129,7 @@
     const was = state.focusMode;
     state.focusMode = false;
     state.controlsVisible = true;
+    document.documentElement.classList.remove('web-pseudo-fullscreen');
     applyUiVisibility();
     unlockLandscape();
     if (exitFs && document.fullscreenElement) document.exitFullscreen().catch(() => {});
@@ -3007,6 +3018,14 @@
     state.focusMode = true;
     state.controlsVisible = false;
     applyUiVisibility();
+    if (IS_IOS) {
+      // iOS Safari has no reliable fullscreen for page elements and rotates badly;
+      // fill the viewport with CSS instead and keep the native video visible.
+      document.documentElement.classList.add('web-pseudo-fullscreen');
+      lockLandscape();
+      updateControls();
+      return;
+    }
     const el = document.getElementById('screen-room');
     if (!document.fullscreenElement) {
       const fs = el.requestFullscreen ? el.requestFullscreen() : Promise.reject();

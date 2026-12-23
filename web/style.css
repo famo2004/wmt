@@ -1579,3 +1579,57 @@ html[dir="ltr"] .field-label, html[dir="ltr"] .card-head, html[dir="ltr"] .modal
 .tap-play { position: absolute; left: 50%; top: 50%; transform: translate(-50%, -50%); z-index: 16; min-width: 150px; min-height: 46px; padding: 8px 18px; border-radius: 999px; border: 1.2px solid var(--primary); background: rgba(0,0,0,.55); color: #fff; font: inherit; font-size: 14px; font-weight: 700; cursor: pointer; backdrop-filter: blur(12px); -webkit-backdrop-filter: blur(12px); }
 .tap-play:active { transform: translate(-50%, -50%) scale(.96); }
 html[dir="ltr"] .tap-play { direction: ltr; }
+
+/* iOS Safari pseudo-fullscreen: fill viewport with the real video, no rotated blank frame. */
+html.web-pseudo-fullscreen,
+html.web-pseudo-fullscreen body {
+  overflow: hidden !important;
+  width: 100% !important;
+  height: 100% !important;
+  background: #000 !important;
+  overscroll-behavior: none !important;
+}
+html.web-pseudo-fullscreen #screen-room {
+  position: fixed !important;
+  inset: 0 !important;
+  left: 0 !important;
+  top: 0 !important;
+  width: 100vw !important;
+  height: 100vh !important;
+  height: 100dvh !important;
+  max-width: none !important;
+  max-height: none !important;
+  margin: 0 !important;
+  transform: none !important;
+  border-radius: 0 !important;
+  background: #000 !important;
+  z-index: 9999 !important;
+  overflow: hidden !important;
+}
+html.web-pseudo-fullscreen #screen-room .room-wrap,
+html.web-pseudo-fullscreen #screen-room .film-area {
+  position: relative !important;
+  width: 100% !important;
+  height: 100% !important;
+  min-height: 0 !important;
+  background: #000 !important;
+}
+html.web-pseudo-fullscreen #screen-room .stage {
+  position: absolute !important;
+  inset: 0 !important;
+  width: 100% !important;
+  height: 100% !important;
+  min-height: 0 !important;
+  background: #000 !important;
+  z-index: 1 !important;
+}
+html.web-pseudo-fullscreen #screen-room #video {
+  display: block !important;
+  width: 100% !important;
+  height: 100% !important;
+  max-width: none !important;
+  max-height: none !important;
+  object-fit: contain !important;
+  background: #000 !important;
+  transform: none !important;
+}
