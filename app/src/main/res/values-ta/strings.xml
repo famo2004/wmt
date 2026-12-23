@@ -461,9 +461,9 @@
     <string name="copied">நகலெடுக்கப்பட்டது</string>
     <string name="pip_player">பாப்அப் பிளேயர் (அறையில் தங்கவும்)</string>
     <string name="pip_expand">அறைக்குத் திரும்பு</string>
-    <string name="typing_pause_toggle">Do not pause while typing</string>
-    <string name="typing_pause_title">Do not pause while typing</string>
-    <string name="typing_pause_confirm">Do you agree that your film will not pause while you type?</string>
+    <string name="typing_pause_toggle">Pause while typing</string>
+    <string name="typing_pause_title">Pause while typing</string>
+    <string name="typing_pause_confirm">Do you agree that your film will pause while you type?</string>
     <string name="typing_pause_yes">Yes</string>
     <string name="typing_pause_no">No</string>
     <string name="video_details_title">Video details</string>

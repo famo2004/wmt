@@ -78,7 +78,7 @@
     drawerOpen: false,
     drawerTab: 'chat',
     typingLocal: false,
-    typingNoPause: localStorage.getItem('wmt_typing_no_pause') === '1',
+    pauseWhileTyping: localStorage.getItem('wmt_pause_while_typing') === '1',
     lastTypingSent: 0,
     lastLocalAction: 0,
     lastRemoteSeek: 0,
@@ -285,18 +285,18 @@
   function updateTypingPauseUi() {
     const btn = $('btn-typing-pause');
     if (!btn) return;
-    btn.classList.toggle('on', !!state.typingNoPause);
-    btn.setAttribute('aria-checked', state.typingNoPause ? 'true' : 'false');
-    const label = state.typingNoPause ? 'عدم توقف هنگام تایپ: روشن' : 'عدم توقف هنگام تایپ: خاموش';
+    btn.classList.toggle('on', !!state.pauseWhileTyping);
+    btn.setAttribute('aria-checked', state.pauseWhileTyping ? 'true' : 'false');
+    const label = state.pauseWhileTyping ? 'توقف هنگام تایپ: روشن' : 'توقف هنگام تایپ: خاموش';
     btn.title = label;
     btn.setAttribute('aria-label', label);
   }
-  function setTypingNoPause(on) {
-    state.typingNoPause = !!on;
-    try { localStorage.setItem('wmt_typing_no_pause', state.typingNoPause ? '1' : '0'); } catch (_) {}
+  function setPauseWhileTyping(on) {
+    state.pauseWhileTyping = !!on;
+    try { localStorage.setItem('wmt_pause_while_typing', state.pauseWhileTyping ? '1' : '0'); } catch (_) {}
     updateTypingPauseUi();
     if (state.typingLocal) sendPresence();
-    if (!state.typingNoPause && state.typingLocal) pauseForTalk();
+    if (state.pauseWhileTyping && state.typingLocal) pauseForTalk();
   }
   function seekVideo(ms) {
     if (!state.loaded) return;
@@ -306,7 +306,7 @@
     try { video.currentTime = t / 1000; } catch (_) {}
   }
   // Room playback starts from the beginning; old device-saved resume positions were removed.
-  try { localStorage.removeItem('wmt_video_progress_v1'); } catch (_) {}
+  try { localStorage.removeItem('wmt_video_progress_v1'); localStorage.removeItem('wmt_typing_no_pause'); } catch (_) {}
   function applyRoomPlayback(pos, playing) {
     if (!state.loaded) return;
     const target = Math.max(0, Number(pos) || 0);
@@ -1170,9 +1170,9 @@
     const ts = Date.now();
     state.helloSentTs.add(ts);
     if (state.helloSentTs.size > 16) state.helloSentTs.delete(state.helloSentTs.values().next().value);
-    return { t: 'hello', from: state.clientId, name: state.name || 'کاربر', role: state.isHost ? 'host' : 'guest', typing: state.typingLocal, noPause: !!state.typingNoPause, ts };
+    return { t: 'hello', from: state.clientId, name: state.name || 'کاربر', role: state.isHost ? 'host' : 'guest', typing: state.typingLocal, noPause: !state.pauseWhileTyping, ts };
   }
-  function sendPresence() { send({ t: 'presence', typing: state.typingLocal, noPause: !!state.typingNoPause }); }
+  function sendPresence() { send({ t: 'presence', typing: state.typingLocal, noPause: !state.pauseWhileTyping }); }
   function masterId() {
     if (state.isHost) return state.clientId;
     if (state.hostId) return state.hostId;
@@ -1197,7 +1197,7 @@
     if (state.loaded && !video.paused) { pauseVideo(); updateControls(); }
   }
   function pauseForTalk() {
-    if (state.typingNoPause || isMusicRoom() || !state.loaded) return;
+    if (!state.pauseWhileTyping || isMusicRoom() || !state.loaded) return;
     if (!video.paused) {
       const pos = currentPosMs();
       pauseVideo();
@@ -1256,7 +1256,7 @@
   }
   function notifyTyping() {
     const now = Date.now();
-    if (!state.typingNoPause) pauseForTalk();
+    if (state.pauseWhileTyping) pauseForTalk();
     if (!state.typingLocal) {
       state.typingLocal = true;
       state.lastTypingSent = now;
@@ -2518,13 +2518,13 @@
   if ($('btn-typing-pause')) {
     updateTypingPauseUi();
     $('btn-typing-pause').addEventListener('click', () => {
-      if (state.typingNoPause) setTypingNoPause(false);
+      if (state.pauseWhileTyping) setPauseWhileTyping(false);
       else showModal('dialog-typing-pause', true);
     });
   }
   if ($('typing-pause-yes')) $('typing-pause-yes').addEventListener('click', () => {
     showModal('dialog-typing-pause', false);
-    setTypingNoPause(true);
+    setPauseWhileTyping(true);
   });
   if ($('typing-pause-no')) $('typing-pause-no').addEventListener('click', () => showModal('dialog-typing-pause', false));
   if ($('both-pick-choose')) $('both-pick-choose').addEventListener('click', async () => {

@@ -472,9 +472,9 @@
     <string name="copied">کپی شد</string>
     <string name="pip_player">پنجره شناور (ماندن در اتاق)</string>
     <string name="pip_expand">بازگشت به اتاق</string>
-    <string name="typing_pause_toggle">عدم توقف هنگام تایپ</string>
-    <string name="typing_pause_title">عدم توقف هنگام تایپ</string>
-    <string name="typing_pause_confirm">آیا موافقی که موقع تایپ دیگه استپ نشه فیلمت؟</string>
+    <string name="typing_pause_toggle">توقف هنگام تایپ</string>
+    <string name="typing_pause_title">توقف هنگام تایپ</string>
+    <string name="typing_pause_confirm">آیا موافقی که موقع تایپ فیلمت استپ بشه؟</string>
     <string name="typing_pause_yes">آره</string>
     <string name="typing_pause_no">نه</string>
     <string name="video_details_title">مشخصات ویدیو</string>

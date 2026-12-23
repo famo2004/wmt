@@ -184,7 +184,7 @@ data class WatchUiState(
     val sleepTimerEndMs: Long = 0L,
     val typingNames: List<String> = emptyList(),
     val remoteBothPromptTitle: String? = null,
-    val typingNoPause: Boolean = false,
+    val pauseWhileTyping: Boolean = false,
     val iAmSharingScreen: Boolean = false,
     val screenShare: ScreenShareUi? = null,
     val roomFull: Boolean = false,
@@ -265,7 +265,7 @@ class WatchViewModel(private val app: Application, val config: WatchConfig) {
             subtitleTextArgb = prefs.getInt("sub_text", 0xFFFFFFFF.toInt()),
             subtitleBold = prefs.getBoolean("sub_bold", false),
             subtitleLineSpacing = prefs.getFloat("sub_line", 1.35f).coerceIn(0.9f, 2.5f),
-            typingNoPause = prefs.getBoolean("typing_no_pause", false),
+            pauseWhileTyping = prefs.getBoolean("pause_while_typing", false),
         )
     )
     val ui: StateFlow<WatchUiState> = _ui.asStateFlow()
@@ -290,7 +290,7 @@ class WatchViewModel(private val app: Application, val config: WatchConfig) {
     private val blockedIds = HashSet<String>()
     @Volatile private var hostId: String? = if (isHost) clientId else null
     @Volatile private var typingLocal = false
-    @Volatile private var typingNoPause = prefs.getBoolean("typing_no_pause", false)
+    @Volatile private var pauseWhileTyping = prefs.getBoolean("pause_while_typing", false)
     private var lastHelloAt = 0L
     private var lastTickAt = 0L
     private var lastTypingPresenceAt = 0L
@@ -435,7 +435,7 @@ class WatchViewModel(private val app: Application, val config: WatchConfig) {
 
     init {
         android.util.Log.i("WMT", "VM init start mode=${config.mode}")
-        runCatching { prefs.edit().remove("sub_offset_ms").apply() }
+        runCatching { prefs.edit().remove("sub_offset_ms").remove("typing_no_pause").apply() }
         player.addListener(playerListener)
         val audioAttrs = AudioAttributes.Builder()
             .setUsage(C.USAGE_MEDIA)
@@ -516,7 +516,7 @@ class WatchViewModel(private val app: Application, val config: WatchConfig) {
             .put("name", myName)
             .put("role", if (isHost) "host" else "guest")
             .put("typing", typingLocal)
-            .put("noPause", typingNoPause)
+            .put("noPause", !pauseWhileTyping)
             .put("ts", ts)
     }
 
@@ -533,7 +533,7 @@ class WatchViewModel(private val app: Application, val config: WatchConfig) {
     }
 
     private fun sendPresence() {
-        send(JSONObject().put("t", "presence").put("typing", typingLocal).put("noPause", typingNoPause))
+        send(JSONObject().put("t", "presence").put("typing", typingLocal).put("noPause", !pauseWhileTyping))
     }
 
     private fun onLinkEvent(event: LinkEvent) {
@@ -889,7 +889,7 @@ class WatchViewModel(private val app: Application, val config: WatchConfig) {
     }
 
     private fun pauseForTalk() {
-        if (typingNoPause || !hasLoaded || isMusicRoom()) return
+        if (!pauseWhileTyping || !hasLoaded || isMusicRoom()) return
         if (player.playWhenReady && player.playbackState != Player.STATE_ENDED) {
             val pos = player.currentPosition.coerceAtLeast(0L)
             player.pause()
@@ -2060,7 +2060,7 @@ class WatchViewModel(private val app: Application, val config: WatchConfig) {
 
     /** Pause film the moment the inline message composer opens; remember whether to resume on send. */
     fun beginChatComposer() {
-        if (typingNoPause) { composerPausedPlayback = false; return }
+        if (!pauseWhileTyping) { composerPausedPlayback = false; return }
         if (!hasLoaded || isMusicRoom()) { composerPausedPlayback = false; return }
         if (player.playWhenReady && player.playbackState != Player.STATE_ENDED) {
             composerPausedPlayback = true
@@ -2088,19 +2088,18 @@ class WatchViewModel(private val app: Application, val config: WatchConfig) {
         updateSnapshot()
     }
 
-    fun setTypingNoPause(enabled: Boolean) {
-        typingNoPause = enabled
-        prefs.edit().putBoolean("typing_no_pause", enabled).apply()
-        _ui.update { it.copy(typingNoPause = enabled) }
+    fun setPauseWhileTyping(enabled: Boolean) {
+        pauseWhileTyping = enabled
+        prefs.edit().putBoolean("pause_while_typing", enabled).apply()
+        _ui.update { it.copy(pauseWhileTyping = enabled) }
         if (typingLocal) sendPresence()
-        if (enabled && composerPausedPlayback) endChatComposer()
-        else if (!enabled && typingLocal) pauseForTalk()
+        if (enabled && typingLocal) pauseForTalk()
     }
 
     fun notifyTyping() {
         if (closed) return
         val now = SystemClock.elapsedRealtime()
-        if (!typingNoPause) pauseForTalk()
+        if (pauseWhileTyping) pauseForTalk()
         if (!typingLocal) {
             typingLocal = true
             lastTypingPresenceAt = now

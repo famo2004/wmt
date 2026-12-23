@@ -461,9 +461,9 @@
     <string name="copied">скопировано</string>
     <string name="pip_player">Всплывающий плеер (оставаться в комнате)</string>
     <string name="pip_expand">Вернуться в комнату.</string>
-    <string name="typing_pause_toggle">Do not pause while typing</string>
-    <string name="typing_pause_title">Do not pause while typing</string>
-    <string name="typing_pause_confirm">Do you agree that your film will not pause while you type?</string>
+    <string name="typing_pause_toggle">Pause while typing</string>
+    <string name="typing_pause_title">Pause while typing</string>
+    <string name="typing_pause_confirm">Do you agree that your film will pause while you type?</string>
     <string name="typing_pause_yes">Yes</string>
     <string name="typing_pause_no">No</string>
     <string name="video_details_title">Video details</string>

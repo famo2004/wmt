@@ -866,7 +866,7 @@ fun WatchScreen(vm: WatchViewModel, onMinimize: () -> Unit = {}, onLeave: () -> 
                 onJumpTime = { showTimeDialog = true },
                 onOpenSubtitles = { showSubtitleDialog = true },
                 onToggleTypingPause = {
-                    if (ui.typingNoPause) vm.setTypingNoPause(false) else showTypingPauseConfirm = true
+                    if (ui.pauseWhileTyping) vm.setPauseWhileTyping(false) else showTypingPauseConfirm = true
                 },
                 onRetryConnection = vm::retryConnection,
                 onMinimize = { if (isMusic) { if (!enterPipNow()) onMinimize() } else onMinimize() },
@@ -1066,7 +1066,7 @@ fun WatchScreen(vm: WatchViewModel, onMinimize: () -> Unit = {}, onLeave: () -> 
                 confirmButton = {
                     TextButton(onClick = {
                         showTypingPauseConfirm = false
-                        vm.setTypingNoPause(true)
+                        vm.setPauseWhileTyping(true)
                     }) { Text(stringResource(R.string.typing_pause_yes)) }
                 },
                 dismissButton = {
@@ -2689,7 +2689,7 @@ private fun TopOverlay(
             }
             Spacer(Modifier.weight(1f))
             if (vm.config.mediaKind != MediaKind.MUSIC) {
-                val on = ui.typingNoPause
+                val on = ui.pauseWhileTyping
                 Switch(
                     checked = on,
                     onCheckedChange = { checked -> if (checked != on) onToggleTypingPause() },
