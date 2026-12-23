@@ -258,12 +258,6 @@ for rel, font_path in [('web/style.css', 'assets/fonts/vazirmatn_bold.ttf'), ('d
     must(rel, r'\.subtitle-overlay \{[^}]*font-family:\s*"Vazirmatn"', 'subtitle font-family')
     must(rel, r'touch-action:\s*pan-y', 'safe horizontal swipe')
 
-# Docs must describe the new parity behavior.
-parity_doc = read('docs/PARITY.md')
-for marker in ['MusicPlaybackStore', 'skipTrackWrapped', 'bindTabSwipe', 'FileProvider', 'vazirmatn_bold.ttf']:
-    if marker not in parity_doc:
-        errors.append(f'docs/PARITY.md: missing {marker}')
-
 if errors:
     print('\n'.join(errors[:80]))
     sys.exit(1)

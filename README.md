@@ -1,13 +1,17 @@
+<div align="center">
+
 # WMT
+
+### Watch Movies Together
 
 تماشای هم‌زمان فیلم و موزیک با دوستان روی اندروید، ویندوز و وب.
 
-## دانلود
+[![Android APK](https://img.shields.io/badge/Android-APK-3DDC84?style=for-the-badge&logo=android&logoColor=white)](https://github.com/famo2004/wmt/releases/download/v1.0.0/WMT-v1.0.0-universal.apk)
+[![Windows Setup](https://img.shields.io/badge/Windows-Installer-0078D6?style=for-the-badge&logo=windows&logoColor=white)](https://github.com/famo2004/wmt/releases/download/win-v1.0.0/WMT-1.0.0-setup.exe)
+[![Windows Portable](https://img.shields.io/badge/Windows-Portable-6D28D9?style=for-the-badge&logo=windows&logoColor=white)](https://github.com/famo2004/wmt/releases/download/win-v1.0.0/WMT-1.0.0-portable.exe)
+[![Web PWA](https://img.shields.io/badge/Web-Open-7C3AED?style=for-the-badge&logo=googlechrome&logoColor=white)](https://famo2004.github.io/wmt/)
 
-- [اندروید ۸ به بالا](https://github.com/famo2004/wmt/releases/download/v1.0.0/WMT-v1.0.0-universal.apk) — فایل `WMT-v1.0.0-universal.apk`
-- [ویندوز ۱۰ و ۱۱ — نصب‌کننده](https://github.com/famo2004/wmt/releases/download/win-v1.0.0/WMT-1.0.0-setup.exe) — فایل `WMT-1.0.0-setup.exe`
-- [ویندوز ۱۰ و ۱۱ — نسخه پرتابل](https://github.com/famo2004/wmt/releases/download/win-v1.0.0/WMT-1.0.0-portable.exe) — فایل `WMT-1.0.0-portable.exe`
-- [نسخه وب و آیفون](https://famo2004.github.io/wmt/)
+</div>
 
 ## امکانات
 
@@ -20,25 +24,12 @@
 - زیرنویس داخلی و فایل‌های SRT و VTT با تنظیم اندازه، رنگ و پس‌زمینه.
 - استخراج زیرنویس از داخل فیلم در نسخه وب.
 - چت و واکنش‌های سریع روی فیلم و موزیک.
-- تایمر خواب در پخش‌کننده‌ها و اتاق‌ها.
-- پنجره شناور برای ادامه پخش بیرون از برنامه در هر سه نسخه.
-- پخش روی تلویزیون با Smart View و لینک مرورگر در اندروید.
-- بستن دائمی اتاق توسط میزبان.
-- تم‌های رنگی و رابط تیره در هر سه نسخه.
-- چرخش خودکار و قفل چرخش در اندروید.
-- انتخاب زبان فارسی و انگلیسی در نسخه وب و ۳۲ زبان در اندروید.
+- تایمر خواب، پنجره شناور و پخش روی تلویزیون.
+- تم‌های رنگی، چرخش خودکار و انتخاب زبان فارسی و انگلیسی.
 - بدون حساب کاربری، تبلیغات یا گفتگوی صوتی.
 
-## حریم خصوصی
+<div align="center">
 
-- پیام‌ها با کلیدی که از کد اتاق ساخته می‌شود رمزگذاری می‌شوند.
-- هیچ حساب کاربری، تبلیغات یا ردیابی وجود ندارد.
+© 2026 famo2004 · تلگرام: [@faamo_bot](https://t.me/faamo_bot)
 
-## ساخت
-
-- نسخه‌ها با GitHub Actions ساخته و امضا می‌شوند.
-
-## مجوز
-
-- فونت وزیرمتن با مجوز SIL OFL 1.1.
-- © 2026 famo2004
+</div>
