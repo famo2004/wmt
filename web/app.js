@@ -89,6 +89,7 @@
     bothLocal: false,
     localCopyUrl: '',
     localCopyName: '',
+    bothPromptShownFor: '',
     conn: null,
     transportReady: false,
     everReady: false,
@@ -660,6 +661,7 @@
       }
       dispTitle = (lf && lf.name) || dispTitle;
     } else if (src.kind === 'both') {
+      state.bothLocal = true;
       if (localUrl) state.localCopyUrl = localUrl;
       else if (state.localCopyUrl) url = state.localCopyUrl;
       else {
@@ -669,6 +671,7 @@
         updateSourceUi();
         $('empty-room').classList.remove('hidden');
         $('empty-prompt').textContent = 'نسخه‌ی فیلم خودت را انتخاب کن' + (dispTitle ? ' (' + dispTitle + ')' : '');
+        showBothPickPrompt(dispTitle);
         return;
       }
       if (!localUrl) url = state.localCopyUrl;
@@ -1819,6 +1822,8 @@
     state.bothLocal = !!bothLocal;
     state.localCopyUrl = '';
     state.localCopyName = '';
+    state.bothPromptShownFor = '';
+    hideBothPickPrompt();
     state.closed = false;
     state.transportReady = false;
     state.everReady = false;
@@ -1946,12 +1951,28 @@
     broadcastSync(0, false, true);
     return true;
   }
+  function showBothPickPrompt(title) {
+    if (isMusicRoom() || state.localCopyUrl) return;
+    state.bothLocal = true;
+    const key = String(title || '').trim();
+    if (!key || state.bothPromptShownFor === key) return;
+    state.bothPromptShownFor = key;
+    const nameEl = $('both-pick-name');
+    if (nameEl) nameEl.textContent = key;
+    showModal('dialog-both-pick', true);
+    toast('فرد مقابل فیلم را انتخاب کرد');
+  }
+  function hideBothPickPrompt() {
+    showModal('dialog-both-pick', false);
+  }
   function useLocalFile(file) {
     if (!file) return;
     const url = URL.createObjectURL(file);
     state.localCopyFile = file;
     state.localCopyName = file.name;
     if (state.bothLocal) {
+      hideBothPickPrompt();
+      state.bothPromptShownFor = '';
       state.localCopyUrl = url;
       const src = { kind: 'both', title: file.name, url: '' };
       applySource(src, url);
@@ -2724,6 +2745,14 @@
     setTypingNoPause(true);
   });
   if ($('typing-pause-no')) $('typing-pause-no').addEventListener('click', () => showModal('dialog-typing-pause', false));
+  if ($('both-pick-choose')) $('both-pick-choose').addEventListener('click', () => {
+    hideBothPickPrompt();
+    if ($('local-file')) {
+      $('local-file').value = '';
+      $('local-file').click();
+    }
+  });
+  if ($('both-pick-close')) $('both-pick-close').addEventListener('click', hideBothPickPrompt);
   $('btn-source').addEventListener('click', openSourceDialog);
   $('src-close').addEventListener('click', () => showModal('dialog-source', false));
   $('src-url-btn').addEventListener('click', () => { $('src-url-box').classList.toggle('hidden'); $('url-input').focus(); });

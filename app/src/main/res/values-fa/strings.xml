@@ -480,4 +480,8 @@
     <string name="video_details_title">مشخصات ویدیو</string>
     <string name="video_edit_name">نام ویدیو</string>
     <string name="video_edit_desc">توضیحات</string>
+    <string name="both_remote_title">فیلم از دستگاه مقابل</string>
+    <string name="both_remote_desc">فرد مقابل فیلم را روی دستگاه خودش انتخاب کرده. تو هم همان فیلم را از دستگاه خودت انتخاب کن؛ فایلی بین دستگاه‌ها فرستاده نمی‌شود.</string>
+    <string name="both_remote_pick">انتخاب فیلم از دستگاه من</string>
+    <string name="both_remote_toast">فرد مقابل فیلم را انتخاب کرد</string>
 </resources>

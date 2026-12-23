@@ -97,6 +97,7 @@
     bothLocal: false,
     localCopyUrl: '',
     localCopyName: '',
+    bothPromptShownFor: '',
     subSize: Number(localStorage.getItem('wmt_sub_size') || 20),
     subBg: localStorage.getItem('wmt_sub_bg') || 'rgba(0,0,0,1)',
     subOpacity: Number(localStorage.getItem('wmt_sub_opacity') || 0.8),
@@ -415,6 +416,7 @@
       }
       dispTitle = (lf && lf.name) || dispTitle;
     } else if (src.kind === 'both') {
+      state.bothLocal = true;
       if (localUrl) { state.localCopyUrl = localUrl; }
       else if (state.localCopyUrl) { url = state.localCopyUrl; }
       else {
@@ -424,6 +426,7 @@
         updateSourceUi();
         $('empty-room').classList.remove('hidden');
         $('empty-prompt').textContent = 'نسخه‌ی فیلم خودت را انتخاب کن' + (dispTitle ? ' (' + dispTitle + ')' : '');
+        showBothPickPrompt(dispTitle);
         return;
       }
       if (!localUrl) url = state.localCopyUrl;
@@ -1549,6 +1552,8 @@
     state.bothLocal = !!bothLocal;
     state.localCopyUrl = '';
     state.localCopyName = '';
+    state.bothPromptShownFor = '';
+    hideBothPickPrompt();
     state.pendingBothTitle = '';
     state.conn = 'connecting';
     state.transportReady = false;
@@ -1755,10 +1760,26 @@
     broadcastSync(0, false, true);
     return true;
   }
+  function showBothPickPrompt(title) {
+    if (isMusicRoom() || state.localCopyUrl) return;
+    state.bothLocal = true;
+    const key = String(title || '').trim();
+    if (!key || state.bothPromptShownFor === key) return;
+    state.bothPromptShownFor = key;
+    const nameEl = $('both-pick-name');
+    if (nameEl) nameEl.textContent = key;
+    showModal('dialog-both-pick', true);
+    toast('فرد مقابل فیلم را انتخاب کرد');
+  }
+  function hideBothPickPrompt() {
+    showModal('dialog-both-pick', false);
+  }
   async function useLibraryFilm(film) {
     const res = await wmt.library.serve(film.id);
     if (!res || res.error) { toast('پخش فیلم ممکن نشد'); return; }
     if (state.bothLocal) {
+      hideBothPickPrompt();
+      state.bothPromptShownFor = '';
       state.localCopyUrl = res.url;
       state.localCopyName = film.name;
       const src = { kind: 'both', title: film.name, url: '' };
@@ -2459,6 +2480,12 @@
     setTypingNoPause(true);
   });
   if ($('typing-pause-no')) $('typing-pause-no').addEventListener('click', () => showModal('dialog-typing-pause', false));
+  if ($('both-pick-choose')) $('both-pick-choose').addEventListener('click', async () => {
+    hideBothPickPrompt();
+    const res = await addFilmToLibrary();
+    if (res && res.film) useLibraryFilm(res.film);
+  });
+  if ($('both-pick-close')) $('both-pick-close').addEventListener('click', hideBothPickPrompt);
   $('btn-source').addEventListener('click', openSourceDialog);
   $('btn-subs').addEventListener('click', () => { renderSubsDialog(); showModal('dialog-subs', true); });
   if ($('btn-subs-bar')) $('btn-subs-bar').addEventListener('click', () => { renderSubsDialog(); showModal('dialog-subs', true); });

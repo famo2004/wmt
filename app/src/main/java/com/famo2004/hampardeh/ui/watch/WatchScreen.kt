@@ -1135,6 +1135,42 @@ fun WatchScreen(vm: WatchViewModel, onMinimize: () -> Unit = {}, onLeave: () -> 
             onSetBold = vm::setSubtitleBold
         )
     }
+    ui.remoteBothPromptTitle?.let { title ->
+        GlassAlertDialog(
+            onDismissRequest = { vm.dismissRemoteBothPrompt() },
+            shape = MaterialTheme.shapes.large,
+            title = { Text(stringResource(R.string.both_remote_title)) },
+            text = {
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Text(
+                        text = title,
+                        color = Color.White,
+                        fontWeight = FontWeight.Bold,
+                        maxLines = 2,
+                        overflow = TextOverflow.Ellipsis
+                    )
+                    Text(
+                        text = stringResource(R.string.both_remote_desc),
+                        color = Color.White.copy(alpha = 0.82f),
+                        style = MaterialTheme.typography.bodySmall
+                    )
+                }
+            },
+            confirmButton = {
+                TextButton(onClick = {
+                    vm.dismissRemoteBothPrompt()
+                    pendingPickForLibrary = false
+                    runCatching { picker.launch(pickerMime) }
+                }) { Text(stringResource(R.string.both_remote_pick), color = MaterialTheme.colorScheme.primary, fontWeight = FontWeight.Bold) }
+            },
+            dismissButton = {
+                TextButton(onClick = { vm.dismissRemoteBothPrompt() }) {
+                    Text(stringResource(R.string.dlg_cancel), color = Color.White.copy(alpha = 0.85f))
+                }
+            }
+        )
+    }
+
     if (showUrlDialog) {
         UrlDialog(
             onDismiss = { showUrlDialog = false },

@@ -469,4 +469,8 @@
     <string name="video_details_title">Video details</string>
     <string name="video_edit_name">Video name</string>
     <string name="video_edit_desc">Description</string>
+    <string name="both_remote_title">Film from the other device</string>
+    <string name="both_remote_desc">The other person chose the film on their device. Choose the same film from your own device too; no file is sent between devices.</string>
+    <string name="both_remote_pick">Choose the film from my device</string>
+    <string name="both_remote_toast">The other person selected the film</string>
 </resources>

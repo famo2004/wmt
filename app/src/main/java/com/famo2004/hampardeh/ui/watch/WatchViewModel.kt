@@ -183,6 +183,7 @@ data class WatchUiState(
     val unreadCount: Int = 0,
     val sleepTimerEndMs: Long = 0L,
     val typingNames: List<String> = emptyList(),
+    val remoteBothPromptTitle: String? = null,
     val typingNoPause: Boolean = false,
     val iAmSharingScreen: Boolean = false,
     val screenShare: ScreenShareUi? = null,
@@ -317,6 +318,7 @@ class WatchViewModel(private val app: Application, val config: WatchConfig) {
     private var lanHttpPort: Int = 0
     private var guestLocalUri: String? = config.localCopyUri
     private var guestLocalName: String? = config.localCopyName
+    private var promptedBothTitle: String? = null
     private var pendingInitialMusicUpload: Boolean =
         config.mediaKind == MediaKind.MUSIC && !config.localCopyUri.isNullOrBlank()
     private var pendingInitialVideoBroadcast: Boolean =
@@ -1615,6 +1617,7 @@ class WatchViewModel(private val app: Application, val config: WatchConfig) {
     private fun useBothLocalVideo(video: LocalVideo) {
         guestLocalUri = video.uri
         guestLocalName = video.name
+        promptedBothTitle = null
         val src = JSONObject().put("kind", "both").put("title", video.name).put("url", "")
         currentKind = "both"
         currentTitle = video.name
@@ -1627,6 +1630,7 @@ class WatchViewModel(private val app: Application, val config: WatchConfig) {
             it.copy(
                 source = SourceUi(video.name, true, false),
                 hasSource = true,
+                remoteBothPromptTitle = null,
                 playbackError = false,
                 isEnded = false,
                 positionMs = 0L,
@@ -1634,6 +1638,10 @@ class WatchViewModel(private val app: Application, val config: WatchConfig) {
             )
         }
         send(JSONObject().put("t", "source").put("source", src))
+    }
+
+    fun dismissRemoteBothPrompt() {
+        _ui.update { it.copy(remoteBothPromptTitle = null) }
     }
 
     private fun playServedLocalVideo(video: LocalVideo) {
@@ -1783,6 +1791,11 @@ class WatchViewModel(private val app: Application, val config: WatchConfig) {
                 currentKind = "both"
                 currentTitle = titleRaw
                 _ui.update { it.copy(source = SourceUi(titleRaw, true, false)) }
+                if (config.mediaKind == MediaKind.VIDEO && titleRaw.isNotBlank() && promptedBothTitle != titleRaw) {
+                    promptedBothTitle = titleRaw
+                    _ui.update { it.copy(remoteBothPromptTitle = titleRaw) }
+                    Toast.makeText(app, R.string.both_remote_toast, Toast.LENGTH_SHORT).show()
+                }
                 return
             }
         }
