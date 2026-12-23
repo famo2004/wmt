@@ -34,7 +34,7 @@ object CoverLoader {
                 if (uri.scheme == "content") mmr.setDataSource(context.applicationContext, uri)
                 else mmr.setDataSource(uri.path ?: return@runCatching)
                 val bytes = mmr.embeddedPicture
-                if (bytes != null && bytes.isNotEmpty()) bmp = BitmapFactory.decodeByteArray(bytes, 0, bytes.size)
+                if (bytes != null && bytes.isNotEmpty()) bmp = decodeSampled(bytes, maxPx)
             } finally {
                 runCatching { mmr.release() }
             }
@@ -51,6 +51,17 @@ object CoverLoader {
         runCatching { FileOutputStream(file).use { scaled.compress(Bitmap.CompressFormat.JPEG, 85, it) } }
         memory.put(key, scaled)
         return scaled
+    }
+
+    private fun decodeSampled(bytes: ByteArray, maxPx: Int): Bitmap? {
+        val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
+        BitmapFactory.decodeByteArray(bytes, 0, bytes.size, bounds)
+        if (bounds.outWidth <= 0 || bounds.outHeight <= 0) return null
+        var sample = 1
+        val largest = maxOf(bounds.outWidth, bounds.outHeight)
+        while (largest / sample > maxPx * 2) sample *= 2
+        val opts = BitmapFactory.Options().apply { inSampleSize = sample }
+        return BitmapFactory.decodeByteArray(bytes, 0, bytes.size, opts)
     }
 
     private fun scaleToMax(b: Bitmap, max: Int): Bitmap {

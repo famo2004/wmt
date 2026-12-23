@@ -477,4 +477,7 @@
     <string name="typing_pause_confirm">آیا موافقی که موقع تایپ دیگه استپ نشه فیلمت؟</string>
     <string name="typing_pause_yes">آره</string>
     <string name="typing_pause_no">نه</string>
+    <string name="video_details_title">مشخصات ویدیو</string>
+    <string name="video_edit_name">نام ویدیو</string>
+    <string name="video_edit_desc">توضیحات</string>
 </resources>

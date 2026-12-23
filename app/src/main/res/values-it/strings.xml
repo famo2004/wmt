@@ -466,4 +466,7 @@
     <string name="typing_pause_confirm">Do you agree that your film will not pause while you type?</string>
     <string name="typing_pause_yes">Yes</string>
     <string name="typing_pause_no">No</string>
+    <string name="video_details_title">Video details</string>
+    <string name="video_edit_name">Video name</string>
+    <string name="video_edit_desc">Description</string>
 </resources>

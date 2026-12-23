@@ -83,6 +83,7 @@ import androidx.compose.material.icons.rounded.Image
 import androidx.compose.material.icons.rounded.LightMode
 import androidx.compose.material.icons.rounded.Lock
 import androidx.compose.material.icons.rounded.LockOpen
+import androidx.compose.material.icons.rounded.MoreVert
 import androidx.compose.material.icons.rounded.Pause
 import androidx.compose.material.icons.rounded.PlayArrow
 import androidx.compose.material.icons.rounded.Replay10
@@ -318,14 +319,13 @@ fun VideoPlayerScreen(
 
     var selected by remember { mutableStateOf<Set<String>>(emptySet()) }
     var transferTarget by remember { mutableStateOf<TransferTarget?>(null) }
-    var renameEntry by remember { mutableStateOf<VideoEntry?>(null) }
-    var renameDraft by remember { mutableStateOf("") }
     var showCreatePlaylist by remember { mutableStateOf(false) }
     var playlistNameDraft by remember { mutableStateOf("") }
     var playlistCoverUri by remember { mutableStateOf<Uri?>(null) }
     var showAddToPlaylist by remember { mutableStateOf(false) }
     var deleteConfirm by remember { mutableStateOf(false) }
     var deleteEntry by remember { mutableStateOf<VideoEntry?>(null) }
+    var detailsEntry by remember { mutableStateOf<VideoEntry?>(null) }
     var pendingDeleteKeys by remember { mutableStateOf<Set<String>>(emptySet()) }
     var playlistToDelete by remember { mutableStateOf<UserPlaylist?>(null) }
     var progressTick by remember { mutableIntStateOf(0) }
@@ -471,8 +471,7 @@ fun VideoPlayerScreen(
         if (devs.isEmpty()) return
         val uris = devs.map { it.uri }
         val keys = devs.map { it.key }.toSet()
-        val act = context.activityOrNull()
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R && act != null) {
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
             runCatching {
                 val pi = MediaStore.createDeleteRequest(context.contentResolver, uris)
                 pendingDeleteKeys = keys
@@ -599,11 +598,12 @@ fun VideoPlayerScreen(
                 openPlayer(list, idx)
             },
             onTransfer = { entry -> transferTarget = TransferTarget(entry.uri.toString(), entry.name, MediaKind.VIDEO) },
-            onShare = { entry -> shareVideoEntries(context, listOf(entry)) },
-            onRename = { entry ->
-                renameEntry = entry
-                renameDraft = entry.name
+            onAddPlaylist = { entry ->
+                selected = setOf(entry.key)
+                showAddToPlaylist = true
             },
+            onShare = { entry -> shareVideoEntries(context, listOf(entry)) },
+            onDetails = { entry -> detailsEntry = entry },
             onDelete = { entry -> deleteEntry = entry },
             onBack = { searchOpen = false }
         )
@@ -823,11 +823,8 @@ fun VideoPlayerScreen(
                                     }, modifier = Modifier.size(36.dp)) {
                                         Icon(Icons.Rounded.Send, contentDescription = stringResource(R.string.transfer_title), tint = Color.White)
                                     }
-                                    IconButton(onClick = {
-                                        renameEntry = e
-                                        renameDraft = e.name
-                                    }, modifier = Modifier.size(36.dp)) {
-                                        Icon(Icons.Rounded.Edit, contentDescription = stringResource(R.string.rename), tint = Color.White)
+                                    IconButton(onClick = { detailsEntry = e }, modifier = Modifier.size(36.dp)) {
+                                        Icon(Icons.Rounded.Edit, contentDescription = stringResource(R.string.video_details_title), tint = Color.White)
                                     }
                                 }
                             }
@@ -1039,8 +1036,12 @@ fun VideoPlayerScreen(
                                     },
                                     onLongClick = { toggleSelect(entry.key) },
                                     onTransfer = { transferTarget = TransferTarget(entry.uri.toString(), entry.name, MediaKind.VIDEO) },
+                                    onAddPlaylist = {
+                                        selected = setOf(entry.key)
+                                        showAddToPlaylist = true
+                                    },
                                     onShare = { shareVideoEntries(context, listOf(entry)) },
-                                    onRename = { renameEntry = entry; renameDraft = entry.name },
+                                    onDetails = { detailsEntry = entry },
                                     onDelete = { deleteEntry = entry }
                                 )
                             }
@@ -1147,8 +1148,12 @@ fun VideoPlayerScreen(
                                     },
                                     onLongClick = { toggleSelect(entry.key) },
                                     onTransfer = { transferTarget = TransferTarget(entry.uri.toString(), entry.name, MediaKind.VIDEO) },
+                                    onAddPlaylist = {
+                                        selected = setOf(entry.key)
+                                        showAddToPlaylist = true
+                                    },
                                     onShare = { shareVideoEntries(context, listOf(entry)) },
-                                    onRename = { renameEntry = entry; renameDraft = entry.name },
+                                    onDetails = { detailsEntry = entry },
                                     onDelete = { deleteEntry = entry }
                                 )
                             }
@@ -1332,41 +1337,73 @@ fun VideoPlayerScreen(
         )
     }
 
-    // Persistent rename dialog working for ALL videos (both device MediaStore and FilmLibrary).
-    renameEntry?.let { target ->
-        GlassAlertDialog(
-            onDismissRequest = { renameEntry = null },
-            containerColor = MaterialTheme.colorScheme.surface.copy(alpha = 0.96f),
-            shape = RoundedCornerShape(26.dp),
-            title = { Text(stringResource(R.string.rename_title), color = Color.White, fontWeight = FontWeight.Bold) },
-            text = {
-                OutlinedTextField(
-                    value = renameDraft,
-                    onValueChange = { renameDraft = it.take(120) },
-                    singleLine = true,
-                    placeholder = { Text(stringResource(R.string.rename_hint)) },
-                    shape = RoundedCornerShape(16.dp),
-                    colors = wmtFieldColors(),
-                    modifier = Modifier.fillMaxWidth()
-                )
-            },
-            confirmButton = {
-                TextButton(onClick = {
-                    val clean = renameDraft.trim()
-                    if (clean.isNotEmpty()) {
-                        if (target.film != null) FilmLibrary.rename(context, target.film.id, clean)
-                        TrackMetaStore.rename(context, target.key, clean)
-                        reloadMeta()
-                    }
-                    renameEntry = null
-                    selected = emptySet()
-                }) { Text(stringResource(R.string.watch_ok), color = Color.White, fontWeight = FontWeight.Bold) }
-            },
-            dismissButton = {
-                TextButton(onClick = { renameEntry = null }) { Text(stringResource(R.string.watch_cancel), color = Color.White.copy(alpha = 0.8f)) }
+    detailsEntry?.let { entry ->
+        VideoDetailsDialog(
+            entry = entry,
+            onDismiss = { detailsEntry = null },
+            onSave = { newTitle, newDesc ->
+                entry.film?.let { FilmLibrary.rename(context, it.id, newTitle) }
+                TrackMetaStore.update(context, entry.key, newTitle, newDesc, null)
+                reloadMeta()
+                detailsEntry = null
+                Toast.makeText(context, R.string.track_saved, Toast.LENGTH_SHORT).show()
             }
         )
     }
+}
+
+@Composable
+private fun VideoDetailsDialog(
+    entry: VideoEntry,
+    onDismiss: () -> Unit,
+    onSave: (String, String) -> Unit
+) {
+    val context = LocalContext.current
+    val existing = remember(entry.key) { TrackMetaStore.loadAll(context)[entry.key] }
+    var title by remember(entry.key) { mutableStateOf(entry.name) }
+    var desc by remember(entry.key) { mutableStateOf(existing?.artist.orEmpty()) }
+    val sizeText = if (entry.size > 0L) formatSize(entry.size) else ""
+    val durText = if (entry.durationMs > 0L) formatTimeMs(entry.durationMs) else ""
+    GlassAlertDialog(
+        onDismissRequest = onDismiss,
+        containerColor = MaterialTheme.colorScheme.surface,
+        shape = RoundedCornerShape(26.dp),
+        title = { Text(stringResource(R.string.video_details_title), color = Color.White, fontWeight = FontWeight.Bold) },
+        text = {
+            Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                OutlinedTextField(
+                    value = title,
+                    onValueChange = { title = it.take(120) },
+                    label = { Text(stringResource(R.string.video_edit_name)) },
+                    singleLine = true,
+                    shape = RoundedCornerShape(14.dp),
+                    colors = wmtFieldColors(),
+                    modifier = Modifier.fillMaxWidth()
+                )
+                OutlinedTextField(
+                    value = desc,
+                    onValueChange = { desc = it.take(200) },
+                    label = { Text(stringResource(R.string.video_edit_desc)) },
+                    maxLines = 3,
+                    shape = RoundedCornerShape(14.dp),
+                    colors = wmtFieldColors(),
+                    modifier = Modifier.fillMaxWidth()
+                )
+                if (entry.bucket.isNotBlank() || sizeText.isNotBlank() || durText.isNotBlank()) {
+                    val info = listOf(entry.bucket, sizeText, durText).filter { it.isNotBlank() }.joinToString(" · ")
+                    Text(info, color = Color.White.copy(alpha = 0.7f), style = MaterialTheme.typography.labelSmall)
+                }
+            }
+        },
+        confirmButton = {
+            TextButton(onClick = {
+                onSave(title.trim().ifBlank { entry.name }, desc.trim())
+            }) { Text(stringResource(R.string.save), color = Color.White, fontWeight = FontWeight.Bold) }
+        },
+        dismissButton = {
+            TextButton(onClick = onDismiss) { Text(stringResource(R.string.dlg_cancel), color = Color.White) }
+        }
+    )
 }
 
 @Composable
@@ -1383,8 +1420,9 @@ private fun VideoSearchScreen(
     onClearHistory: () -> Unit,
     onPlay: (List<VideoEntry>, Int) -> Unit,
     onTransfer: (VideoEntry) -> Unit,
+    onAddPlaylist: (VideoEntry) -> Unit,
     onShare: (VideoEntry) -> Unit,
-    onRename: (VideoEntry) -> Unit,
+    onDetails: (VideoEntry) -> Unit,
     onDelete: (VideoEntry) -> Unit,
     onBack: () -> Unit
 ) {
@@ -1496,10 +1534,11 @@ private fun VideoSearchScreen(
                             progressTick = progressTick,
                             showFolder = true,
                             onClick = { onPlay(results, idx) },
-                            onLongClick = { onRename(entry) },
+                            onLongClick = { onDetails(entry) },
                             onTransfer = { onTransfer(entry) },
+                            onAddPlaylist = { onAddPlaylist(entry) },
                             onShare = { onShare(entry) },
-                            onRename = { onRename(entry) },
+                            onDetails = { onDetails(entry) },
                             onDelete = { onDelete(entry) }
                         )
                     }
@@ -1592,8 +1631,9 @@ private fun VideoRow(
     onClick: () -> Unit,
     onLongClick: () -> Unit,
     onTransfer: () -> Unit,
+    onAddPlaylist: () -> Unit,
     onShare: () -> Unit,
-    onRename: () -> Unit,
+    onDetails: () -> Unit,
     onDelete: () -> Unit
 ) {
     val context = LocalContext.current
@@ -1695,12 +1735,6 @@ private fun VideoRow(
                 overflow = TextOverflow.Ellipsis
             )
         }
-        IconButton(onClick = onRename, modifier = Modifier.size(34.dp)) {
-            Icon(Icons.Rounded.Edit, contentDescription = stringResource(R.string.rename), tint = Color.White, modifier = Modifier.size(17.dp))
-        }
-        IconButton(onClick = onShare, modifier = Modifier.size(34.dp)) {
-            Icon(Icons.Rounded.Share, contentDescription = stringResource(R.string.music_share), tint = Color.White, modifier = Modifier.size(18.dp))
-        }
         IconButton(
             onClick = {
                 haptic.performHapticFeedback(HapticFeedbackType.LongPress)
@@ -1710,8 +1744,32 @@ private fun VideoRow(
         ) {
             Icon(Icons.Rounded.Send, contentDescription = stringResource(R.string.transfer_title), tint = Color.White, modifier = Modifier.size(19.dp))
         }
-        IconButton(onClick = onDelete, modifier = Modifier.size(34.dp)) {
-            Icon(Icons.Rounded.DeleteOutline, contentDescription = stringResource(R.string.delete_action), tint = MaterialTheme.colorScheme.error, modifier = Modifier.size(18.dp))
+        var menuOpen by remember(entry.key) { mutableStateOf(false) }
+        Box {
+            IconButton(onClick = { menuOpen = true }, modifier = Modifier.size(36.dp)) {
+                Icon(Icons.Rounded.MoreVert, contentDescription = stringResource(R.string.watch_more), tint = Color.White, modifier = Modifier.size(20.dp))
+            }
+            GlassDropdownMenu(expanded = menuOpen, onDismissRequest = { menuOpen = false }) {
+                DropdownMenuItem(
+                    text = { Text(stringResource(R.string.music_add_to_album_playlist), color = Color.White) },
+                    onClick = { menuOpen = false; onAddPlaylist() }
+                )
+                GlassDropdownDivider()
+                DropdownMenuItem(
+                    text = { Text(stringResource(R.string.music_share), color = Color.White) },
+                    onClick = { menuOpen = false; onShare() }
+                )
+                GlassDropdownDivider()
+                DropdownMenuItem(
+                    text = { Text(stringResource(R.string.video_details_title), color = Color.White) },
+                    onClick = { menuOpen = false; onDetails() }
+                )
+                GlassDropdownDivider()
+                DropdownMenuItem(
+                    text = { Text(stringResource(R.string.delete_action), color = MaterialTheme.colorScheme.error) },
+                    onClick = { menuOpen = false; onDelete() }
+                )
+            }
         }
     }
 }

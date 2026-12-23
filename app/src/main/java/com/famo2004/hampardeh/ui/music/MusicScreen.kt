@@ -393,6 +393,7 @@ fun MusicScreen(
     LaunchedEffect(player, allTracks) {
         val p = player ?: return@LaunchedEffect
         while (true) {
+            runCatching {
             isPlaying = p.isPlaying
             positionMs = p.currentPosition.coerceAtLeast(0L)
             val d = p.duration
@@ -424,6 +425,7 @@ fun MusicScreen(
             if (sleepEndMs > 0L && System.currentTimeMillis() >= sleepEndMs) {
                 sleepEndMs = 0L
                 p.pause()
+            }
             }
             delay(350L)
         }
@@ -467,12 +469,15 @@ fun MusicScreen(
         currentQueue = list
         val target = list[index]
         currentTrack = target
-        playCounts = bumpPlayCount(context, target.uriStr)
-        p.setMediaItems(list.map { buildMediaItem(it) }, index, 0L)
-        p.prepare()
-        p.playWhenReady = true
-        p.play()
+        runCatching { playCounts = bumpPlayCount(context, target.uriStr) }
+        val ok = runCatching {
+            p.setMediaItems(list.map { buildMediaItem(it) }, index, 0L)
+            p.prepare()
+            p.playWhenReady = true
+        }.isSuccess
+        if (!ok) return
         startForegroundServiceNow()
+        runCatching { p.play() }
     }
 
     fun shareTargetContext(): Pair<Context, Boolean> {
@@ -1669,35 +1674,27 @@ private fun MusicGroupGrid(
     bottomPad: Dp,
     onOpen: (String) -> Unit
 ) {
-    BoxWithConstraints(Modifier.fillMaxWidth().fillMaxHeight()) {
-        val cell = (maxWidth - 10.dp) / 2
-        Column(
-            modifier = Modifier.fillMaxWidth().verticalScroll(rememberScrollState()),
-            verticalArrangement = Arrangement.spacedBy(10.dp)
-        ) {
-            if (groups.isEmpty()) {
-                Box(Modifier.fillMaxWidth().padding(top = 24.dp), contentAlignment = Alignment.Center) {
-                    Text(stringResource(R.string.device_media_empty), color = Color.White.copy(alpha = 0.78f))
-                }
-            } else {
-                groups.chunked(2).forEach { rowItems ->
-                    Row(horizontalArrangement = Arrangement.spacedBy(10.dp), modifier = Modifier.fillMaxWidth()) {
-                        rowItems.forEach { (title, tracks) ->
-                            GroupRowCard(
-                                title = title,
-                                subtitle = stringResource(R.string.music_songs_count, tracks.size),
-                                sampleTrack = tracks.firstOrNull(),
-                                fallbackIcon = fallbackIcon,
-                                onClick = { onOpen(title) },
-                                modifier = Modifier.width(cell)
-                            )
-                        }
-                        if (rowItems.size == 1) Spacer(Modifier.width(cell))
-                    }
-                }
+    Column(
+        modifier = Modifier.fillMaxWidth().fillMaxHeight().verticalScroll(rememberScrollState()),
+        verticalArrangement = Arrangement.spacedBy(10.dp)
+    ) {
+        if (groups.isEmpty()) {
+            Box(Modifier.fillMaxWidth().padding(top = 24.dp), contentAlignment = Alignment.Center) {
+                Text(stringResource(R.string.device_media_empty), color = Color.White.copy(alpha = 0.78f))
             }
-            Spacer(Modifier.height(bottomPad))
+        } else {
+            groups.forEach { (title, tracks) ->
+                GroupRowCard(
+                    title = title,
+                    subtitle = stringResource(R.string.music_songs_count, tracks.size),
+                    sampleTrack = tracks.firstOrNull(),
+                    fallbackIcon = fallbackIcon,
+                    onClick = { onOpen(title) },
+                    modifier = Modifier.fillMaxWidth()
+                )
+            }
         }
+        Spacer(Modifier.height(bottomPad))
     }
 }
 
@@ -1718,20 +1715,20 @@ private fun GroupRowCard(
         border = BorderStroke(1.1.dp, glassBorderColor(0.80f))
     ) {
         Row(
-            modifier = Modifier.fillMaxWidth().padding(8.dp),
+            modifier = Modifier.fillMaxWidth().padding(10.dp),
             verticalAlignment = Alignment.CenterVertically
         ) {
             if (sampleTrack != null) {
-                TrackCoverImage(sampleTrack, size = 42.dp, corner = 12.dp, fallbackIcon = fallbackIcon)
+                TrackCoverImage(sampleTrack, size = 52.dp, corner = 14.dp, fallbackIcon = fallbackIcon)
             } else {
                 Box(
-                    modifier = Modifier.size(42.dp).clip(RoundedCornerShape(12.dp)).background(Color.White.copy(alpha = 0.12f)),
+                    modifier = Modifier.size(52.dp).clip(RoundedCornerShape(14.dp)).background(Color.White.copy(alpha = 0.12f)),
                     contentAlignment = Alignment.Center
                 ) {
-                    Icon(fallbackIcon, contentDescription = null, tint = Color.White, modifier = Modifier.size(20.dp))
+                    Icon(fallbackIcon, contentDescription = null, tint = Color.White, modifier = Modifier.size(24.dp))
                 }
             }
-            Spacer(Modifier.width(8.dp))
+            Spacer(Modifier.width(12.dp))
             Column(Modifier.weight(1f)) {
                 Text(title, color = Color.White, style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis)
                 Text(subtitle, color = Color.White.copy(alpha = 0.78f), style = MaterialTheme.typography.labelSmall)

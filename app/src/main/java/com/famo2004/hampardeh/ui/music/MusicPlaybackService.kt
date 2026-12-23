@@ -217,11 +217,9 @@ class MusicPlaybackService : Service() {
         when (intent.action) {
             ACTION_BEGIN -> {
                 foregroundRequested = true
-                updateMediaSession()
-                if (player.mediaItemCount > 0) postNotification() else {
-                    startForegroundCompat(buildNotification())
-                }
-                updateTicker()
+                runCatching { updateMediaSession() }
+                postNotification()
+                runCatching { updateTicker() }
                 return stickyResult()
             }
             ACTION_TOGGLE_PLAY -> {
@@ -339,14 +337,29 @@ class MusicPlaybackService : Service() {
             try {
                 retriever.setDataSource(this, Uri.parse(uriStr))
                 val pic = retriever.embeddedPicture
-                if (pic != null && pic.isNotEmpty()) {
-                    BitmapFactory.decodeByteArray(pic, 0, pic.size)
-                } else null
+                if (pic != null && pic.isNotEmpty()) decodeCoverSampled(pic, 512) else null
             } finally {
                 runCatching { retriever.release() }
             }
         }.getOrNull()
         return cachedArtBitmap
+    }
+
+    private fun decodeCoverSampled(bytes: ByteArray, maxPx: Int): Bitmap? {
+        val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
+        BitmapFactory.decodeByteArray(bytes, 0, bytes.size, bounds)
+        if (bounds.outWidth <= 0 || bounds.outHeight <= 0) return null
+        var sample = 1
+        val largest = maxOf(bounds.outWidth, bounds.outHeight)
+        while (largest / sample > maxPx * 2) sample *= 2
+        val opts = BitmapFactory.Options().apply { inSampleSize = sample }
+        val bmp = BitmapFactory.decodeByteArray(bytes, 0, bytes.size, opts) ?: return null
+        val big = maxOf(bmp.width, bmp.height)
+        if (big <= maxPx) return bmp
+        val ratio = maxPx.toFloat() / big
+        return runCatching {
+            Bitmap.createScaledBitmap(bmp, (bmp.width * ratio).toInt().coerceAtLeast(1), (bmp.height * ratio).toInt().coerceAtLeast(1), true)
+        }.getOrDefault(bmp)
     }
 
     private fun updateMediaSession() {
@@ -600,10 +613,10 @@ class MusicPlaybackService : Service() {
             handleQueueCleared()
             return
         }
-        persistState()
-        updateMediaSession()
+        runCatching { persistState() }
+        runCatching { updateMediaSession() }
         if (inForeground || foregroundRequested) postNotification()
-        updateTicker()
+        runCatching { updateTicker() }
     }
 
     private fun handleQueueCleared() {
@@ -624,9 +637,9 @@ class MusicPlaybackService : Service() {
             handleQueueCleared()
             return
         }
-        updateMediaSession()
+        runCatching { updateMediaSession() }
         if (inForeground || foregroundRequested) postNotification()
-        updateTicker()
+        runCatching { updateTicker() }
     }
 
     private fun togglePlay() {
@@ -692,13 +705,42 @@ class MusicPlaybackService : Service() {
     }
 
     private fun postNotification() {
-        ensureChannel()
-        val notification = buildNotification()
-        if (inForeground) {
-            notificationManager.notify(NOTIFICATION_ID, notification)
-        } else {
-            startForegroundCompat(notification)
+        runCatching { ensureChannel() }
+        val notification = runCatching { buildNotification() }.getOrElse {
+            runCatching { buildSimpleNotification() }.getOrNull() ?: return
         }
+        runCatching {
+            if (inForeground) notificationManager.notify(NOTIFICATION_ID, notification)
+            else startForegroundCompat(notification)
+        }.onFailure {
+            // Never let a notification/FGS restriction crash playback; keep bound playback alive.
+            foregroundRequested = false
+            if (hasBoundClient) stopSelf()
+        }
+    }
+
+    private fun buildSimpleNotification(): Notification {
+        val l10n = localizedContext()
+        val total = player.mediaItemCount
+        val idx = if (total > 0) player.currentMediaItemIndex.coerceIn(0, total - 1) else 0
+        val item = if (total > 0) player.getMediaItemAt(idx) else null
+        val md = item?.mediaMetadata
+        val title = md?.title?.toString()?.takeIf { it.isNotBlank() }
+            ?: l10n.getString(R.string.music_notif_unknown_track)
+        val artist = md?.artist?.toString()?.takeIf { it.isNotBlank() }
+            ?: l10n.getString(R.string.music_notif_now_playing)
+        return NotificationCompat.Builder(this, CHANNEL_ID)
+            .setSmallIcon(R.drawable.ic_stat_music)
+            .setColor(currentThemeColor())
+            .setContentTitle(title)
+            .setContentText(artist)
+            .setContentIntent(appPendingIntent())
+            .setOnlyAlertOnce(true)
+            .setShowWhen(false)
+            .setSilent(true)
+            .setOngoing(player.playWhenReady && player.playbackState != Player.STATE_ENDED)
+            .setForegroundServiceBehavior(NotificationCompat.FOREGROUND_SERVICE_IMMEDIATE)
+            .build()
     }
 
     private fun buildNotification(): Notification {
@@ -755,8 +797,8 @@ class MusicPlaybackService : Service() {
 
         val shuffleOn = player.shuffleModeEnabled
         val repeatOn = player.repeatMode != Player.REPEAT_MODE_OFF
-        big.setInt(R.id.notif_shuffle, "setAlpha", if (shuffleOn) 255 else 145)
-        big.setInt(R.id.notif_repeat, "setAlpha", if (repeatOn) 255 else 145)
+        big.setInt(R.id.notif_shuffle, "setImageAlpha", if (shuffleOn) 255 else 145)
+        big.setInt(R.id.notif_repeat, "setImageAlpha", if (repeatOn) 255 else 145)
 
         val toggleIntent = actionPendingIntent(ACTION_TOGGLE_PLAY, REQ_TOGGLE)
         val shuffleIntent = actionPendingIntent(ACTION_TOGGLE_SHUFFLE, REQ_SHUFFLE)
