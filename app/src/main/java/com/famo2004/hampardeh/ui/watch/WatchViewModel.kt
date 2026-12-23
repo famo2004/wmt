@@ -1577,16 +1577,17 @@ class WatchViewModel(private val app: Application, val config: WatchConfig) {
             return
         }
         val url = MusicQueue.validateLink(track.url, web = false) ?: return
+        val localPlayUri = musicLocalUris[track.id]?.takeIf { it.isNotBlank() }
         val src = JSONObject().put("kind", "url").put("url", url).put("title", track.title)
             .put("trackId", track.id).put("trackKind", if (track.kind == "up") "up" else "url")
         currentKind = "url"
         currentUrl = url
         currentTitle = track.title
         currentSourceJson = src
-        loadedKey = sourceKey("url", url, track.id, url)
+        loadedKey = sourceKey("url", url, track.id, localPlayUri ?: url)
         hasLoaded = true
         player.pause()
-        setMedia(url)
+        setMedia(localPlayUri ?: url)
         _ui.update {
             it.copy(
                 source = SourceUi(track.title, false, false), hasSource = true,

@@ -469,7 +469,7 @@
     if (!state.loaded) return;
     if (IS_IOS && tryNextIosSource()) return;
     const rawUrl = state.sourceScanUrl || (state.source && state.source.url) || '';
-    if (state.source && !isMusicRoom() && /^https?:\/\//i.test(rawUrl) && location.protocol.startsWith('http')) {
+    if (state.source && /^https?:\/\//i.test(rawUrl) && location.protocol.startsWith('http')) {
       const steps = [];
       if (canUseSameOriginProxy()) steps.push('/api/proxy?url=' + encodeURIComponent(rawUrl));
       steps.push(mediaProxyUrl(rawUrl));
@@ -1333,7 +1333,9 @@
     musicRequest('set_current', { cur: track.id });
     const src = { kind: 'url', trackId: track.id, url: v.url, title: track.title || 'موزیک' };
     send({ t: 'source', source: src });
-    Promise.resolve(applySource(src)).then(() => {
+    const local = state.musicLocalFiles[track.id];
+    const localPlayUrl = (local && local.url) ? local.url : undefined;
+    Promise.resolve(applySource(src, localPlayUrl)).then(() => {
       if (!isMusicRoom()) return;
       try { video.currentTime = 0; } catch (_) {}
       playVideo();
@@ -2580,8 +2582,9 @@
           }),
           extractAudioCoverB64(file)
         ]);
+        const trackId = replaceId || newTrackId('m');
         const track = {
-          id: replaceId || newTrackId('m'),
+          id: trackId,
           kind: 'url',
           title: meta.title,
           artist: meta.artist,
@@ -2589,6 +2592,11 @@
           uploader: state.name || 'کاربر',
           coverB64: coverB64 || ''
         };
+        try {
+          const old = state.musicLocalFiles[trackId];
+          if (old && old.url) URL.revokeObjectURL(old.url);
+          state.musicLocalFiles[trackId] = { url: URL.createObjectURL(file), name: file.name, size: file.size || 0, durMs: 0 };
+        } catch (_) {}
         addedTracks.push(track);
         if (replaceId) {
           musicRequest('replace', { ids: [replaceId], tracks: [track], cur: track.id });
