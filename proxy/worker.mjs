@@ -1,6 +1,6 @@
 // CORS + Range media proxy for WMT Web (Cloudflare Worker).
 // Deploy as: wmt-media-proxy (https://wmt-media-proxy.<account-subdomain>.workers.dev)
-const ALLOWED_METHODS = 'GET, HEAD, OPTIONS';
+const ALLOWED_METHODS = 'GET, HEAD, POST, OPTIONS';
 const EXPOSE_HEADERS = 'Content-Range, Accept-Ranges, Content-Length, Content-Type';
 const MAX_REDIRECTS = 5;
 
@@ -8,7 +8,7 @@ function corsHeaders(extra) {
   return Object.assign({
     'Access-Control-Allow-Origin': '*',
     'Access-Control-Allow-Methods': ALLOWED_METHODS,
-    'Access-Control-Allow-Headers': 'Range, Content-Type, Accept',
+    'Access-Control-Allow-Headers': 'Range, Content-Type, Accept, X-Filename',
     'Access-Control-Expose-Headers': EXPOSE_HEADERS,
     'Cache-Control': 'no-store'
   }, extra || {});
@@ -117,11 +117,70 @@ async function fetchViaFallback(target, method, range, requestOrigin) {
   return null;
 }
 
+function jsonResponse(obj, status) {
+  return new Response(JSON.stringify(obj), {
+    status: status || 200,
+    headers: corsHeaders({ 'Content-Type': 'application/json; charset=utf-8' })
+  });
+}
+
+async function handleUpload(request) {
+  let file = null;
+  let name = 'track.mp3';
+  try {
+    const form = await request.formData();
+    file = form.get('file');
+    const given = form.get('name');
+    if (given != null && String(given).trim().length > 0) name = String(given).trim().slice(0, 180);
+    else if (file && file.name) name = String(file.name).slice(0, 180);
+  } catch (_) {
+    return jsonResponse({ ok: false, error: 'bad_form' }, 400);
+  }
+  if (!file || typeof file === 'string' || !file.size) return jsonResponse({ ok: false, error: 'empty_file' }, 400);
+  const providers = [
+    {
+      name: 'litterbox', url: 'https://litterbox.catbox.moe/resources/internals/api.php', fileField: 'fileToUpload',
+      fields: [['reqtype', 'fileupload'], ['time', '72h']], parse: 'text'
+    },
+    {
+      name: 'catbox', url: 'https://catbox.moe/user/api.php', fileField: 'fileToUpload',
+      fields: [['reqtype', 'fileupload']], parse: 'text'
+    },
+    {
+      name: 'pomf2', url: 'https://pomf2.lain.la/upload.php', fileField: 'files[]',
+      fields: [], parse: 'json'
+    }
+  ];
+  for (const provider of providers) {
+    try {
+      const fd = new FormData();
+      for (const [k, v] of provider.fields) fd.append(k, v);
+      fd.append(provider.fileField, file, name);
+      const ctrl = new AbortController();
+      const timer = setTimeout(() => { try { ctrl.abort(); } catch (_) {} }, 180000);
+      const res = await fetch(provider.url, { method: 'POST', body: fd, signal: ctrl.signal });
+      clearTimeout(timer);
+      const text = String(await res.text()).trim();
+      let link = '';
+      if (provider.parse === 'text') {
+        if (/^https:\/\//i.test(text)) link = text;
+      } else {
+        try { const j = JSON.parse(text); link = (j && j.files && j.files[0] && j.files[0].url) || ''; } catch (_) {}
+      }
+      if (res.ok && /^https:\/\//i.test(link)) return jsonResponse({ ok: true, url: link, service: provider.name });
+    } catch (_) {}
+  }
+  return jsonResponse({ ok: false, error: 'upload_failed' }, 502);
+}
+
 export default {
   async fetch(request) {
     const requestUrl = new URL(request.url);
     if (request.method === 'OPTIONS') {
       return new Response(null, { status: 204, headers: corsHeaders() });
+    }
+    if (requestUrl.pathname === '/upload' && request.method === 'POST') {
+      return handleUpload(request);
     }
     if (request.method !== 'GET' && request.method !== 'HEAD') {
       return new Response('Method Not Allowed', { status: 405, headers: corsHeaders() });

@@ -122,49 +122,59 @@
     return null;
   }
 
+  const BROKER_URLS = [
+    'wss://broker.emqx.io:8084/mqtt',
+    'wss://broker.hivemq.com:8884/mqtt'
+  ];
+
   class RoomConnection {
     constructor(roomCode, clientId, onMessage, onStatus) {
       this.cipher = new RoomCipher(roomCode);
       this.clientId = clientId;
       this.onMessage = onMessage;
       this.onStatus = onStatus;
-      this.ws = null;
-      this.subscribed = false;
       this.stopped = false;
-      this.retry = null;
-      this.pingTimer = null;
       this.sendChain = Promise.resolve();
       this.recvChain = Promise.resolve();
-      this.connect();
+      this.midSeq = 0;
+      this.seenMids = new Map();
+      this.slots = BROKER_URLS.map(url => ({ url, ws: null, subscribed: false, retry: null, pingTimer: null, closed: false }));
+      this.connectAll();
     }
-    connect() {
+    connectAll() {
       if (this.stopped) return;
       this.onStatus({ phase: 'connecting' });
+      for (const slot of this.slots) this.connectSlot(slot);
+    }
+    anySubscribed() { return this.slots.some(s => s.subscribed); }
+    connectSlot(slot) {
+      if (this.stopped || slot.closed) return;
       let ws;
       try {
-        ws = new WebSocket('wss://broker.emqx.io:8084/mqtt', 'mqtt');
+        ws = new WebSocket(slot.url, 'mqtt');
       } catch (e) {
-        this.handleClosed('websocket error');
+        this.slotClosed(slot, 'websocket error');
         return;
       }
-      this.ws = ws;
+      slot.ws = ws;
       ws.binaryType = 'arraybuffer';
       ws.onopen = () => { try { ws.send(connectPacket(this.clientId)); } catch (_) {} };
-      ws.onmessage = (ev) => {
-        try { this.handlePacket(new Uint8Array(ev.data)); } catch (_) {}
-      };
-      ws.onclose = () => this.handleClosed('closed');
-      ws.onerror = () => this.handleClosed('network error');
+      ws.onmessage = (ev) => { try { this.handlePacket(slot, new Uint8Array(ev.data)); } catch (_) {} };
+      ws.onclose = () => this.slotClosed(slot, 'closed');
+      ws.onerror = () => this.slotClosed(slot, 'network error');
     }
-    handleClosed(reason) {
+    slotClosed(slot, reason) {
       if (this.stopped) return;
-      if (this.ws) { try { this.ws.close(); } catch (_) {} this.ws = null; }
-      this.subscribed = false;
-      if (this.pingTimer) { clearInterval(this.pingTimer); this.pingTimer = null; }
-      this.onStatus({ phase: 'connecting', detail: reason });
-      if (!this.retry) this.retry = setTimeout(() => { this.retry = null; this.connect(); }, 2000);
+      if (slot.ws) { try { slot.ws.close(); } catch (_) {} slot.ws = null; }
+      slot.subscribed = false;
+      if (slot.pingTimer) { clearInterval(slot.pingTimer); slot.pingTimer = null; }
+      if (this.anySubscribed()) this.onStatus({ phase: 'ready' });
+      else this.onStatus({ phase: 'connecting', detail: reason });
+      if (!slot.retry && !this.stopped) {
+        slot.retry = setTimeout(() => { slot.retry = null; this.connectSlot(slot); }, 2500);
+      }
     }
-    handlePacket(data) {
+    handlePacket(slot, data) {
       let off = 0;
       while (off < data.length) {
         const header = data[off];
@@ -178,23 +188,23 @@
         off = bodyEnd;
         if (type === 2) {
           const code = body.length >= 2 ? body[1] : 1;
-          if (code === 0 && this.ws) {
+          if (code === 0 && slot.ws) {
             this.cipher.ready.then(() => {
-              if (this.ws && !this.stopped) {
-                try { this.ws.send(subscribePacket([this.cipher.topic, this.cipher.topic + '/m'])); } catch (_) {}
+              if (slot.ws && !this.stopped) {
+                try { slot.ws.send(subscribePacket([this.cipher.topic, this.cipher.topic + '/m'])); } catch (_) {}
               }
             });
           } else {
-            this.handleClosed('broker refused ' + code);
+            this.slotClosed(slot, 'broker refused ' + code);
             return;
           }
         } else if (type === 9) {
-          this.subscribed = true;
+          slot.subscribed = true;
           this.onStatus({ phase: 'ready' });
-          if (!this.pingTimer) {
-            this.pingTimer = setInterval(() => {
-              if (this.subscribed && this.ws) {
-                try { this.ws.send(new Uint8Array([0xC0, 0x00])); } catch (_) {}
+          if (!slot.pingTimer) {
+            slot.pingTimer = setInterval(() => {
+              if (slot.subscribed && slot.ws) {
+                try { slot.ws.send(new Uint8Array([0xC0, 0x00])); } catch (_) {}
               }
             }, 35000);
           }
@@ -211,35 +221,69 @@
           this.recvChain = this.recvChain.then(async () => {
             const plain = await this.cipher.decrypt(b64Text);
             if (!plain) return;
-            try { this.onMessage(JSON.parse(plain)); } catch (_) {}
+            this.deliver(plain);
           }).catch(() => {});
         }
       }
     }
+    deliver(plain) {
+      let obj;
+      try { obj = JSON.parse(plain); } catch (_) { return; }
+      const mid = obj && obj._mid;
+      if (mid) {
+        if (this.seenMids.has(mid)) return;
+        this.seenMids.set(mid, Date.now());
+        if (this.seenMids.size > 700) {
+          const cutoff = Date.now() - 90000;
+          for (const [k, t] of this.seenMids) {
+            if (this.seenMids.size <= 400) break;
+            if (t < cutoff || this.seenMids.size > 700) this.seenMids.delete(k);
+          }
+        }
+      }
+      try { this.onMessage(obj); } catch (_) {}
+    }
+    nextMid() {
+      this.midSeq = (this.midSeq + 1) % 1000000000;
+      return this.clientId + '-' + this.midSeq;
+    }
+    publishAll(topic, payload, retain) {
+      for (const slot of this.slots) {
+        if (slot.subscribed && slot.ws) {
+          try { slot.ws.send(publishPacket(topic, payload, retain)); } catch (_) {}
+        }
+      }
+    }
     send(obj, retain) {
-      if (!this.subscribed || !this.ws) return;
+      if (!this.anySubscribed()) return;
+      const payloadObj = Object.assign({}, obj, { _mid: (obj && obj._mid) || this.nextMid() });
       this.sendChain = this.sendChain.then(async () => {
-        const encText = await this.cipher.encrypt(JSON.stringify(obj));
-        if (!this.ws || !this.subscribed) return;
-        this.ws.send(publishPacket(this.cipher.topic, enc.encode(encText), !!retain));
+        if (this.stopped) return;
+        const encText = await this.cipher.encrypt(JSON.stringify(payloadObj));
+        this.publishAll(this.cipher.topic, enc.encode(encText), !!retain);
       }).catch(() => {});
     }
     sendMusicState(obj) {
-      if (!this.subscribed || !this.ws) return;
+      if (!this.anySubscribed()) return;
+      const payloadObj = Object.assign({}, obj, { _mid: (obj && obj._mid) || this.nextMid() });
       this.sendChain = this.sendChain.then(async () => {
-        const encText = await this.cipher.encrypt(JSON.stringify(obj));
-        if (!this.ws || !this.subscribed) return;
-        this.ws.send(publishPacket(this.cipher.topic + '/m', enc.encode(encText), true));
+        if (this.stopped) return;
+        const encText = await this.cipher.encrypt(JSON.stringify(payloadObj));
+        this.publishAll(this.cipher.topic + '/m', enc.encode(encText), true);
       }).catch(() => {});
     }
     close() {
       this.stopped = true;
-      if (this.retry) { clearTimeout(this.retry); this.retry = null; }
-      if (this.pingTimer) { clearInterval(this.pingTimer); this.pingTimer = null; }
-      if (this.ws) { try { this.ws.close(); } catch (_) {} this.ws = null; }
-      this.subscribed = false;
+      for (const slot of this.slots) {
+        slot.closed = true;
+        if (slot.retry) { clearTimeout(slot.retry); slot.retry = null; }
+        if (slot.pingTimer) { clearInterval(slot.pingTimer); slot.pingTimer = null; }
+        if (slot.ws) { try { slot.ws.close(); } catch (_) {} slot.ws = null; }
+        slot.subscribed = false;
+      }
+      this.slots = [];
     }
   }
 
-  global.WMTWebRoom = { generateCode, normalizeCode, prettyCode, RoomCipher, RoomConnection };
+  global.WMTWebRoom = { generateCode, normalizeCode, prettyCode, RoomCipher, RoomConnection, BROKER_URLS };
 })(window);

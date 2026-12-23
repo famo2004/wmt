@@ -230,6 +230,26 @@ fun GlassIconButton(
 
 /** Shared glass dialog: frosted theme-tinted surface with a visible theme-colored stroke. */
 @Composable
+fun InlineErrorNotice(message: String, hint: String, modifier: Modifier = Modifier) {
+    val theme = MaterialTheme.colorScheme.primary
+    Surface(
+        modifier = modifier.fillMaxWidth(),
+        shape = RoundedCornerShape(14.dp),
+        color = theme.copy(alpha = 0.16f),
+        border = BorderStroke(1.2.dp, theme.copy(alpha = 0.85f)),
+        tonalElevation = 0.dp
+    ) {
+        Column(
+            modifier = Modifier.padding(horizontal = 12.dp, vertical = 9.dp),
+            verticalArrangement = Arrangement.spacedBy(3.dp)
+        ) {
+            Text(message, color = Color.White, fontWeight = FontWeight.Bold, style = MaterialTheme.typography.labelLarge)
+            Text(hint, color = Color.White.copy(alpha = 0.82f), style = MaterialTheme.typography.bodySmall)
+        }
+    }
+}
+
+@Composable
 fun GlassAlertDialog(
     onDismissRequest: () -> Unit,
     confirmButton: @Composable () -> Unit,

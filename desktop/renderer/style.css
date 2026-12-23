@@ -1403,3 +1403,21 @@ html, body { max-width: 100%; overscroll-behavior: none; }
   #screen-room.music-room-active .music-pill-icon { width: 31px; height: 31px; }
   #screen-room.music-room-active .music-pill-play { width: 38px !important; height: 38px !important; }
 }
+
+/* Typing no-pause icon: Wi-Fi style on/off, colored with the selected theme. */
+#screen-room .room-top #btn-typing-pause { color: var(--primary) !important; border-color: color-mix(in srgb, var(--primary) 65%, transparent) !important; background: color-mix(in srgb, var(--primary) 16%, rgba(0,0,0,.28)) !important; }
+#screen-room .room-top #btn-typing-pause.on { background: var(--primary) !important; color: var(--on-primary, #fff) !important; border-color: var(--primary) !important; }
+#btn-typing-pause .tp-on { display: none; }
+#btn-typing-pause .tp-off { display: block; }
+#btn-typing-pause.on .tp-on { display: block; }
+#btn-typing-pause.on .tp-off { display: none; }
+
+/* Chat unread badge stays inside its chat button instead of sitting on the sleep timer. */
+#btn-chat { position: relative; }
+#btn-chat .badge-dot { top: 1px; inset-inline-end: 1px; min-width: 15px; height: 15px; padding: 0 3px; font-size: 8px; }
+.rail-chat .badge-dot { top: -3px; inset-inline-end: -3px; }
+/* Inline error notification: shown under the section that failed with an action hint. */
+.inline-error { display: flex; flex-direction: column; gap: 3px; margin-top: 8px; padding: 9px 12px; border-radius: 14px; border: 1.2px solid var(--primary); background: color-mix(in srgb, var(--primary) 16%, rgba(10,10,18,.92)); color: #fff; font-size: 12px; line-height: 1.75; direction: rtl; text-align: right; box-shadow: 0 8px 22px rgba(0,0,0,.28); }
+.inline-error-text { font-weight: 800; }
+.inline-error-hint { color: rgba(255,255,255,.82); }
+.inline-error-hint::before { content: 'راه‌حل: '; color: var(--primary); font-weight: 800; }

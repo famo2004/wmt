@@ -6,8 +6,13 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 import org.json.JSONObject
-import java.util.concurrent.atomic.AtomicBoolean
+import java.util.concurrent.atomic.AtomicLong
 
+/**
+ * Online room transport. Connects to two public MQTT brokers at once so users on
+ * different networks/countries can still meet in the same room. Duplicate messages
+ * are filtered by their `_mid` id.
+ */
 class OnlineLink(
     roomCode: String,
     private val clientId: String,
@@ -16,32 +21,42 @@ class OnlineLink(
     private val makeHello: () -> JSONObject
 ) : RoomLink {
     private val cipher = RoomCipher(roomCode)
-    @Volatile private var client: MqttWsClient? = null
-    @Volatile private var connected = AtomicBoolean(false)
+    private val midSeq = AtomicLong(0)
+    private val seenMids = LinkedHashMap<String, Long>()
+
+    private class BrokerSlot(val url: String) {
+        @Volatile var client: MqttWsClient? = null
+        @Volatile var connected: Boolean = false
+        var retryJob: Job? = null
+    }
+
+    private val brokers = BROKER_URLS.map { BrokerSlot(it) }
     @Volatile private var stopped = false
-    private var retryJob: Job? = null
+    @Volatile private var anyConnected = false
     private var heartbeatJob: Job? = null
     private var pingJob: Job? = null
 
     override fun start() {
         stopped = false
-        connectNow()
+        for (slot in brokers) connectSlot(slot)
     }
 
-    private fun connectNow() {
+    private fun connectSlot(slot: BrokerSlot) {
         if (stopped) return
-        emit(LinkEvent.Phase(LinkPhase.CONNECTING))
-        connected.set(false)
         val c = MqttWsClient(
-            url = BROKER_URL,
+            url = slot.url,
             clientId = clientId,
             topic = cipher.topic,
             onConnected = {
                 if (!stopped) {
-                    connected.set(true)
-                    emit(LinkEvent.Phase(LinkPhase.READY))
-                    sendRaw(makeHello())
-                    startLoops()
+                    slot.connected = true
+                    val first = !anyConnected
+                    anyConnected = true
+                    if (first) {
+                        emit(LinkEvent.Phase(LinkPhase.READY))
+                        sendRaw(makeHello())
+                        startLoops()
+                    }
                 }
             },
             onMessage = { bytes ->
@@ -49,35 +64,60 @@ class OnlineLink(
                 val plain = cipher.decrypt(text)
                 if (plain != null) {
                     val json = runCatching { JSONObject(plain) }.getOrNull()
-                    if (json != null) emit(LinkEvent.Message(json))
+                    if (json != null) deliver(json)
                 }
             },
             onClosed = { reason ->
                 if (!stopped) {
-                    connected.set(false)
-                    stopLoops()
-                    emit(LinkEvent.Phase(LinkPhase.CONNECTING, reason))
-                    scheduleRetry()
+                    slot.connected = false
+                    slot.client = null
+                    if (brokers.none { it.connected }) {
+                        anyConnected = false
+                        stopLoops()
+                        emit(LinkEvent.Phase(LinkPhase.CONNECTING, reason))
+                    }
+                    scheduleRetry(slot)
                 }
             }
         )
-        client?.close()
-        client = c
+        slot.client?.close()
+        slot.client = c
         c.connect()
+    }
+
+    private fun deliver(json: JSONObject) {
+        val mid = json.optString("_mid", "")
+        synchronized(seenMids) {
+            if (mid.isNotEmpty()) {
+                if (seenMids.containsKey(mid)) return
+                seenMids[mid] = System.currentTimeMillis()
+                if (seenMids.size > 800) {
+                    val cutoff = System.currentTimeMillis() - 90_000L
+                    val it = seenMids.entries.iterator()
+                    while (it.hasNext() && seenMids.size > 400) {
+                        val e = it.next()
+                        if (e.value < cutoff || seenMids.size > 800) it.remove()
+                    }
+                }
+            }
+        }
+        emit(LinkEvent.Message(json))
     }
 
     private fun startLoops() {
         stopLoops()
         heartbeatJob = scope.launch {
-            while (isActive && connected.get()) {
+            while (isActive && !stopped && anyConnected) {
                 delay(3500)
-                if (connected.get()) sendRaw(makeHello())
+                if (!stopped && brokers.any { it.connected }) sendRaw(makeHello())
             }
         }
         pingJob = scope.launch {
-            while (isActive && connected.get()) {
+            while (isActive && !stopped && anyConnected) {
                 delay(45000)
-                if (connected.get()) runCatching { client?.ping() }
+                if (!stopped) {
+                    for (slot in brokers) if (slot.connected) runCatching { slot.client?.ping() }
+                }
             }
         }
     }
@@ -98,37 +138,55 @@ class OnlineLink(
     }
 
     override fun sendRetainedMusic(json: JSONObject) {
-        if (!connected.get() || stopped) return
-        val c = client ?: return
-        c.publishTo("${cipher.topic}/m", cipher.encrypt(json.toString()).toByteArray(Charsets.UTF_8), retain = true)
+        if (stopped || brokers.none { it.connected }) return
+        ensureMid(json)
+        val payload = cipher.encrypt(json.toString()).toByteArray(Charsets.UTF_8)
+        for (slot in brokers) {
+            if (slot.connected) runCatching { slot.client?.publishTo("${cipher.topic}/m", payload, retain = true) }
+        }
+    }
+
+    private fun ensureMid(json: JSONObject) {
+        if (!json.has("_mid")) {
+            json.put("_mid", "$clientId-${midSeq.incrementAndGet()}")
+        }
     }
 
     private fun sendRaw(json: JSONObject, retain: Boolean = false) {
-        if (!connected.get() || stopped) return
-        val c = client ?: return
-        c.publish(cipher.encrypt(json.toString()).toByteArray(Charsets.UTF_8), retain)
+        if (stopped || brokers.none { it.connected }) return
+        ensureMid(json)
+        val payload = cipher.encrypt(json.toString()).toByteArray(Charsets.UTF_8)
+        for (slot in brokers) {
+            if (slot.connected) runCatching { slot.client?.publish(payload, retain) }
+        }
     }
 
-    private fun scheduleRetry() {
-        retryJob?.cancel()
-        retryJob = scope.launch {
+    private fun scheduleRetry(slot: BrokerSlot) {
+        slot.retryJob?.cancel()
+        slot.retryJob = scope.launch {
             delay(3000)
-            if (!stopped && !connected.get()) {
-                connectNow()
-            }
+            if (!stopped && !slot.connected) connectSlot(slot)
         }
     }
 
     override fun stop() {
         stopped = true
-        connected.set(false)
-        retryJob?.cancel()
+        anyConnected = false
         stopLoops()
-        client?.close()
-        client = null
+        for (slot in brokers) {
+            slot.retryJob?.cancel()
+            slot.retryJob = null
+            slot.connected = false
+            slot.client?.close()
+            slot.client = null
+        }
     }
 
     companion object {
+        val BROKER_URLS = listOf(
+            "wss://broker.emqx.io:8084/mqtt",
+            "wss://broker.hivemq.com:8884/mqtt"
+        )
         const val BROKER_URL = "wss://broker.emqx.io:8084/mqtt"
     }
 }

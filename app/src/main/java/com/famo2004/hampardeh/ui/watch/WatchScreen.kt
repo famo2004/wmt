@@ -129,6 +129,7 @@ import androidx.compose.material.icons.rounded.Timer
 import androidx.compose.material.icons.rounded.Upload
 import androidx.compose.material.icons.rounded.VolumeUp
 import androidx.compose.material.icons.rounded.Wifi
+import androidx.compose.material.icons.rounded.WifiOff
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.CircularProgressIndicator
@@ -215,6 +216,7 @@ import com.famo2004.hampardeh.data.LibraryFilm
 import com.famo2004.hampardeh.ui.TestTags
 import com.famo2004.hampardeh.net.RoomCodes
 import com.famo2004.hampardeh.ui.components.GlassAlertDialog
+import com.famo2004.hampardeh.ui.components.InlineErrorNotice
 import com.famo2004.hampardeh.ui.components.GlassDropdownDivider
 import com.famo2004.hampardeh.ui.components.GlassDropdownMenu
 import com.famo2004.hampardeh.ui.components.GradientButton
@@ -1787,7 +1789,10 @@ private fun MusicSourceDialog(
                     )
                 }
                 if (ui.uploadError) {
-                    Text(stringResource(R.string.upload_failed), color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall)
+                    InlineErrorNotice(
+                        message = stringResource(R.string.music_upload_failed),
+                        hint = stringResource(R.string.upload_failed)
+                    )
                 }
                 if (ui.musicTracks.isNotEmpty()) {
                     Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
@@ -2684,13 +2689,27 @@ private fun TopOverlay(
             }
             Spacer(Modifier.weight(1f))
             if (vm.config.mediaKind != MediaKind.MUSIC) {
+                val on = ui.typingNoPause
                 IconButton(onClick = onToggleTypingPause, modifier = Modifier.size(36.dp)) {
-                    Icon(
-                        Icons.Rounded.Keyboard,
-                        contentDescription = stringResource(R.string.typing_pause_toggle),
-                        tint = if (ui.typingNoPause) MaterialTheme.colorScheme.primary else Color.White.copy(alpha = 0.62f),
-                        modifier = Modifier.size(20.dp)
-                    )
+                    Box(
+                        modifier = Modifier
+                            .size(30.dp)
+                            .clip(RoundedCornerShape(10.dp))
+                            .background(if (on) MaterialTheme.colorScheme.primary.copy(alpha = 0.24f) else Color.Transparent)
+                            .border(
+                                if (on) 1.dp else 0.dp,
+                                MaterialTheme.colorScheme.primary.copy(alpha = 0.85f),
+                                RoundedCornerShape(10.dp)
+                            ),
+                        contentAlignment = Alignment.Center
+                    ) {
+                        Icon(
+                            if (on) Icons.Rounded.Wifi else Icons.Rounded.WifiOff,
+                            contentDescription = stringResource(R.string.typing_pause_toggle),
+                            tint = if (on) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.primary.copy(alpha = 0.65f),
+                            modifier = Modifier.size(18.dp)
+                        )
+                    }
                 }
             }
             Box {

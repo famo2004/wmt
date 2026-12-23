@@ -2099,10 +2099,10 @@ class WatchViewModel(private val app: Application, val config: WatchConfig) {
     fun notifyTyping() {
         if (closed) return
         val now = SystemClock.elapsedRealtime()
+        if (!typingNoPause) pauseForTalk()
         if (!typingLocal) {
             typingLocal = true
             lastTypingPresenceAt = now
-            if (!typingNoPause) pauseForTalk()
             sendPresence()
         } else if (now - lastTypingPresenceAt > 1200L) {
             lastTypingPresenceAt = now

@@ -80,6 +80,7 @@
   const R = window.WMTWebRoom;
   const video = $('video');
   const IS_IOS = /iPad|iPhone|iPod/.test(navigator.userAgent || '') || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
+  if (IS_IOS) { try { video.setAttribute('playsinline', ''); video.setAttribute('webkit-playsinline', ''); video.setAttribute('x5-playsinline', ''); } catch (_) {} }
 
   const state = {
     screen: 'home',
@@ -151,7 +152,9 @@
     hostId: '',
     blocked: new Set(),
     minimized: false,
-    proxyStep: 0
+    proxyStep: 0,
+    iosCandidates: [],
+    iosCandidateIdx: 0
   };
   try { sessionStorage.setItem('wmt_client_id', state.clientId); } catch (_) {}
 
@@ -184,6 +187,48 @@
     if (nums.length === 2) return nums[1] < 60 ? (nums[0] * 60 + nums[1]) * 1000 : null;
     return (nums[1] < 60 && nums[2] < 60) ? (nums[0] * 3600 + nums[1] * 60 + nums[2]) * 1000 : null;
   }
+  function clearInlineError(target) {
+    const anchor = typeof target === 'string' ? $(target) : target;
+    if (!anchor || !anchor.parentNode) return;
+    let n = anchor.nextElementSibling;
+    while (n && n.classList && n.classList.contains('inline-error')) {
+      const rm = n; n = n.nextElementSibling; rm.remove();
+    }
+  }
+  function showInlineError(target, message, hint) {
+    let anchor = typeof target === 'string' ? $(target) : target;
+    if (!anchor || !anchor.parentNode) {
+      anchor = document.querySelector('.modal:not(.hidden) .modal-box') || document.querySelector('.screen.active') || document.body;
+    }
+    if (!anchor || !anchor.parentNode) return null;
+    clearInlineError(anchor);
+    const el = document.createElement('div');
+    el.className = 'inline-error';
+    el.setAttribute('role', 'alert');
+    const t = document.createElement('div');
+    t.className = 'inline-error-text';
+    t.textContent = String(message || 'خطایی رخ داد.');
+    const h = document.createElement('div');
+    h.className = 'inline-error-hint';
+    h.textContent = String(hint || 'دوباره تلاش کن؛ اگر خطا تکرار شد صفحه را رفرش کن.');
+    el.appendChild(t); el.appendChild(h);
+    anchor.parentNode.insertBefore(el, anchor.nextSibling);
+    try { el.scrollIntoView({ block: 'nearest', behavior: 'smooth' }); } catch (_) {}
+    return el;
+  }
+  let lastErrorAnchor = null;
+  document.addEventListener('pointerdown', (e) => {
+    try { lastErrorAnchor = e.target && e.target.closest ? e.target.closest('button, input, textarea, select, .card, .modal-box, .upload-box, .stage') : null; } catch (_) {}
+  }, true);
+  window.addEventListener('error', (e) => {
+    if (!e || !e.message || /Script error/i.test(String(e.message))) return;
+    const target = lastErrorAnchor || document.querySelector('.modal:not(.hidden) .modal-box') || document.querySelector('.screen.active');
+    showInlineError(target, 'خطای غیرمنتظره رخ داد.', 'صفحه را رفرش کن؛ اگر خطا تکرار شد از صفحه‌ی پشتیبانی گزارش خطا بفرست.');
+  }, true);
+  window.addEventListener('unhandledrejection', () => {
+    const target = lastErrorAnchor || document.querySelector('.modal:not(.hidden) .modal-box') || document.querySelector('.screen.active');
+    showInlineError(target, 'یک عملیات ناتمام ماند.', 'دوباره تلاش کن؛ اگر تکرار شد اینترنت را بررسی کن و صفحه را رفرش کن.');
+  });
   function toast(text) {
     const el = $('toast');
     if (window.WMTi18n) text = window.WMTi18n.translate(text);
@@ -212,9 +257,42 @@
     const el = $('tap-play');
     if (el) el.classList.add('hidden');
   }
-  function playVideo() {
+  function buildPlaybackCandidates(url, playUrl) {
+    const out = [playUrl || url];
+    const raw = String(url || '').trim();
+    const add = (u) => { if (u && !out.includes(u)) out.push(u); };
+    if (/^https?:\/\//i.test(raw) && !isAlreadyProxied(raw)) {
+      if (canUseSameOriginProxy()) add('/api/proxy?url=' + encodeURIComponent(raw));
+      add(mediaProxyUrl(raw));
+      add(corsDevProxyUrl(raw));
+    }
+    return out;
+  }
+  function tryNextIosSource() {
+    if (!IS_IOS || !state.loaded) return false;
+    const list = state.iosCandidates || [];
+    const next = Number(state.iosCandidateIdx || 0) + 1;
+    if (next >= list.length) return false;
+    state.iosCandidateIdx = next;
+    state.triedProxy = true;
+    destroyHls();
+    try {
+      video.src = list[next];
+      video.load();
+    } catch (_) { return false; }
     const p = video.play();
     if (p && p.catch) p.catch(() => { if (state.loaded) showTapPlay(); });
+    return true;
+  }
+  function playVideo() {
+    if (!state.loaded) return;
+    if (IS_IOS && video.error && tryNextIosSource()) return;
+    const p = video.play();
+    if (p && p.catch) p.catch((err) => {
+      if (!state.loaded) return;
+      if (IS_IOS && (!err || err.name !== 'NotAllowedError') && tryNextIosSource()) return;
+      if (state.loaded) showTapPlay();
+    });
   }
   function pauseVideo() { video.pause(); }
   let wakeLock = null;
@@ -389,6 +467,7 @@
   });
   video.addEventListener('error', () => {
     if (!state.loaded) return;
+    if (IS_IOS && tryNextIosSource()) return;
     const rawUrl = state.sourceScanUrl || (state.source && state.source.url) || '';
     if (state.source && !isMusicRoom() && /^https?:\/\//i.test(rawUrl) && location.protocol.startsWith('http')) {
       const steps = [];
@@ -407,6 +486,7 @@
       }
     }
     toast(isMusicRoom() ? 'این موزیک پخش نشد؛ لینک یا فایل را بررسی کن.' : 'فیلم پخش نشد. لینک یا فایل را بررسی کن.');
+    showInlineError($('status-row') || $('stage'), isMusicRoom() ? 'این موزیک پخش نشد.' : 'فیلم پخش نشد.', 'لینک یا فایل را بررسی کن؛ اگر لینک http است از https استفاده کن یا دوباره پخش را امتحان کن.');
   });
   video.addEventListener('ended', () => {
     if (!isMusicRoom()) return;
@@ -716,6 +796,8 @@
       state.triedProxy = true;
       state.proxyStep = 1;
     }
+    state.iosCandidates = buildPlaybackCandidates(url, playUrl);
+    state.iosCandidateIdx = 0;
     if (/\.m3u8(\?|$)/i.test(url)) {
       const ok = await loadHlsIfNeeded(url);
       if (ok) {
@@ -1395,10 +1477,10 @@
   }
   function notifyTyping() {
     const now = Date.now();
+    if (!state.typingNoPause) pauseForTalk();
     if (!state.typingLocal) {
       state.typingLocal = true;
       state.lastTypingSent = now;
-      if (!state.typingNoPause) pauseForTalk();
       sendPresence();
     } else if (now - state.lastTypingSent > 1200) {
       state.lastTypingSent = now;
@@ -1455,6 +1537,7 @@
     if (st.phase === 'ready') {
       state.transportReady = true;
       state.everReady = true;
+      clearInlineError($('status-row'));
       state.lastHelloAt = 0;
       send(buildHello());
       if (!state.isHost) send({ t: 'state_req' });
@@ -1462,6 +1545,9 @@
     } else if (st.phase === 'connecting') {
       state.transportReady = false;
       updateStatusUi();
+      if (state.everReady && state.roomCode) {
+        showInlineError($('status-row'), 'اتصال اتاق قطع شد.', 'اینترنت را بررسی کن؛ برنامه خودش دوباره وصل می‌شود و اگر وصل نشد صفحه را رفرش کن.');
+      }
     }
   }
   function handleMessage(msg) {
@@ -2272,132 +2358,90 @@
     showModal('dialog-source', true);
   }
   function uploadMediaFast(file, onProgress) {
-    const tryServer = () => new Promise((resolve, reject) => {
-      const xhr = new XMLHttpRequest();
-      xhr.open('POST', '/api/upload');
-      xhr.setRequestHeader('X-Filename', encodeURIComponent(file.name || 'track.mp3'));
-      xhr.upload.onprogress = (ev) => {
-        if (ev.lengthComputable && typeof onProgress === 'function') onProgress(Math.round(ev.loaded / ev.total * 100));
-      };
-      xhr.onload = () => {
-        try {
-          if (xhr.status >= 200 && xhr.status < 300) {
-            const j = JSON.parse(xhr.responseText || '{}');
-            if (j && j.ok && j.url) return resolve(j.url);
-          }
-        } catch (_) {}
-        reject(new Error('server_upload_failed'));
-      };
-      xhr.onerror = () => reject(new Error('server_upload_err'));
-      xhr.send(file);
+    const STALL_MS = 30000;
+    const MAX_MS = 10 * 60 * 1000;
+    function xhrPost(url, makeBody, parse, headers) {
+      return new Promise((resolve, reject) => {
+        const xhr = new XMLHttpRequest();
+        let stallTimer = null, maxTimer = null, finished = false;
+        const clear = () => { if (stallTimer) clearTimeout(stallTimer); if (maxTimer) clearTimeout(maxTimer); stallTimer = maxTimer = null; };
+        const done = (ok, val) => { if (finished) return; finished = true; clear(); if (ok) resolve(val); else reject(val); };
+        const arm = () => { if (stallTimer) clearTimeout(stallTimer); stallTimer = setTimeout(() => { try { xhr.abort(); } catch (_) {} done(false, new Error('upload_stalled')); }, STALL_MS); };
+        xhr.open('POST', url);
+        if (headers) Object.keys(headers).forEach(k => xhr.setRequestHeader(k, headers[k]));
+        xhr.upload.onprogress = (ev) => {
+          arm();
+          if (ev.lengthComputable && typeof onProgress === 'function') onProgress(Math.round(ev.loaded / ev.total * 100));
+        };
+        xhr.onload = () => { Promise.resolve().then(() => parse(xhr)).then(v => done(true, v)).catch(e => done(false, e || new Error('upload_failed'))); };
+        xhr.onerror = () => done(false, new Error('upload_network'));
+        xhr.onabort = () => done(false, new Error('upload_aborted'));
+        xhr.ontimeout = () => done(false, new Error('upload_timeout'));
+        maxTimer = setTimeout(() => { try { xhr.abort(); } catch (_) {} done(false, new Error('upload_timeout')); }, MAX_MS);
+        arm();
+        try { xhr.send(makeBody()); } catch (e) { done(false, e); }
+      });
+    }
+    const fileName = file.name || 'track.mp3';
+    const tryServer = () => xhrPost('/api/upload', () => file, (xhr) => {
+      if (xhr.status >= 200 && xhr.status < 300) {
+        try { const j = JSON.parse(xhr.responseText || '{}'); if (j && j.ok && j.url) return j.url; } catch (_) {}
+      }
+      throw new Error('server_upload_failed');
+    }, { 'X-Filename': encodeURIComponent(fileName) });
+    const tryLitterbox = () => xhrPost('https://litterbox.catbox.moe/resources/internals/api.php', () => {
+      const fd = new FormData(); fd.append('reqtype', 'fileupload'); fd.append('time', '72h'); fd.append('fileToUpload', file, fileName); return fd;
+    }, (xhr) => {
+      const txt = String(xhr.responseText || '').trim();
+      if (xhr.status >= 200 && xhr.status < 300 && /^https:\/\//i.test(txt)) return txt;
+      throw new Error('litterbox_failed');
     });
-    const tryTmpfilesDirect = () => new Promise((resolve, reject) => {
-      const fd = new FormData();
-      fd.append('file', file, file.name);
-      fd.append('expire', '21600');
-      const xhr = new XMLHttpRequest();
-      xhr.open('POST', 'https://tmpfiles.org/api/v1/upload');
-      xhr.upload.onprogress = (ev) => {
-        if (ev.lengthComputable && typeof onProgress === 'function') onProgress(Math.round(ev.loaded / ev.total * 100));
-      };
-      xhr.onload = async () => {
-        try {
-          const j = JSON.parse(xhr.responseText || '{}');
-          const pageUrl = j && j.data && j.data.url;
-          if (!pageUrl) return reject(new Error('tmpfiles_failed'));
-          const res = await fetch('https://proxy.cors.dev/' + pageUrl, { cache: 'no-store' });
-          const html = await res.text();
-          const m = html.match(/https:\/\/tmpfiles\.org\/dl\/[^"'\s<>]+/);
-          if (!m) return reject(new Error('tmpfiles_direct_failed'));
-          resolve(m[0].replace(/&amp;/g, '&'));
-        } catch (_) { reject(new Error('tmpfiles_direct_err')); }
-      };
-      xhr.onerror = () => reject(new Error('tmpfiles_err'));
-      xhr.send(fd);
+    const tryCatbox = () => xhrPost('https://catbox.moe/user/api.php', () => {
+      const fd = new FormData(); fd.append('reqtype', 'fileupload'); fd.append('fileToUpload', file, fileName); return fd;
+    }, (xhr) => {
+      const txt = String(xhr.responseText || '').trim();
+      if (xhr.status >= 200 && xhr.status < 300 && /^https:\/\//i.test(txt)) return txt;
+      throw new Error('catbox_failed');
     });
-    const tryPomf = () => new Promise((resolve, reject) => {
-      const fd = new FormData();
-      fd.append('files[]', file, file.name);
-      const xhr = new XMLHttpRequest();
-      xhr.open('POST', 'https://pomf2.lain.la/upload.php');
-      xhr.upload.onprogress = (ev) => {
-        if (ev.lengthComputable && typeof onProgress === 'function') onProgress(Math.round(ev.loaded / ev.total * 100));
-      };
-      xhr.onload = () => {
-        try {
-          const j = JSON.parse(xhr.responseText || '{}');
-          const link = j && j.files && j.files[0] && j.files[0].url;
-          if (link && /^https:\/\//i.test(link)) return resolve(link);
-        } catch (_) {}
-        reject(new Error('pomf_failed'));
-      };
-      xhr.onerror = () => reject(new Error('pomf_err'));
-      xhr.send(fd);
+    const tryPomf = () => xhrPost('https://pomf2.lain.la/upload.php', () => {
+      const fd = new FormData(); fd.append('files[]', file, fileName); return fd;
+    }, (xhr) => {
+      try {
+        const j = JSON.parse(xhr.responseText || '{}');
+        const link = j && j.files && j.files[0] && j.files[0].url;
+        if (link && /^https:\/\//i.test(link)) return link;
+      } catch (_) {}
+      throw new Error('pomf_failed');
     });
-    const tryCatbox = () => new Promise((resolve, reject) => {
-      const fd = new FormData();
-      fd.append('reqtype', 'fileupload');
-      fd.append('fileToUpload', file, file.name);
-      const xhr = new XMLHttpRequest();
-      xhr.open('POST', 'https://catbox.moe/user/api.php');
-      xhr.upload.onprogress = (ev) => {
-        if (ev.lengthComputable && typeof onProgress === 'function') onProgress(Math.round(ev.loaded / ev.total * 100));
-      };
-      xhr.onload = () => {
-        const txt = String(xhr.responseText || '').trim();
-        if (xhr.status >= 200 && xhr.status < 300 && /^https:\/\//i.test(txt)) return resolve(txt);
-        reject(new Error('catbox_failed'));
-      };
-      xhr.onerror = () => reject(new Error('catbox_err'));
-      xhr.send(fd);
+    const tryWorkerUpload = () => xhrPost(MEDIA_PROXY_BASE + '/upload', () => {
+      const fd = new FormData(); fd.append('file', file, fileName); fd.append('name', fileName); return fd;
+    }, (xhr) => {
+      try {
+        const j = JSON.parse(xhr.responseText || '{}');
+        if (j && j.ok && /^https:\/\//i.test(String(j.url || ''))) return j.url;
+      } catch (_) {}
+      throw new Error('worker_upload_failed');
     });
-    const tryTmpfiles = () => new Promise((resolve, reject) => {
-      const fd = new FormData();
-      fd.append('file', file, file.name);
-      const xhr = new XMLHttpRequest();
-      xhr.open('POST', 'https://tmpfiles.org/api/v1/upload');
-      xhr.upload.onprogress = (ev) => {
-        if (ev.lengthComputable && typeof onProgress === 'function') onProgress(Math.round(ev.loaded / ev.total * 100));
-      };
-      xhr.onload = () => {
-        try {
-          const j = JSON.parse(xhr.responseText || '{}');
-          const rawUrl = j && j.data && j.data.url;
-          if (rawUrl) {
-            const direct = String(rawUrl).replace('http://', 'https://').replace('tmpfiles.org/', 'tmpfiles.org/dl/');
-            if (/^https:\/\//i.test(direct)) return resolve(direct);
-          }
-        } catch (_) {}
-        reject(new Error('tmpfiles_failed'));
-      };
-      xhr.onerror = () => reject(new Error('tmpfiles_err'));
-      xhr.send(fd);
+    const tryTmpfiles = () => xhrPost('https://tmpfiles.org/api/v1/upload', () => {
+      const fd = new FormData(); fd.append('file', file, fileName); return fd;
+    }, (xhr) => {
+      try {
+        const j = JSON.parse(xhr.responseText || '{}');
+        const rawUrl = j && j.data && j.data.url;
+        if (rawUrl) {
+          const direct = String(rawUrl).replace('http://', 'https://').replace('tmpfiles.org/', 'tmpfiles.org/dl/');
+          if (/^https:\/\//i.test(direct)) return direct;
+        }
+      } catch (_) {}
+      throw new Error('tmpfiles_failed');
     });
-    const tryLitterbox = () => new Promise((resolve, reject) => {
-      const fd = new FormData();
-      fd.append('reqtype', 'fileupload');
-      fd.append('time', '72h');
-      fd.append('fileToUpload', file, file.name);
-      const xhr = new XMLHttpRequest();
-      xhr.timeout = 45000;
-      xhr.open('POST', 'https://litterbox.catbox.moe/resources/internals/api.php');
-      xhr.upload.onprogress = (ev) => {
-        if (ev.lengthComputable && typeof onProgress === 'function') onProgress(Math.round(ev.loaded / ev.total * 100));
-      };
-      xhr.onload = () => {
-        const txt = String(xhr.responseText || '').trim();
-        if (xhr.status >= 200 && xhr.status < 300 && /^https:\/\//i.test(txt)) return resolve(txt);
-        reject(new Error('litterbox_failed'));
-      };
-      xhr.onerror = xhr.ontimeout = () => reject(new Error('litterbox_err'));
-      xhr.send(fd);
-    });
+    // Try fast direct hosts; Worker relay is the final fallback on restricted networks.
     return tryServer()
       .catch(() => tryLitterbox())
       .catch(() => tryCatbox())
       .catch(() => tryPomf())
-      .catch(() => tryTmpfilesDirect())
-      .catch(() => tryTmpfiles());
+      .catch(() => tryTmpfiles())
+      .catch(() => tryWorkerUpload());
   }
   function parseTrackName(fileName) {
     const base = String(fileName || 'موزیک').replace(/\.[^.]+$/, '').replace(/_/g, ' ').trim();
@@ -2553,6 +2597,7 @@
       if (addedTracks.length) {
         if (status) status.textContent = addedTracks.length + ' آهنگ آپلود شد و به صف اضافه شد؛ برای پخش دکمه‌ی پخش را بزن.';
         toast(replaceId ? 'آهنگ جایگزین شد' : (addedTracks.length + ' آهنگ برای همه اضافه شد'));
+        clearInlineError($('music-upload-status'));
         if ($('music-upload-file')) $('music-upload-file').value = '';
         if (!replaceId) showModal('dialog-music', false);
         renderMusicPanel();
@@ -2562,6 +2607,7 @@
     } catch (_) {
       if (status) status.textContent = 'آپلود ناموفق بود؛ اتصال اینترنت یا حجم فایل را بررسی کن.';
       toast('آپلود موزیک ناموفق بود');
+      showInlineError(status || $('dialog-music'), 'آپلود موزیک انجام نشد.', 'اینترنت را عوض کن یا فایل کوچک‌تری انتخاب کن و دوباره تلاش کن؛ اگر تکرار شد صفحه را رفرش کن.');
     } finally {
       if (btn) btn.disabled = false;
     }
@@ -2780,8 +2826,8 @@
   $('src-close').addEventListener('click', () => showModal('dialog-source', false));
   $('src-url-btn').addEventListener('click', () => { $('src-url-box').classList.toggle('hidden'); $('url-input').focus(); });
   $('url-ok').addEventListener('click', () => {
-    if (setUrlSource($('url-input').value)) { showModal('dialog-source', false); toast('فیلم برای همه تنظیم شد'); }
-    else $('url-error').classList.remove('hidden');
+    if (setUrlSource($('url-input').value)) { clearInlineError($('url-error')); showModal('dialog-source', false); toast('فیلم برای همه تنظیم شد'); }
+    else { $('url-error').classList.remove('hidden'); showInlineError($('url-error'), 'لینک فیلم معتبر نیست.', 'لینک را با http:// یا https:// بررسی کن و دوباره تأیید کن.'); }
   });
   $('btn-subs').addEventListener('click', () => { renderSubsDialog(); showModal('dialog-subs', true); });
   if ($('btn-subs-bar')) $('btn-subs-bar').addEventListener('click', () => { renderSubsDialog(); showModal('dialog-subs', true); });
@@ -2950,13 +2996,17 @@
   });
   if ($('tap-play')) $('tap-play').addEventListener('click', (e) => {
     e.stopPropagation();
+    if (!state.loaded) return;
+    if (IS_IOS) { try { video.load(); } catch (_) {} }
     const p = video.play();
     if (p && p.then) p.then(() => {
       hideTapPlay();
       state.lastLocalAction = Date.now();
       broadcastSync(currentPosMs(), true, false);
       updateControls();
-    }).catch(() => {});
+    }).catch((err) => {
+      if (IS_IOS && (!err || err.name !== 'NotAllowedError') && tryNextIosSource()) return;
+    });
   });
   $('btn-play').addEventListener('click', togglePlay);
   $('btn-back10').addEventListener('click', () => skipBy(-10000));

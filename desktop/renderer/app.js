@@ -171,6 +171,48 @@
     if (nums.length === 2) return nums[1] < 60 ? (nums[0] * 60 + nums[1]) * 1000 : null;
     return (nums[1] < 60 && nums[2] < 60) ? (nums[0] * 3600 + nums[1] * 60 + nums[2]) * 1000 : null;
   }
+  function clearInlineError(target) {
+    const anchor = typeof target === 'string' ? $(target) : target;
+    if (!anchor || !anchor.parentNode) return;
+    let n = anchor.nextElementSibling;
+    while (n && n.classList && n.classList.contains('inline-error')) {
+      const rm = n; n = n.nextElementSibling; rm.remove();
+    }
+  }
+  function showInlineError(target, message, hint) {
+    let anchor = typeof target === 'string' ? $(target) : target;
+    if (!anchor || !anchor.parentNode) {
+      anchor = document.querySelector('.modal:not(.hidden) .modal-box') || document.querySelector('.screen.active') || document.body;
+    }
+    if (!anchor || !anchor.parentNode) return null;
+    clearInlineError(anchor);
+    const el = document.createElement('div');
+    el.className = 'inline-error';
+    el.setAttribute('role', 'alert');
+    const t = document.createElement('div');
+    t.className = 'inline-error-text';
+    t.textContent = String(message || 'خطایی رخ داد.');
+    const h = document.createElement('div');
+    h.className = 'inline-error-hint';
+    h.textContent = String(hint || 'دوباره تلاش کن؛ اگر خطا تکرار شد صفحه را رفرش کن.');
+    el.appendChild(t); el.appendChild(h);
+    anchor.parentNode.insertBefore(el, anchor.nextSibling);
+    try { el.scrollIntoView({ block: 'nearest', behavior: 'smooth' }); } catch (_) {}
+    return el;
+  }
+  let lastErrorAnchor = null;
+  document.addEventListener('pointerdown', (e) => {
+    try { lastErrorAnchor = e.target && e.target.closest ? e.target.closest('button, input, textarea, select, .card, .modal-box, .upload-box, .stage') : null; } catch (_) {}
+  }, true);
+  window.addEventListener('error', (e) => {
+    if (!e || !e.message || /Script error/i.test(String(e.message))) return;
+    const target = lastErrorAnchor || document.querySelector('.modal:not(.hidden) .modal-box') || document.querySelector('.screen.active');
+    showInlineError(target, 'خطای غیرمنتظره رخ داد.', 'صفحه را رفرش کن؛ اگر خطا تکرار شد از صفحه‌ی پشتیبانی گزارش خطا بفرست.');
+  }, true);
+  window.addEventListener('unhandledrejection', () => {
+    const target = lastErrorAnchor || document.querySelector('.modal:not(.hidden) .modal-box') || document.querySelector('.screen.active');
+    showInlineError(target, 'یک عملیات ناتمام ماند.', 'دوباره تلاش کن؛ اگر تکرار شد اینترنت را بررسی کن و صفحه را رفرش کن.');
+  });
   function toast(text) {
     const el = $('toast');
     el.textContent = text;
@@ -1007,6 +1049,7 @@
     } catch (e) {
       if (status) status.textContent = 'آپلود ناموفق بود؛ اتصال اینترنت یا حجم فایل را بررسی کن.';
       toast('آپلود موزیک ناموفق بود');
+      showInlineError(status || $('dialog-music'), 'آپلود موزیک انجام نشد.', 'اینترنت را عوض کن یا فایل کوچک‌تری انتخاب کن و دوباره تلاش کن؛ اگر تکرار شد صفحه را رفرش کن.');
     } finally {
       if (btn) btn.disabled = false;
     }
@@ -1213,10 +1256,10 @@
   }
   function notifyTyping() {
     const now = Date.now();
+    if (!state.typingNoPause) pauseForTalk();
     if (!state.typingLocal) {
       state.typingLocal = true;
       state.lastTypingSent = now;
-      if (!state.typingNoPause) pauseForTalk();
       sendPresence();
     } else if (now - state.lastTypingSent > 1200) {
       state.lastTypingSent = now;
@@ -1273,6 +1316,7 @@
     if (st.phase === 'ready') {
       state.transportReady = true;
       state.everReady = true;
+      clearInlineError($('status-row'));
       state.lastHelloAt = 0;
       send(buildHello());
       if (!state.isHost) send({ t: 'state_req' });
@@ -1280,6 +1324,9 @@
     } else if (st.phase === 'connecting') {
       state.transportReady = false;
       updateStatusUi();
+      if (state.everReady && state.roomCode) {
+        showInlineError($('status-row'), 'اتصال اتاق قطع شد.', 'اینترنت را بررسی کن؛ برنامه خودش دوباره وصل می‌شود و اگر وصل نشد صفحه را رفرش کن.');
+      }
     }
   }
   function handleMessage(msg) {
@@ -2588,8 +2635,8 @@
   $('src-close').addEventListener('click', () => showModal('dialog-source', false));
   $('src-url-btn').addEventListener('click', () => { $('src-url-box').classList.toggle('hidden'); $('url-input').focus(); });
   $('url-ok').addEventListener('click', () => {
-    if (setUrlSource($('url-input').value)) { showModal('dialog-source', false); toast('فیلم برای همه تنظیم شد'); }
-    else $('url-error').classList.remove('hidden');
+    if (setUrlSource($('url-input').value)) { clearInlineError($('url-error')); showModal('dialog-source', false); toast('فیلم برای همه تنظیم شد'); }
+    else { $('url-error').classList.remove('hidden'); showInlineError($('url-error'), 'لینک فیلم معتبر نیست.', 'لینک را با http:// یا https:// بررسی کن و دوباره تأیید کن.'); }
   });
   $('src-add-btn').addEventListener('click', async () => {
     const res = await addFilmToLibrary();
