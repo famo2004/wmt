@@ -236,7 +236,7 @@ a.btn { text-decoration: none; }
 .word-chip:hover, .word-chip:focus { opacity: 1; }
 .emoji-rail .reaction-btn { opacity: .90; background: rgba(0,0,0,.32); border-radius: 999px; width: 34px; height: 34px; display: inline-flex; align-items: center; justify-content: center; padding: 0; }
 .emoji-rail .reaction-btn:hover, .emoji-rail .reaction-btn:focus { opacity: 1; transform: scale(1.08); }
-.rail-chat { width: 44px; height: 44px; border-radius: 50%; border: 1px solid var(--border); background: rgba(0,0,0,.52); color: #fff; opacity: .96; cursor: pointer; display: inline-flex; align-items: center; justify-content: center; padding: 0; }
+.rail-chat { position: relative; width: 44px; height: 44px; border-radius: 50%; border: 1px solid var(--border); background: rgba(0,0,0,.52); color: #fff; opacity: .96; cursor: pointer; display: inline-flex; align-items: center; justify-content: center; padding: 0; }
 #screen-room:not(.music-room-active) #btn-lyrics,
 #screen-room:not(.music-room-active) #lyrics-overlay { display: none !important; }
 .floating-reaction.text { font-size: 17px; font-weight: 700; padding: 5px 10px; border-radius: 12px; background: rgba(0,0,0,.42); border: 1px solid rgba(255,255,255,.22); }
@@ -1281,10 +1281,6 @@ body { background: var(--bg) !important; color: var(--on-surface) !important; }
 /* Fullscreen film focus mode: hide all UI chrome and keep only the picture (subtitles stay visible). */
 #screen-room.film-ui-hidden .controls-layer,
 #screen-room.film-ui-hidden .status-row,
-#screen-room.film-ui-hidden .reaction-rail,
-#screen-room.film-ui-hidden .live-feed,
-#screen-room.film-ui-hidden .typing-banner,
-#screen-room.film-ui-hidden .panel,
 #screen-room.film-ui-hidden .hud,
 #screen-room.film-ui-hidden #remote-share-label,
 #screen-room.film-ui-hidden .toast {
@@ -1293,6 +1289,14 @@ body { background: var(--bg) !important; color: var(--on-surface) !important; }
   pointer-events: none !important;
   transition: opacity .25s ease, visibility .25s ease;
 }
+/* In fullscreen keep reactions, quick texts, chat icon and message notifications visible. */
+#screen-room.film-ui-hidden .reaction-rail { opacity: 1 !important; visibility: visible !important; pointer-events: none !important; }
+#screen-room.film-ui-hidden .reaction-rail .emoji-rail,
+#screen-room.film-ui-hidden .reaction-rail .word-rail { pointer-events: auto !important; }
+#screen-room.film-ui-hidden .live-feed,
+#screen-room.film-ui-hidden .typing-banner { opacity: 1 !important; visibility: visible !important; pointer-events: none !important; }
+#screen-room.film-ui-hidden .panel { opacity: 0; visibility: visible; pointer-events: none; }
+#screen-room.film-ui-hidden .panel.open { opacity: 1 !important; visibility: visible !important; pointer-events: auto !important; }
 #screen-room.film-ui-hidden .subtitle-overlay {
   z-index: 20;
 }

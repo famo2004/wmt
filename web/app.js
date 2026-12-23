@@ -1331,9 +1331,12 @@
     renderMessages();
   }
   function updateUnread() {
+    const text = state.unread > 9 ? '9+' : String(state.unread);
+    const hidden = state.unread <= 0;
     const b = $('unread-badge');
-    b.textContent = state.unread > 9 ? '9+' : String(state.unread);
-    b.classList.toggle('hidden', state.unread <= 0);
+    if (b) { b.textContent = text; b.classList.toggle('hidden', hidden); }
+    const rb = $('rail-unread');
+    if (rb) { rb.textContent = text; rb.classList.toggle('hidden', hidden); }
   }
   const REACTION_EMOJI = { laugh: '😂', wow: '😮', fire: '🔥', bomb: '💣', cry: '😢' };
   const QUICK_TEXTS = ['Wow!', 'Wtf', 'Oh, shit'];
