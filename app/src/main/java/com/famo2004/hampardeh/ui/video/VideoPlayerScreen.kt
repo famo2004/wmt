@@ -283,6 +283,10 @@ fun VideoPlayerScreen(
     var metaOverrides by remember { mutableStateOf(TrackMetaStore.loadAll(context)) }
     var playlists by remember { mutableStateOf(MediaPlaylistStore.load(context, "video")) }
     var searchHistory by remember { mutableStateOf(SearchHistoryStore.load(context, "video")) }
+    var hiddenDeviceUris by remember {
+        val p = context.applicationContext.getSharedPreferences("hampardeh_prefs", Context.MODE_PRIVATE)
+        mutableStateOf(p.getStringSet("video_hidden_uris", emptySet())?.toSet() ?: emptySet())
+    }
     var loading by remember { mutableStateOf(false) }
 
     LaunchedEffect(granted) {
@@ -319,6 +323,8 @@ fun VideoPlayerScreen(
     var playlistCoverUri by remember { mutableStateOf<Uri?>(null) }
     var showAddToPlaylist by remember { mutableStateOf(false) }
     var deleteConfirm by remember { mutableStateOf(false) }
+    var deleteEntry by remember { mutableStateOf<VideoEntry?>(null) }
+    var deleteEntryInPlaylist by remember { mutableStateOf(false) }
     var playlistToDelete by remember { mutableStateOf<UserPlaylist?>(null) }
     var progressTick by remember { mutableIntStateOf(0) }
 
@@ -367,7 +373,7 @@ fun VideoPlayerScreen(
         val display = metaOverrides[key]?.title ?: film.name
         VideoEntry(key, uri, display, film.size, 0L, film.addedAt, film, "Library")
     }
-    val deviceEntries = deviceVideos.map { media ->
+    val deviceEntries = deviceVideos.filterNot { it.uri.toString() in hiddenDeviceUris }.map { media ->
         val key = media.uri.toString()
         val display = metaOverrides[key]?.title ?: media.name
         VideoEntry(key, media.uri, display, media.size, media.durationMs, media.dateAdded, null, media.bucket.ifBlank { "Media" })
@@ -427,16 +433,29 @@ fun VideoPlayerScreen(
         selected = if (key in selected) selected - key else selected + key
     }
 
+    fun deleteVideoEntry(entry: VideoEntry) {
+        val film = entry.film
+        if (film != null) {
+            FilmLibrary.delete(context, film.id)
+            library = FilmLibrary.list(context, "video")
+        } else {
+            runCatching { context.contentResolver.delete(entry.uri, null, null) }
+            val next = hiddenDeviceUris + entry.key
+            hiddenDeviceUris = next
+            context.applicationContext.getSharedPreferences("hampardeh_prefs", Context.MODE_PRIVATE)
+                .edit().putStringSet("video_hidden_uris", next).apply()
+        }
+        VideoProgressStore.reset(context, entry.key)
+        progressTick++
+    }
+
     fun deleteSelected() {
         val keys = selected
         if (activePlaylist != null) {
             keys.forEach { k -> MediaPlaylistStore.removeTrack(context, "video", activePlaylist.id, k) }
             reloadPlaylists()
         } else {
-            val films = allEntries.filter { it.key in keys }.mapNotNull { it.film }
-            films.forEach { FilmLibrary.delete(context, it.id) }
-            library = FilmLibrary.list(context, "video")
-            keys.forEach { k -> VideoProgressStore.reset(context, k) }
+            allEntries.filter { it.key in keys }.forEach { deleteVideoEntry(it) }
         }
         selected = emptySet()
         deleteConfirm = false
@@ -487,6 +506,16 @@ fun VideoPlayerScreen(
                 progressTick++
             },
             onTransfer = { transferTarget = TransferTarget(it.uri.toString(), it.name, MediaKind.VIDEO) },
+            onDelete = { item ->
+                val entry = allEntries.firstOrNull { it.key == item.key }
+                if (entry != null) deleteVideoEntry(entry) else {
+                    runCatching { context.contentResolver.delete(item.uri, null, null) }
+                    VideoProgressStore.reset(context, item.key)
+                }
+                playingIndex = -1
+                playingQueue = emptyList()
+                progressTick++
+            },
             onPlayingChanged = onPlayingChanged
         )
         if (transferTarget != null) TransferDialog(transferTarget!!, onOpenWatch) { transferTarget = null }
@@ -540,6 +569,10 @@ fun VideoPlayerScreen(
             onRename = { entry ->
                 renameEntry = entry
                 renameDraft = entry.name
+            },
+            onDelete = { entry ->
+                deleteEntryInPlaylist = false
+                deleteEntry = entry
             },
             onBack = { searchOpen = false }
         )
@@ -767,7 +800,7 @@ fun VideoPlayerScreen(
                                     }
                                 }
                             }
-                            if (inPlaylist || selected.any { k -> libraryEntries.any { it.key == k } }) {
+                            if (selected.isNotEmpty()) {
                                 IconButton(onClick = { deleteConfirm = true }, modifier = Modifier.size(36.dp)) {
                                     Icon(Icons.Rounded.DeleteOutline, contentDescription = stringResource(R.string.delete_action), tint = Color.White)
                                 }
@@ -976,7 +1009,11 @@ fun VideoPlayerScreen(
                                     onLongClick = { toggleSelect(entry.key) },
                                     onTransfer = { transferTarget = TransferTarget(entry.uri.toString(), entry.name, MediaKind.VIDEO) },
                                     onShare = { shareVideoEntries(context, listOf(entry)) },
-                                    onRename = { renameEntry = entry; renameDraft = entry.name }
+                                    onRename = { renameEntry = entry; renameDraft = entry.name },
+                                    onDelete = {
+                                        deleteEntryInPlaylist = true
+                                        deleteEntry = entry
+                                    }
                                 )
                             }
                         }
@@ -1083,7 +1120,11 @@ fun VideoPlayerScreen(
                                     onLongClick = { toggleSelect(entry.key) },
                                     onTransfer = { transferTarget = TransferTarget(entry.uri.toString(), entry.name, MediaKind.VIDEO) },
                                     onShare = { shareVideoEntries(context, listOf(entry)) },
-                                    onRename = { renameEntry = entry; renameDraft = entry.name }
+                                    onRename = { renameEntry = entry; renameDraft = entry.name },
+                                    onDelete = {
+                                        deleteEntryInPlaylist = false
+                                        deleteEntry = entry
+                                    }
                                 )
                             }
                         }
@@ -1244,6 +1285,42 @@ fun VideoPlayerScreen(
         )
     }
 
+    deleteEntry?.let { entry ->
+        GlassAlertDialog(
+            onDismissRequest = { deleteEntry = null },
+            containerColor = MaterialTheme.colorScheme.surface.copy(alpha = 0.96f),
+            shape = RoundedCornerShape(26.dp),
+            title = {
+                Text(
+                    stringResource(if (deleteEntryInPlaylist) R.string.playlist_remove else R.string.delete_action),
+                    color = Color.White,
+                    fontWeight = FontWeight.Bold
+                )
+            },
+            text = { Text(entry.name, color = Color.White) },
+            confirmButton = {
+                TextButton(onClick = {
+                    if (deleteEntryInPlaylist) {
+                        activePlaylist?.let { MediaPlaylistStore.removeTrack(context, "video", it.id, entry.key) }
+                        reloadPlaylists()
+                    } else {
+                        deleteVideoEntry(entry)
+                    }
+                    selected = selected - entry.key
+                    deleteEntry = null
+                }) {
+                    Text(
+                        stringResource(if (deleteEntryInPlaylist) R.string.playlist_remove else R.string.delete_action),
+                        color = if (deleteEntryInPlaylist) themeColor else MaterialTheme.colorScheme.error
+                    )
+                }
+            },
+            dismissButton = {
+                TextButton(onClick = { deleteEntry = null }) { Text(stringResource(R.string.watch_cancel), color = Color.White.copy(alpha = 0.8f)) }
+            }
+        )
+    }
+
     // Persistent rename dialog working for ALL videos (both device MediaStore and FilmLibrary).
     renameEntry?.let { target ->
         GlassAlertDialog(
@@ -1297,6 +1374,7 @@ private fun VideoSearchScreen(
     onTransfer: (VideoEntry) -> Unit,
     onShare: (VideoEntry) -> Unit,
     onRename: (VideoEntry) -> Unit,
+    onDelete: (VideoEntry) -> Unit,
     onBack: () -> Unit
 ) {
     LiquidBackdrop {
@@ -1410,7 +1488,8 @@ private fun VideoSearchScreen(
                             onLongClick = { onRename(entry) },
                             onTransfer = { onTransfer(entry) },
                             onShare = { onShare(entry) },
-                            onRename = { onRename(entry) }
+                            onRename = { onRename(entry) },
+                            onDelete = { onDelete(entry) }
                         )
                     }
                 }
@@ -1503,7 +1582,8 @@ private fun VideoRow(
     onLongClick: () -> Unit,
     onTransfer: () -> Unit,
     onShare: () -> Unit,
-    onRename: () -> Unit
+    onRename: () -> Unit,
+    onDelete: () -> Unit
 ) {
     val context = LocalContext.current
     val haptic = LocalHapticFeedback.current
@@ -1619,6 +1699,9 @@ private fun VideoRow(
         ) {
             Icon(Icons.Rounded.Send, contentDescription = stringResource(R.string.transfer_title), tint = Color.White, modifier = Modifier.size(19.dp))
         }
+        IconButton(onClick = onDelete, modifier = Modifier.size(34.dp)) {
+            Icon(Icons.Rounded.DeleteOutline, contentDescription = stringResource(R.string.delete_action), tint = MaterialTheme.colorScheme.error, modifier = Modifier.size(18.dp))
+        }
     }
 }
 
@@ -1693,6 +1776,7 @@ private fun LocalVideoPlayer(
     onNext: () -> Unit,
     onBack: () -> Unit,
     onTransfer: (PlayItem) -> Unit,
+    onDelete: (PlayItem) -> Unit,
     onPlayingChanged: (Boolean) -> Unit
 ) {
     val context = LocalContext.current
@@ -1723,6 +1807,7 @@ private fun LocalVideoPlayer(
     var playing by remember { mutableStateOf(true) }
     var sleepEndMs by remember { mutableLongStateOf(0L) }
     var showSleepMenu by remember { mutableStateOf(false) }
+    var showDeleteConfirm by remember { mutableStateOf(false) }
     KeepScreenOnWhile(playing || (player.playWhenReady && player.playbackState != Player.STATE_ENDED))
     var position by remember { mutableLongStateOf(0L) }
     var duration by remember { mutableLongStateOf(0L) }
@@ -2351,6 +2436,9 @@ private fun LocalVideoPlayer(
                 IconButton(onClick = { saveNow(); onTransfer(item) }, modifier = Modifier.size(40.dp)) {
                     Icon(Icons.Rounded.Send, contentDescription = stringResource(R.string.transfer_title), tint = Color.White)
                 }
+                IconButton(onClick = { showDeleteConfirm = true }, modifier = Modifier.size(40.dp)) {
+                    Icon(Icons.Rounded.DeleteOutline, contentDescription = stringResource(R.string.delete_action), tint = Color.White)
+                }
             }
 
             // Bottom bar: simple gray/theme timeline + minimal centered 6 buttons (Prev, -10, Play/Pause, +10, Next, Lock).
@@ -2507,6 +2595,29 @@ private fun LocalVideoPlayer(
                 }
             }
         }
+    }
+
+    if (showDeleteConfirm) {
+        GlassAlertDialog(
+            onDismissRequest = { showDeleteConfirm = false },
+            containerColor = MaterialTheme.colorScheme.surface.copy(alpha = 0.96f),
+            shape = RoundedCornerShape(26.dp),
+            title = { Text(stringResource(R.string.delete_action), color = Color.White, fontWeight = FontWeight.Bold) },
+            text = { Text(item.name, color = Color.White) },
+            confirmButton = {
+                TextButton(onClick = {
+                    showDeleteConfirm = false
+                    saveNow()
+                    onDelete(item)
+                    onBack()
+                }) { Text(stringResource(R.string.delete_action), color = MaterialTheme.colorScheme.error) }
+            },
+            dismissButton = {
+                TextButton(onClick = { showDeleteConfirm = false }) {
+                    Text(stringResource(R.string.watch_cancel), color = Color.White.copy(alpha = 0.8f))
+                }
+            }
+        )
     }
 
     if (showSubtitleDialog) {
