@@ -2022,6 +2022,12 @@ private fun LocalVideoPlayer(
             controlsVisible = false
         }
     }
+    LaunchedEffect(hudText) {
+        if (hudText != null) {
+            delay(1300)
+            hudText = null
+        }
+    }
 
     DisposableEffect(activity, controlsVisible) {
         val w = activity?.window
