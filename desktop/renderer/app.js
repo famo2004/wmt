@@ -286,7 +286,7 @@
     const btn = $('btn-typing-pause');
     if (!btn) return;
     btn.classList.toggle('on', !!state.typingNoPause);
-    btn.setAttribute('aria-pressed', state.typingNoPause ? 'true' : 'false');
+    btn.setAttribute('aria-checked', state.typingNoPause ? 'true' : 'false');
     const label = state.typingNoPause ? 'عدم توقف هنگام تایپ: روشن' : 'عدم توقف هنگام تایپ: خاموش';
     btn.title = label;
     btn.setAttribute('aria-label', label);

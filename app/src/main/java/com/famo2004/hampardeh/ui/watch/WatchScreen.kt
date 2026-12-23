@@ -129,7 +129,6 @@ import androidx.compose.material.icons.rounded.Timer
 import androidx.compose.material.icons.rounded.Upload
 import androidx.compose.material.icons.rounded.VolumeUp
 import androidx.compose.material.icons.rounded.Wifi
-import androidx.compose.material.icons.rounded.WifiOff
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.CircularProgressIndicator
@@ -147,6 +146,7 @@ import androidx.compose.material3.Slider
 import androidx.compose.material3.SliderDefaults
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Switch
+import androidx.compose.material3.SwitchDefaults
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -2690,27 +2690,18 @@ private fun TopOverlay(
             Spacer(Modifier.weight(1f))
             if (vm.config.mediaKind != MediaKind.MUSIC) {
                 val on = ui.typingNoPause
-                IconButton(onClick = onToggleTypingPause, modifier = Modifier.size(36.dp)) {
-                    Box(
-                        modifier = Modifier
-                            .size(30.dp)
-                            .clip(RoundedCornerShape(10.dp))
-                            .background(if (on) MaterialTheme.colorScheme.primary.copy(alpha = 0.24f) else Color.Transparent)
-                            .border(
-                                if (on) 1.dp else 0.dp,
-                                MaterialTheme.colorScheme.primary.copy(alpha = 0.85f),
-                                RoundedCornerShape(10.dp)
-                            ),
-                        contentAlignment = Alignment.Center
-                    ) {
-                        Icon(
-                            if (on) Icons.Rounded.Wifi else Icons.Rounded.WifiOff,
-                            contentDescription = stringResource(R.string.typing_pause_toggle),
-                            tint = if (on) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.primary.copy(alpha = 0.65f),
-                            modifier = Modifier.size(18.dp)
-                        )
-                    }
-                }
+                Switch(
+                    checked = on,
+                    onCheckedChange = { checked -> if (checked != on) onToggleTypingPause() },
+                    colors = SwitchDefaults.colors(
+                        checkedThumbColor = MaterialTheme.colorScheme.onPrimary,
+                        checkedTrackColor = MaterialTheme.colorScheme.primary,
+                        checkedBorderColor = MaterialTheme.colorScheme.primary,
+                        uncheckedThumbColor = Color.White.copy(alpha = 0.82f),
+                        uncheckedTrackColor = MaterialTheme.colorScheme.primary.copy(alpha = 0.20f),
+                        uncheckedBorderColor = MaterialTheme.colorScheme.primary.copy(alpha = 0.85f)
+                    )
+                )
             }
             Box {
                 IconButton(onClick = { sleepMenuOpen = true }, modifier = Modifier.size(36.dp)) {
