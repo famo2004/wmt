@@ -367,6 +367,10 @@
   video.addEventListener('loadedmetadata', () => {
     applyActiveSubtitle();
     updateTimes();
+    if (IS_IOS && !isMusicRoom() && state.loaded) {
+      try { if (video.paused && video.currentTime === 0) video.currentTime = 0.01; } catch (_) {}
+      if (video.paused) showTapPlay();
+    }
     if (!isMusicRoom() && !state.extractedSubs) {
       if (state.localCopyFile) {
         startEmbeddedSubExtraction(state.localCopyFile, '');
@@ -616,8 +620,8 @@
   function loadHlsIfNeeded(url) {
     return new Promise((resolve) => {
       if (!/\.m3u8(\?|$)/i.test(url)) return resolve(false);
-      // iPhone/Safari: use native HLS instead of MSE-based hls.js.
-      if (supportsNativeHls()) return resolve(false);
+      // All iOS browsers (Safari, Chrome, ...) are WebKit; use native HLS instead of MSE hls.js.
+      if (IS_IOS || supportsNativeHls()) return resolve(false);
       if (window.Hls && window.Hls.isSupported()) return resolve(true);
       const s = document.createElement('script');
       s.src = 'https://cdn.jsdelivr.net/npm/hls.js@1.5.17/dist/hls.min.js';
@@ -754,6 +758,11 @@
     applyActiveSubtitle();
     $('empty-room').classList.add('hidden');
     updateSourceUi();
+    if (IS_IOS && !isMusicRoom()) {
+      // iOS WebKit often keeps the first frame black until the user taps play.
+      showTapPlay();
+      setTimeout(() => { try { if (!video.paused && state.loaded) hideTapPlay(); } catch (_) {} }, 1200);
+    }
     updateControls();
   }
   function updateSourceUi() {
