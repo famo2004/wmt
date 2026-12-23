@@ -23,7 +23,7 @@
         android:paddingEnd="14dp"
         android:paddingBottom="11dp">
 
-        <View
+        <FrameLayout
             android:id="@+id/notif_glass_bar"
             android:layout_width="3dp"
             android:layout_height="24dp"
