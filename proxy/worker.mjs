@@ -124,7 +124,16 @@ function jsonResponse(obj, status) {
   });
 }
 
-async function handleUpload(request) {
+function guessAudioType(name) {
+  const ext = String(name || '').split('.').pop().toLowerCase();
+  return ({
+    mp3: 'audio/mpeg', m4a: 'audio/mp4', mp4: 'audio/mp4', aac: 'audio/aac', wav: 'audio/wav',
+    ogg: 'audio/ogg', oga: 'audio/ogg', opus: 'audio/ogg', flac: 'audio/flac', weba: 'audio/webm',
+    mkv: 'video/x-matroska', webm: 'video/webm', m3u8: 'application/vnd.apple.mpegurl'
+  })[ext] || 'application/octet-stream';
+}
+
+async function handleUpload(request, requestUrl, env) {
   let file = null;
   let name = 'track.mp3';
   try {
@@ -137,6 +146,22 @@ async function handleUpload(request) {
     return jsonResponse({ ok: false, error: 'bad_form' }, 400);
   }
   if (!file || typeof file === 'string' || !file.size) return jsonResponse({ ok: false, error: 'empty_file' }, 400);
+
+  // 1. Own Cloudflare KV storage: reliable on all networks and streams with Range support.
+  if (env && env.WMT_MUSIC) {
+    try {
+      if (file.size <= 24 * 1024 * 1024) {
+        const id = crypto.randomUUID().replace(/-/g, '');
+        const bytes = await file.arrayBuffer();
+        const type = (file.type && /^(audio|video)\//i.test(file.type)) ? file.type : guessAudioType(name);
+        await env.WMT_MUSIC.put(id, bytes, { metadata: { name, type, size: bytes.byteLength } });
+        const publicUrl = requestUrl.origin + '/media/' + id + '/' + encodeURIComponent(name);
+        return jsonResponse({ ok: true, url: publicUrl, proxyUrl: publicUrl, service: 'wmt-storage' });
+      }
+    } catch (_) {}
+  }
+
+  // 2. Public hosts fallback.
   const providers = [
     {
       name: 'litterbox', url: 'https://litterbox.catbox.moe/resources/internals/api.php', fileField: 'fileToUpload',
@@ -149,6 +174,10 @@ async function handleUpload(request) {
     {
       name: 'pomf2', url: 'https://pomf2.lain.la/upload.php', fileField: 'files[]',
       fields: [], parse: 'json'
+    },
+    {
+      name: 'tmpfiles', url: 'https://tmpfiles.org/api/v1/upload', fileField: 'file',
+      fields: [], parse: 'tmpfiles'
     }
   ];
   for (const provider of providers) {
@@ -158,14 +187,29 @@ async function handleUpload(request) {
       fd.append(provider.fileField, file, name);
       const ctrl = new AbortController();
       const timer = setTimeout(() => { try { ctrl.abort(); } catch (_) {} }, 180000);
-      const res = await fetch(provider.url, { method: 'POST', body: fd, signal: ctrl.signal });
+      const u = new URL(provider.url);
+      const res = await fetch(provider.url, {
+        method: 'POST', body: fd, signal: ctrl.signal,
+        headers: {
+          'User-Agent': 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36',
+          'Accept': '*/*', 'Origin': u.origin, 'Referer': u.origin + '/'
+        }
+      });
       clearTimeout(timer);
       const text = String(await res.text()).trim();
       let link = '';
       if (provider.parse === 'text') {
         if (/^https:\/\//i.test(text)) link = text;
       } else {
-        try { const j = JSON.parse(text); link = (j && j.files && j.files[0] && j.files[0].url) || ''; } catch (_) {}
+        try {
+          const j = JSON.parse(text);
+          if (provider.parse === 'tmpfiles') {
+            const rawUrl = j && j.data && j.data.url;
+            if (rawUrl) link = String(rawUrl).replace('http://', 'https://').replace('tmpfiles.org/', 'tmpfiles.org/dl/');
+          } else {
+            link = (j && j.files && j.files[0] && j.files[0].url) || '';
+          }
+        } catch (_) {}
       }
       if (res.ok && /^https:\/\//i.test(link)) return jsonResponse({ ok: true, url: link, service: provider.name });
     } catch (_) {}
@@ -173,14 +217,55 @@ async function handleUpload(request) {
   return jsonResponse({ ok: false, error: 'upload_failed' }, 502);
 }
 
+async function handleMedia(request, requestUrl, env) {
+  if (!env || !env.WMT_MUSIC) return new Response('Not found', { status: 404, headers: corsHeaders({ 'Content-Type': 'text/plain; charset=utf-8' }) });
+  const parts = requestUrl.pathname.split('/');
+  const id = parts[2] || '';
+  if (!/^[a-f0-9]{32}$/i.test(id)) return new Response('Not found', { status: 404, headers: corsHeaders({ 'Content-Type': 'text/plain; charset=utf-8' }) });
+  let entry;
+  try {
+    entry = await env.WMT_MUSIC.getWithMetadata(id, { type: 'arrayBuffer' });
+  } catch (_) { entry = null; }
+  if (!entry || !entry.value) return new Response('Not found', { status: 404, headers: corsHeaders({ 'Content-Type': 'text/plain; charset=utf-8' }) });
+  const all = new Uint8Array(entry.value);
+  const total = all.length;
+  const meta = entry.metadata || {};
+  const name = meta.name || (parts[3] ? decodeURIComponent(parts[3]) : id);
+  const type = meta.type || guessAudioType(name);
+  const range = request.headers.get('range') || '';
+  let start = 0, end = total - 1, status = 200;
+  const m = /^bytes=(\d*)-(\d*)$/i.exec(range.trim());
+  if (m && total > 0) {
+    if (m[1] !== '') start = Math.min(Number(m[1]) || 0, total - 1);
+    else if (m[2] !== '') { const suffix = Number(m[2]) || 0; start = Math.max(0, total - suffix); }
+    if (m[2] !== '' && m[1] !== '') end = Math.min(Number(m[2]) || total - 1, total - 1);
+    if (start > end) {
+      return new Response(null, { status: 416, headers: corsHeaders({ 'Content-Range': 'bytes */' + total, 'Accept-Ranges': 'bytes' }) });
+    }
+    status = 206;
+  }
+  const slice = all.slice(start, end + 1);
+  const headers = corsHeaders({
+    'Content-Type': type,
+    'Content-Length': String(slice.length),
+    'Accept-Ranges': 'bytes',
+    'Content-Disposition': 'inline; filename="' + String(name).replace(/["\r\n]/g, '_') + '"'
+  });
+  if (status === 206) headers['Content-Range'] = 'bytes ' + start + '-' + end + '/' + total;
+  return new Response(request.method === 'HEAD' ? null : slice, { status, headers });
+}
+
 export default {
-  async fetch(request) {
+  async fetch(request, env) {
     const requestUrl = new URL(request.url);
     if (request.method === 'OPTIONS') {
       return new Response(null, { status: 204, headers: corsHeaders() });
     }
     if (requestUrl.pathname === '/upload' && request.method === 'POST') {
-      return handleUpload(request);
+      return handleUpload(request, requestUrl, env);
+    }
+    if ((request.method === 'GET' || request.method === 'HEAD') && requestUrl.pathname.startsWith('/media/')) {
+      return handleMedia(request, requestUrl, env);
     }
     if (request.method !== 'GET' && request.method !== 'HEAD') {
       return new Response('Method Not Allowed', { status: 405, headers: corsHeaders() });

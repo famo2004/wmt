@@ -65,6 +65,32 @@ object FileUploader {
 
         val errors = mutableListOf<String>()
 
+        // 0. Our Cloudflare Worker + KV storage: works on Wi-Fi and mobile networks.
+        if (size <= 0 || size <= 24L * 1024 * 1024) {
+            runCatching {
+                val body = ProgressUriBody(resolver, uri, mime.toMediaType(), size, onProgress)
+                val multipart = MultipartBody.Builder()
+                    .setType(MultipartBody.FORM)
+                    .addFormDataPart("file", safeName, body)
+                    .addFormDataPart("name", safeName)
+                    .build()
+                val req = Request.Builder()
+                    .url("https://wmt-media-proxy.ssosohmjpt509mj6ie5lzl.workers.dev/upload")
+                    .header("Accept", "application/json")
+                    .post(multipart)
+                    .build()
+                client.newCall(req).execute().use { resp ->
+                    val text = resp.body?.string().orEmpty()
+                    if (!resp.isSuccessful) error("worker HTTP ${resp.code}")
+                    val json = JSONObject(text)
+                    if (!json.optBoolean("ok", false)) error("worker upload rejected")
+                    val link = json.optString("proxyUrl").ifBlank { json.optString("url") }
+                    if (!link.startsWith("https://")) error("worker: no url")
+                    return UploadResult(link, "wmt-storage")
+                }
+            }.onFailure { errors += "worker:${it.message}" }
+        }
+
         // 1. litterbox.catbox.moe — fast edge CDN with Range/seek support (72h TTL, up to 1 GB)
         runCatching {
             val body = ProgressUriBody(resolver, uri, mime.toMediaType(), size, onProgress)

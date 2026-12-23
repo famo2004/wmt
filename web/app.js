@@ -2422,7 +2422,8 @@
     }, (xhr) => {
       try {
         const j = JSON.parse(xhr.responseText || '{}');
-        if (j && j.ok && /^https:\/\//i.test(String(j.url || ''))) return j.url;
+        const link = String((j && (j.proxyUrl || j.url)) || '');
+        if (j && j.ok && /^https:\/\//i.test(link)) return link;
       } catch (_) {}
       throw new Error('worker_upload_failed');
     });
@@ -2439,13 +2440,13 @@
       } catch (_) {}
       throw new Error('tmpfiles_failed');
     });
-    // Try fast direct hosts; Worker relay is the final fallback on restricted networks.
+    // Prefer our own Worker storage so uploads work on Wi-Fi and mobile networks alike.
     return tryServer()
+      .catch(() => tryWorkerUpload())
       .catch(() => tryLitterbox())
       .catch(() => tryCatbox())
       .catch(() => tryPomf())
-      .catch(() => tryTmpfiles())
-      .catch(() => tryWorkerUpload());
+      .catch(() => tryTmpfiles());
   }
   function parseTrackName(fileName) {
     const base = String(fileName || 'موزیک').replace(/\.[^.]+$/, '').replace(/_/g, ' ').trim();
